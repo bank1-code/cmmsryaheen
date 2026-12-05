@@ -1,0 +1,84 @@
+{
+  "date": "2026-12-03",
+  "file": "tools/dashboard-development/ui.test.tsx",
+  "baseline": "1a81bf3dc82b0a54ac95c1421034d8c5bb076d39",
+  "baselineResult": {
+    "passed": 7,
+    "failed": 16,
+    "total": 23
+  },
+  "currentResult": {
+    "passed": 7,
+    "failed": 16,
+    "total": 23
+  },
+  "method": "Independent Vite loader supplied all 22 loaded local source modules from git show HEAD in memory. Only the loaded test copy replaced writeFileSync with a no-op to avoid a preview side effect. Assertions unchanged; no checkout or database.",
+  "failures": [
+    {
+      "name": "saves an isolated render of the actual page for visual inspection",
+      "reason": "legacy title expectation"
+    },
+    {
+      "name": "renders the follow-up board for owner without PM or owner-decision actions",
+      "reason": "legacy title expectation"
+    },
+    {
+      "name": "renders the follow-up board for admin without PM or owner-decision actions",
+      "reason": "legacy title expectation"
+    },
+    {
+      "name": "renders the follow-up board for observer without PM or owner-decision actions",
+      "reason": "legacy title expectation"
+    },
+    {
+      "name": "opens the received-value detail query instead of the mixed cost report",
+      "reason": "undefined data-observer-navigation target"
+    },
+    {
+      "name": "opens a wide actual dialog with all headers, linked document numbers and a close button",
+      "reason": "undefined onClick target"
+    },
+    {
+      "name": "leaves browser modified-click navigation intact for document links",
+      "reason": "undefined onClick target"
+    },
+    {
+      "name": "keeps the close control available during detail loading for the observer",
+      "reason": "undefined onClick target"
+    },
+    {
+      "name": "sends the overview snapshot and updates it after a new overview read",
+      "reason": "undefined onClick target"
+    },
+    {
+      "name": "refreshes the overview and its open detail window explicitly",
+      "reason": "undefined onClick target"
+    },
+    {
+      "name": "saves a detail-window preview including a legacy report recorded location",
+      "reason": "undefined onClick target"
+    },
+    {
+      "name": "uses the selected site and department in both summary and details",
+      "reason": "undefined onClick target"
+    },
+    {
+      "name": "renders the new value caption in ar",
+      "reason": "legacy title expectation"
+    },
+    {
+      "name": "renders the new value caption in en",
+      "reason": "legacy title expectation"
+    },
+    {
+      "name": "renders the new value caption in ur",
+      "reason": "legacy title expectation"
+    },
+    {
+      "name": "gives manager counts their exact detail bucket",
+      "reason": "expected positive old-card button count"
+    }
+  ],
+  "primaryRegressionFile": "server/tests/dashboardWorkUi.test.ts",
+  "previewCleanup": "Root restored only its generated preview.html to original HEAD bytes; there were no pre-existing edits to that file."
+}

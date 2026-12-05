@@ -1,0 +1,28 @@
+CMMS Main Phase 6 / 6.1 — Reports Foundation & Unified Reports Center
+Date: 2026-08-23
+Status after patch extraction: 6.1 IMPLEMENTED / deployed runtime verification pending
+
+New files:
+- client/src/components/reports/ReportToolbar.tsx
+- client/src/components/reports/ReportGeneratedAt.tsx
+- client/src/components/reports/ReportFiltersBar.tsx
+- client/src/lib/reportExport.ts
+- client/src/pages/inventory/InventoryReportsCenter.tsx
+- server/services/reports/reportExportFoundation.ts
+- server/tests/reportExportFoundationPhase6Step1.test.ts
+- docs/CMMS_MAIN_PHASE6_STEP6_1_REPORTS_FOUNDATION_IMPLEMENTATION_2026-08-23.md
+
+Modified files:
+- client/src/App.tsx
+- client/src/components/layout/DashboardLayout.tsx
+- client/src/i18n/ar.ts
+- client/src/i18n/en.ts
+- client/src/i18n/ur.ts
+- docs/inventory/INVENTORY_DEVELOPMENT_PLAN_AND_CHANGE_CONTROL.md
+- docs/PENDING_TASKS.md
+- docs/INDEX.md
+- docs/CHANGELOG_TECHNICAL.md
+- docs/CMMS_MAIN_PHASE6_INVENTORY_ACCOUNTING_REPORTS_APPROVED_SCOPE_2026-08-23.md
+- docs/CMMS_MAIN_PHASE6_UNIFIED_REPORT_TOOLBAR_AND_EXPORT_STANDARD_APPROVED_2026-08-23.md
+
+No .env, SQL, migrations, schema changes, package changes, DB writes, 6.2 report implementation, 6.3 report implementation, or 6.4 analytics implementation are included.

@@ -1,0 +1,181 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1770923270620,
+      "tag": "0000_wealthy_sugar_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1770923535705,
+      "tag": "0001_careless_yellow_claw",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1770972563306,
+      "tag": "0002_breezy_norrin_radd",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1770981084164,
+      "tag": "0003_stiff_zombie",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1770987792796,
+      "tag": "0004_military_human_fly",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1770988119765,
+      "tag": "0005_stormy_tenebrous",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1776258591452,
+      "tag": "0006_next_bullseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1776269651828,
+      "tag": "0007_slimy_purifiers",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1776275635474,
+      "tag": "0008_foamy_kitty_pryde",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1776277631052,
+      "tag": "0009_sloppy_baron_strucker",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1776363399292,
+      "tag": "0010_robust_fallen_one",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1776367340727,
+      "tag": "0011_even_saracen",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1776430507538,
+      "tag": "0012_amused_ben_parker",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1776679603492,
+      "tag": "0013_even_thunderbird",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1776688258673,
+      "tag": "0014_handy_deathbird",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1776693323730,
+      "tag": "0015_even_gressill",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1776765054279,
+      "tag": "0016_clever_stephen_strange",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1776775858253,
+      "tag": "0017_curved_johnny_blaze",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1776775981888,
+      "tag": "0018_faithful_prism",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1777105475850,
+      "tag": "0019_flat_oracle",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1777128148014,
+      "tag": "0020_nosy_jane_foster",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1778142892644,
+      "tag": "0021_slim_angel",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1779006129583,
+      "tag": "0022_dusty_enchantress",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1779982158574,
+      "tag": "0023_blue_frank_castle",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1780296626562,
+      "tag": "0024_slow_smiling_tiger",
+      "breakpoints": true
+    }
+  ]
+}
