@@ -1,6 +1,9 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+vi.mock("../../client/src/hooks/useCatalogMode", () => ({
+  useCatalogMode: () => ({ catalogEnabled: true, isLoading: false }),
+}));
 
 const fixture = vi.hoisted(() => ({
   search: "",

@@ -1495,11 +1495,18 @@ export class MaintenanceTeamTicketService {
           x =>
             x.id === supplyId &&
             x.kind === "purchase" &&
-            x.status === "pending" &&
+            ["pending", "received"].includes(x.status) &&
             s.needs.some(n => n.id === x.needId && n.assignmentId === a.id)
         );
         if (!supply)
           throw new TeamTicketError("INVALID", "طلب الشراء غير متاح للاستلام");
+        // SQL recovery can already see a posted receipt before this command.
+        // Still recheck it here, then record the verification once so a read
+        // never strands the source after its Lot is transferred out of main.
+        const alreadyVerified = supply.status === "received" && s.operations.some(operation => {
+          const saved = JSON.parse(operation.fingerprint);
+          return saved.assignmentId === a.id && saved.payload?.kind === "purchase_receipt" && saved.payload.supplyId === supply.id;
+        });
         const result = await effects.receivePurchase({
           operationKey: c.operationKey,
           sourceId: supply.sourceId,
@@ -1514,6 +1521,7 @@ export class MaintenanceTeamTicketService {
             "الاستلام لا يطابق مصدر التوفير"
           );
         supply.status = "received";
+        if (alreadyVerified) return { revision: a.revision };
         noteAction(
           s,
           a,

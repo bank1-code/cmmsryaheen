@@ -19,6 +19,7 @@ import { limitReplacementSourceCoverage, loadReplacementFulfillments, replacemen
 import { decimal4 } from "../../supplier-return-followup/amounts";
 import { materialStockUnitApproval } from "../../../shared/maintenance-team-tickets/material-routing";
 import { loadEmergencyItemStates } from "../../services/emergency-purchases/service";
+import { calculateIssueQuantity } from "../../_core/inventory-costing";
 
 export const resultRows = (value: unknown): any[] => {
   if (!Array.isArray(value) || !Array.isArray(value[0]))
@@ -27,6 +28,63 @@ export const resultRows = (value: unknown): any[] => {
 };
 export const selectRows = async (tx: TeamDatabaseTransaction, query: SQL) =>
   resultRows(await tx.execute(query));
+
+/** Receipt facts survive transfers and consumption. Current balances belong to issue checks.
+ * Unlike PMV2's physical-purchase-provenance helper, this source is a ticket supply link;
+ * it also needs positive, posted receipt coverage, rather than Lot identity alone.
+ */
+export async function confirmedManualPurchaseReceiptQuantity(
+  tx: TeamDatabaseTransaction,
+  source: { purchaseOrderId: number; purchaseOrderItemId: number; ticketId: number; ticketItemId: number; unit: string },
+): Promise<number> {
+  const rows = await selectRows(tx, sql`SELECT l.id AS lotId,ri.id AS receiptItemId,ri.receivedQuantity,
+      l.originalQuantity,l.conversionFactor,l.specificationStatus,l.specificationRejectedQuantity,
+      (SELECT COALESCE(SUM(t.quantity),0) FROM inventory_transactions t
+        WHERE t.lotId=l.id AND t.receiptId=r.id AND t.purchaseOrderItemId=i.id
+          AND t.inventoryId=ri.inventoryId AND t.type='in' AND t.transactionType='purchase') AS postedQuantity
+    FROM inventory_lots l
+    INNER JOIN warehouse_receipt_items ri ON ri.id=l.receiptItemId AND ri.receiptId=l.receiptId AND ri.purchaseOrderItemId=l.purchaseOrderItemId
+    INNER JOIN warehouse_receipts r ON r.id=ri.receiptId
+    INNER JOIN purchase_order_items i ON i.id=l.purchaseOrderItemId AND i.purchaseOrderId=l.purchaseOrderId
+    INNER JOIN purchase_orders p ON p.id=i.purchaseOrderId
+    INNER JOIN inventory origin ON origin.id=ri.inventoryId
+    INNER JOIN warehouses w ON w.id=origin.warehouseId
+    WHERE l.sourceType='receipt' AND l.purchaseOrderId=${source.purchaseOrderId} AND i.id=${source.purchaseOrderItemId}
+      AND p.ticketId=${source.ticketId} AND p.ticketItemId=${source.ticketItemId}
+      AND r.status IN ('confirmed','approved') AND w.type='main' AND w.isActive=1
+      AND (SELECT COUNT(*) FROM warehouses WHERE type='main' AND isActive=1)=1
+      AND (SELECT COUNT(*) FROM inventory_lots sameLine WHERE sameLine.receiptId=r.id AND sameLine.receiptItemId=ri.id)=1
+      AND l.issueUnit=${source.unit} AND i.unit=${source.unit} AND ri.purchaseUnit=l.purchaseUnit
+      AND (l.catalogItemId IS NULL OR ri.catalogItemId IS NULL OR l.catalogItemId=ri.catalogItemId)
+      AND (l.catalogItemId IS NULL OR i.catalogItemId IS NULL OR l.catalogItemId=i.catalogItemId)
+      AND (ri.catalogItemId IS NULL OR i.catalogItemId IS NULL OR ri.catalogItemId=i.catalogItemId)
+    ORDER BY ri.id,l.id`);
+  // The receipt header retains the entry PO for combined invoices. The actual
+  // source PO is proved above by the line, Lot and posted purchase movement.
+  // V2 confirmed receipts may retain historical isDraft=1; a draft without a
+  // confirmed header and the canonical purchase movement cannot pass this proof.
+  const lines = new Map<number, { limit: number; posted: number; lotIds: Set<number> }>();
+  for (const row of rows) {
+    const received = Number(row.receivedQuantity), factor = Number(row.conversionFactor),
+      original = Number(row.originalQuantity), posted = Number(row.postedQuantity);
+    if (![received, factor, original, posted].every(value => Number.isFinite(value) && value > 0)) continue;
+    if (row.specificationStatus != null && !["approved", "partial"].includes(row.specificationStatus)) continue;
+    const rejected = row.specificationStatus === "partial" ? Number(row.specificationRejectedQuantity) : 0;
+    if (!Number.isFinite(rejected) || rejected < 0 || rejected > original) continue;
+    const id = Number(row.receiptItemId);
+    const limit = Math.round(calculateIssueQuantity(received, factor) * 1000);
+    const accepted = Math.round(Math.max(0, Math.min(original, posted) - rejected) * 1000);
+    const line = lines.get(id) ?? { limit, posted: 0, lotIds: new Set<number>() };
+    line.limit = Math.min(line.limit, limit);
+    line.posted += accepted;
+    line.lotIds.add(Number(row.lotId));
+    lines.set(id, line);
+  }
+  // Canonical receiving creates one Lot per receipt line; moving it never
+  // creates another Lot. Duplicate lineage is ambiguous, especially for a
+  // partially rejected line, and cannot increase documented coverage.
+  return Array.from(lines.values()).reduce((sum, line) => sum + (line.lotIds.size === 1 ? Math.min(line.limit, line.posted) : 0), 0) / 1000;
+}
 export interface ExecutionDependencies {
   queueActionTranslations?: (actions: Action[]) => Promise<void>;
   db: TeamDatabase;
@@ -218,7 +276,7 @@ export async function loadExecution(
   for (const s of pendingPurchaseSupplies) {
     const [p] = await selectRows(
       tx,
-      sql`SELECT i.status,i.catalogItemId,i.unit,i.receivedQuantity,i.receivedAt,p.status AS poStatus,p.ticketId,p.ticketItemId FROM purchase_order_items i INNER JOIN purchase_orders p ON p.id=i.purchaseOrderId WHERE i.id=${num(s.sourceId)}${suffix}`
+      sql`SELECT i.status,i.catalogItemId,i.unit,i.receivedQuantity,i.receivedAt,p.id AS purchaseOrderId,p.status AS poStatus,p.ticketId,p.ticketItemId FROM purchase_order_items i INNER JOIN purchase_orders p ON p.id=i.purchaseOrderId WHERE i.id=${num(s.sourceId)}${suffix}`
     );
     if (
       !p ||
@@ -249,13 +307,15 @@ export async function loadExecution(
         ? emergency.approved && !["draft", "revision_needed", "rejected"].includes(p.poStatus)
         : ["approved", "partial_purchase", "purchased", "received", "closed"].includes(p.poStatus))
     ) {
-      // A procurement status alone never counts as stock. Use the original PO
-      // item's physically received lots in the single active main warehouse.
-      const [receipt] = await selectRows(
-        tx,
-        sql`SELECT COALESCE(SUM(${specificationAvailableSql("l", sql`v.id`, sql`b.quantity`)}),0) AS quantity FROM inventory_lots l INNER JOIN inventory_lot_balances b ON b.lotId=l.id INNER JOIN inventory v ON v.id=b.inventoryId INNER JOIN warehouses w ON w.id=v.warehouseId WHERE l.purchaseOrderItemId=${num(s.sourceId)} AND w.type='main' AND w.isActive=1 AND (SELECT COUNT(*) FROM warehouses WHERE type='main' AND isActive=1)=1`
-      );
-      if (num(receipt?.quantity) >= num(s.linkedQuantity))
+      // Manual stock is selected explicitly at issue time. Its prior receipt
+      // must remain true after the same Lot moves to the team's warehouse.
+      const quantity = need.catalogItemId == null
+        ? await confirmedManualPurchaseReceiptQuantity(tx, { purchaseOrderId: num(p.purchaseOrderId), purchaseOrderItemId: num(s.sourceId),
+          ticketId: num(r.ticketId), ticketItemId: num(r.ticketItemId), unit: need.unitSnapshot })
+        : num((await selectRows(tx,
+          sql`SELECT COALESCE(SUM(${specificationAvailableSql("l", sql`v.id`, sql`b.quantity`)}),0) AS quantity FROM inventory_lots l INNER JOIN inventory_lot_balances b ON b.lotId=l.id INNER JOIN inventory v ON v.id=b.inventoryId INNER JOIN warehouses w ON w.id=v.warehouseId WHERE l.purchaseOrderItemId=${num(s.sourceId)} AND w.type='main' AND w.isActive=1 AND (SELECT COUNT(*) FROM warehouses WHERE type='main' AND isActive=1)=1`
+        ))[0]?.quantity);
+      if (quantity >= num(s.linkedQuantity))
         s.status = "received";
     }
   }

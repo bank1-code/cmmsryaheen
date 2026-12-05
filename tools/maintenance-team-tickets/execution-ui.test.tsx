@@ -2,13 +2,18 @@ import React from "react";
 vi.mock("../../client/src/pages/tickets/ExternalRouteReviewPanel", () => ({ ExternalRouteReviewPanel: () => null }));
 // Financial reads are verified separately; retain this fixture's execution-only boundary.
 vi.mock("../../client/src/components/inventory/MaterialCostPanel", () => ({ MaterialCostPanel: () => null }));
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createDemo } from "../../server/maintenance-team-tickets/testing/fixture";
+import ar from "../../client/src/i18n/ar";
 
 const fixture = vi.hoisted(() => ({
   state: null as any,
   balances: [] as any[],
+  balanceError: null as { message: string } | null,
+}));
+vi.mock("../../client/src/hooks/useCatalogMode", () => ({
+  useCatalogMode: () => ({ catalogEnabled: true, isLoading: false }),
 }));
 vi.mock("../../client/src/lib/trpc", () => ({
   trpc: {
@@ -34,7 +39,7 @@ vi.mock("../../client/src/lib/trpc", () => ({
       preview: {
         useQuery: () => ({ data: null, error: null, isFetching: false }),
       },
-      balances: { useQuery: () => ({ data: fixture.balances, error: null }) },
+      balances: { useQuery: () => ({ data: fixture.balances, error: fixture.balanceError }) },
     },
   },
 }));
@@ -80,6 +85,10 @@ async function render(
   );
 }
 describe("production execution UI rendered with mock queries only", () => {
+  beforeEach(() => {
+    fixture.balances = [];
+    fixture.balanceError = null;
+  });
   it("offers construction manager only result approval for the owned construction assignment", async () => {
     await render("construction_procurement_manager", "awaiting_review", false, 90);
     const a = fixture.state.assignments[0]; a.responsibleManagerId = 90;
@@ -179,6 +188,23 @@ describe("production execution UI rendered with mock queries only", () => {
     expect(html).toContain("قطعة");
     expect(html).toContain("استلام المواد من مخزن الفريق");
     expect(html).not.toContain("اعتماد نتيجة الفريق");
+  });
+  it.each([false, true])("shows the actual balance failure to a technician without relying on stale stock (%s)", async cached => {
+    fixture.balances = cached ? [{ needId: 12, branch: 3, main: 0 }] : [];
+    fixture.balanceError = { message: "تعذر قراءة دفعات احتياج البلاغ" };
+    const html = await render("technician", "waiting_material", true);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(fixture.balanceError.message);
+    expect(html).not.toContain(ar.workflow.pmv2.recheckingBalance);
+    expect(html).not.toContain("استلام المواد من مخزن الفريق");
+    expect(html).not.toContain("اعتماد نتيجة الفريق");
+    expect(html).not.toContain("تحقق من الاستلام الفعلي بالمستودع الرئيسي");
+
+    fixture.balanceError = null;
+    fixture.balances = [{ needId: 12, branch: 3, main: 0 }];
+    const recovered = await render("technician", "waiting_material", true);
+    expect(recovered).not.toContain("تعذر قراءة دفعات احتياج البلاغ");
+    expect(recovered).toContain("استلام المواد من مخزن الفريق");
   });
   it("responsible manager sees evidence and approve/return options at review", async () => {
     const html = await render("maintenance_manager", "awaiting_review", true);

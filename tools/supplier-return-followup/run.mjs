@@ -26,6 +26,7 @@ files.push("server/tests/supplierReturnCompletion.test.ts", "server/tests/suppli
   "server/tests/supplierReturnFollowupList.test.ts", "server/tests/supplierReturnFollowupUi.test.tsx");
 files.push("server/tests/supplierReturnManualReplacementUi.test.tsx");
 files.push("server/tests/supplierReturnManualReceiptSql.test.ts");
+files.push("server/tests/teamManualPurchaseReceiptRecovery.test.ts");
 const config = { ...base, test: { ...base.test, include: files } };
 const runner = await startVitest("test", files, { config: false, watch: false }, config);
 if (!runner) process.exitCode = 1;

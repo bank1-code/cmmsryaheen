@@ -386,7 +386,7 @@ export function ExecutionPanel({
           )}
         onOutcome={(outcome, input) => run("outcome", { outcome, ...input }, c => utils.client.ticketTeamExecution.outcome.mutate({ ...c, outcome, ...input }))}
       />}
-      {technician && <TicketTechnicianMaterials state={state} assignment={a} balances={balances.data ?? []} language={language} busy={busy}
+      {technician && <TicketTechnicianMaterials state={state} assignment={a} balances={balances.data ?? []} balanceError={balances.error?.message} language={language} busy={busy}
         onReceive={needId => run("receive", { needId }, c => utils.client.ticketTeamExecution.receive.mutate({ ...c, needId }))} />}
       {!!state.needs.length && !technician && (
         <div className="space-y-3">

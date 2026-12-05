@@ -105,7 +105,9 @@ export default function Warehouses() {
         <div className="flex-1">
           <h1 className="text-xl font-bold">المخازن</h1>
           <p className="text-sm text-muted-foreground">
-            المخزن الرئيسي والمخازن الفرعية، كل مخزن فرعي مرتبط بتصنيف واحد من الكتالوج
+            {catalogEnabled
+              ? "المخزن الرئيسي والمخازن الفرعية، كل مخزن فرعي مرتبط بتصنيف واحد من الكتالوج"
+              : "المخزن الرئيسي والمخازن الفرعية لإدارة أرصدة المواد والتحويل بينها"}
           </p>
         </div>
         {canOperateWarehouse && <>

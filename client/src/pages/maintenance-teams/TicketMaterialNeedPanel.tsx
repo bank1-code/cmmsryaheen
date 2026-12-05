@@ -274,8 +274,8 @@ export function TicketMaterialNeedPanel({
           <p className="text-xs text-muted-foreground">
             {l(
               catalogEnabled ? "يُرسل الوصف والكمية للمستودع لتحديد الصنف واعتماد الكمية بوحدة الكتالوج." : "يُرسل الوصف والوحدة المطلوبة للمستودع لتحديد المخزون الفعلي واعتماد الكمية ووحدة الصرف.",
-              "The warehouse identifies the item and approves the quantity in its catalog unit.",
-              "گودام صنف کی شناخت کرکے کیٹلاگ کی اکائی میں مقدار منظور کرے گا۔"
+              catalogEnabled ? "The warehouse identifies the item and approves the quantity in its catalog unit." : "The description and requested unit go to the warehouse to select physical stock and approve the quantity and issue unit.",
+              catalogEnabled ? "گودام صنف کی شناخت کرکے کیٹلاگ کی اکائی میں مقدار منظور کرے گا۔" : "تفصیل اور مطلوبہ اکائی گودام کو بھیجی جاتی ہے تاکہ اصل اسٹاک منتخب کرکے مقدار اور اجرا کی اکائی منظور کی جا سکے۔"
             )}
           </p>
           {catalogEnabled && <Button
@@ -371,9 +371,13 @@ export function TicketMaterialNeedPanel({
       )}
       {mode === "unlisted" && (
         <p className="text-xs text-muted-foreground">
-          {t.unknownCatalogRouteHelp.replace(
+          {catalogEnabled ? t.unknownCatalogRouteHelp.replace(
             "{status}",
             t.waitingMainWarehouse
+          ) : l(
+            "يسجّل الاحتياج بالاسم والوحدة، ويجهّز المستودع المادة من المخزون الفعلي أو بطلب شراء.",
+            "The need is recorded by name and unit. The warehouse supplies physical stock or creates a purchase request.",
+            "ضرورت نام اور اکائی کے ساتھ درج ہوگی۔ گودام اصل اسٹاک سے مواد فراہم کرے گا یا خریداری کی درخواست بنائے گا۔"
           )}
         </p>
       )}

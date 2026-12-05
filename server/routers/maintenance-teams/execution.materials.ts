@@ -14,7 +14,7 @@ import type {
 } from "../../maintenance-team-tickets/ports";
 import type { TeamManagementActor } from "../../../shared/maintenance-team-tickets/team-management";
 import type { TeamDatabaseTransaction } from "./repository";
-import { selectRows, type ExecutionOptions } from "./execution.repository";
+import { confirmedManualPurchaseReceiptQuantity, selectRows, type ExecutionOptions } from "./execution.repository";
 import { canExecuteAllTicketTeams } from "../../../shared/maintenance-team-tickets/execution-permissions";
 import { materialStockUnitApproval } from "../../../shared/maintenance-team-tickets/material-routing";
 import { exactOriginalAllocation, limitReplacementSourceCoverage, loadReplacementFulfillments, replacementOriginalPerPhysical, replacementAllocationQuantum, representableReplacementAllocation, replacementOriginalToPhysical, replacementPhysicalToOriginal, type ReplacementFulfillment } from "../../supplier-return-followup/fulfillment";
@@ -150,11 +150,27 @@ export class ProductionMaterialGateway implements MaterialGateway {
     const sources = this.manualPurchaseSources(needId);
     if (!sources.length) return null;
     if (!inventoryId) throw new TeamTicketError("INVALID", "حدد سجل مخزون المادة المستلمة من الطلب المرتبط");
+    const a = this.state.assignments[0], need = this.state.needs.find(row => row.id === needId)!;
     const rows = await selectRows(this.tx, sql`SELECT l.id FROM inventory_lots l
       INNER JOIN inventory_lot_balances b ON b.lotId=l.id
       INNER JOIN inventory i ON i.id=b.inventoryId
+      INNER JOIN warehouse_receipt_items ri ON ri.id=l.receiptItemId AND ri.receiptId=l.receiptId AND ri.purchaseOrderItemId=l.purchaseOrderItemId
+      INNER JOIN warehouse_receipts r ON r.id=ri.receiptId
+      INNER JOIN purchase_order_items pi ON pi.id=l.purchaseOrderItemId AND pi.purchaseOrderId=l.purchaseOrderId
+      INNER JOIN purchase_orders p ON p.id=pi.purchaseOrderId
+      INNER JOIN inventory origin ON origin.id=ri.inventoryId
+      INNER JOIN warehouses ow ON ow.id=origin.warehouseId
       WHERE i.id=${inventoryId} AND i.warehouseId=${warehouseId} AND b.quantity>0
-        AND l.purchaseOrderItemId IN (${sql.join(sources.map(id => sql`${id}`), sql`,`)}) FOR UPDATE`);
+        AND l.sourceType='receipt' AND r.status IN ('confirmed','approved') AND ow.type='main' AND ow.isActive=1
+        AND (SELECT COUNT(*) FROM inventory_lots sameLine WHERE sameLine.receiptId=r.id AND sameLine.receiptItemId=ri.id)=1
+        AND p.ticketId=${a.ticketId} AND p.ticketItemId=${a.ticketItemId} AND l.issueUnit=${need.unit} AND ri.purchaseUnit=l.purchaseUnit
+        AND (l.catalogItemId IS NULL OR ri.catalogItemId IS NULL OR l.catalogItemId=ri.catalogItemId)
+        AND (l.catalogItemId IS NULL OR pi.catalogItemId IS NULL OR l.catalogItemId=pi.catalogItemId)
+        AND (ri.catalogItemId IS NULL OR pi.catalogItemId IS NULL OR ri.catalogItemId=pi.catalogItemId)
+        AND l.purchaseOrderItemId IN (${sql.join(sources.map(id => sql`${id}`), sql`,`)})
+        AND EXISTS (SELECT 1 FROM inventory_transactions t WHERE t.lotId=l.id AND t.receiptId=r.id
+          AND t.purchaseOrderItemId=pi.id AND t.inventoryId=ri.inventoryId AND t.type='in' AND t.transactionType='purchase' AND t.quantity>0)
+        FOR UPDATE`);
     return rows.map(row => Number(row.id));
   }
   async issueNeed(needId: number, input: Parameters<MaterialGateway["issue"]>[0]) {
@@ -674,7 +690,7 @@ export class ProductionMaterialGateway implements MaterialGateway {
       !need ||
       Number(r.ticketId) !== a.ticketId ||
       Number(r.ticketItemId) !== a.ticketItemId ||
-      (r.catalogItemId == null ? null : Number(r.catalogItemId)) !== need.catalogItemId ||
+      (need.catalogItemId != null && (r.catalogItemId == null ? null : Number(r.catalogItemId)) !== need.catalogItemId) ||
       r.unit !== need.unit ||
       Number(r.quantity) < link.quantity ||
       ["rejected", "cancelled", "purchase_cancelled"].includes(r.status) ||
@@ -687,14 +703,16 @@ export class ProductionMaterialGateway implements MaterialGateway {
         "CONFLICT",
         "طلب الشراء المرتبط لم يكمل الاعتمادات والاستلام أو لم يعد يطابق الاحتياج"
       );
-    const lots = await selectRows(
-      this.tx,
-      sql`SELECT SUM(${specificationAvailableSql("l", sql`v.id`, sql`b.quantity`)}) AS quantity FROM inventory_lots l INNER JOIN inventory_lot_balances b ON b.lotId=l.id INNER JOIN inventory v ON v.id=b.inventoryId WHERE l.purchaseOrderItemId=${input.sourceId} AND v.warehouseId=${main}`
-    );
+    const received = need.catalogItemId == null
+      ? await confirmedManualPurchaseReceiptQuantity(this.tx, { purchaseOrderId: Number(r.purchaseOrderId), purchaseOrderItemId: input.sourceId,
+        ticketId: a.ticketId, ticketItemId: a.ticketItemId, unit: need.unit })
+      : Number((await selectRows(this.tx,
+        sql`SELECT SUM(${specificationAvailableSql("l", sql`v.id`, sql`b.quantity`)}) AS quantity FROM inventory_lots l INNER JOIN inventory_lot_balances b ON b.lotId=l.id INNER JOIN inventory v ON v.id=b.inventoryId WHERE l.purchaseOrderItemId=${input.sourceId} AND v.warehouseId=${main}`
+      ))[0]?.quantity);
     if (
       Number(r.receivedQuantity) < link.quantity ||
       !r.receivedAt ||
-      Number(lots[0]?.quantity) < link.quantity
+      received < link.quantity
     )
       throw new TeamTicketError(
         "CONFLICT",

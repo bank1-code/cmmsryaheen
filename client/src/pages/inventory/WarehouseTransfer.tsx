@@ -1,4 +1,5 @@
 import { InventoryBooks, loadBookLots } from "@/components/inventory/InventoryBooks";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { planBookFifo } from "@shared/inventory-book";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
@@ -112,6 +113,7 @@ function buildMaterialTransferNote(
 }
 
 export default function WarehouseTransfer() {
+  const { catalogEnabled } = useCatalogMode();
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const canOperateWarehouse = user?.role === "warehouse" || user?.role === "admin" || user?.role === "owner";
@@ -731,7 +733,7 @@ export default function WarehouseTransfer() {
                       </div>
                     )}
 
-                    {lotsEnabled && fromWarehouseId && !materialHandoff && !pmv2Prepared && <InventoryBooks warehouseId={Number(fromWarehouseId)} search={searchMode === "qr" ? undefined : searchQuery}
+                    {catalogEnabled && lotsEnabled && fromWarehouseId && !materialHandoff && !pmv2Prepared && <InventoryBooks warehouseId={Number(fromWarehouseId)} search={searchMode === "qr" ? undefined : searchQuery}
                       onFifo={(book,unit)=>{setFoundItem({id:0,linkedItemId:book.id,itemName:book.nameAr || book.nameEn,unit,
                         quantity:book.totals.filter((row:any)=>!Number(row.isFrozen)&&row.unit===unit).reduce((sum:number,row:any)=>sum+Number(row.quantity),0),bookFifo:true});setTransferLotInfo(null);setQty("");}}
                       onPick={async({lot,page,master})=>{try{const resolved=await resolveTransferLotMut.mutateAsync({fromWarehouseId:Number(fromWarehouseId),fromInventoryId:page.id,trackingToken:lot.trackingToken});
