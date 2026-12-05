@@ -26,6 +26,7 @@ export interface CatalogItemDecisionValidation {
 export function validateCatalogItemDecision(
   item: CatalogItemDecisionInput,
   poCatalogItemId?: number | null,
+  catalogEnabled = true,
 ): CatalogItemDecisionValidation {
   if (item.isNewCatalogItem && item.linkedItemId) {
     return {
@@ -50,7 +51,7 @@ export function validateCatalogItemDecision(
     };
   }
 
-  if (!item.linkedItemId && !item.isNewCatalogItem) {
+  if (catalogEnabled && !item.linkedItemId && !item.isNewCatalogItem) {
     return {
       ok: false,
       message: `يجب ربط الصنف "${item.itemName}" بصنف موجود في الكتالوج أو تحديده كـ«صنف جديد»`,

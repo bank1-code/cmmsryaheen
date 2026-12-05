@@ -1,3 +1,5 @@
+import { hasMaterialPurchaseSource, materialPurchaseLines } from "@shared/material-purchase-context";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { trpc } from "@/lib/trpc";
 import { CatalogPickerDialog } from "@/components/catalog/CatalogPickerDialog";
 import { CatalogItemCreateDialog } from "@/components/catalog/ItemsManager";
@@ -90,17 +92,19 @@ const emptyItem = (defaultUnit = "", context: Partial<Pick<ItemForm, "siteId" | 
 
 // ── Main Component ─────────────────────────────────────────────────────────
 export default function CreatePurchaseOrder() {
+  const { catalogEnabled, isLoading: catalogModeLoading } = useCatalogMode();
   const utils = trpc.useUtils();
   const [, setLocation] = useLocation();
   const { t, language, dir } = useTranslation();
   const { user, authenticatedUser } = useAuth();
-  const canCreateCatalogFromOrder = canCreateCatalogItemFromPurchaseOrder(authenticatedUser);
+  const canCreateCatalogFromOrder = catalogEnabled && canCreateCatalogItemFromPurchaseOrder(authenticatedUser);
   const defaultReviewRole: PurchaseReviewRole | "" = user?.role === "construction_procurement_manager" ? "construction_procurement_manager" : "";
   const searchStr = useSearch();
   const params = new URLSearchParams(searchStr);
   const supplierReturnPlanId = Number(params.get("supplierReturnPlanId"));
   const isReturnReplacement = Number.isSafeInteger(supplierReturnPlanId) && supplierReturnPlanId > 0;
   const returnCatalogItemId = Number(params.get("returnCatalogItemId"));
+  const isManualReturnReplacement = isReturnReplacement && !(Number.isSafeInteger(returnCatalogItemId) && returnCatalogItemId > 0);
   const returnQuantity = Number(params.get("returnQuantity"));
   const ticketId = params.get("ticketId") ? parseInt(params.get("ticketId")!) : undefined;
   // بند بلاغ محدد ضمن بلاغ متعدد الجهات — الخطوة 4 (2026-08-08). غير مُمرَّر
@@ -135,7 +139,7 @@ export default function CreatePurchaseOrder() {
   const materialTeamAvailableAtRequest = Number.isFinite(materialTeamAvailableAtRequestRaw) && materialTeamAvailableAtRequestRaw >= 0
     ? materialTeamAvailableAtRequestRaw
     : null;
-  const hasMaterialPurchaseContext = Boolean(materialRequestItemId && materialCatalogItemId && materialItemName && materialMinimumQuantity > 0);
+  const hasMaterialPurchaseContext = hasMaterialPurchaseSource({ requestItemId: materialRequestItemId, name: materialItemName, unit: materialUnit, quantity: materialMinimumQuantity });
   const materialMinimumPurchaseUnits = Math.max(1, Math.ceil(materialMinimumQuantity || 1));
   const [ticketWarehouseExtra, setTicketWarehouseExtra] = useState(() => params.get("ticketWarehouseExtraQuantity") ?? "0");
   const ticketWarehouseExtraQuantity = Number(ticketWarehouseExtra);
@@ -191,7 +195,7 @@ export default function CreatePurchaseOrder() {
   );
 
   // ✅ وحدات القياس من الكاتلوج — تُحدّث القائمة فور إضافة وحدة جديدة من تبويب الكاتلوج
-  const { data: catalogUnits } = trpc.catalog.units.list.useQuery();
+  const { data: catalogUnits } = trpc.catalog.units.list.useQuery(undefined, { enabled: catalogEnabled });
   // Defaults initialize item fields; the order context is derived at save time.
   const initialContext = {
     siteId: fromIdeaId || isTicketMaterial || isReturnReplacement ? params.get("siteId") || "" : "",
@@ -318,8 +322,8 @@ export default function CreatePurchaseOrder() {
     }]
     : hasMaterialPurchaseContext
     ? [{
-        sourceType: "catalog",
-        catalogItemId: materialCatalogItemId!,
+        sourceType: catalogEnabled && materialCatalogItemId != null ? "catalog" : "manual",
+        catalogItemId: materialCatalogItemId ?? null,
         reviewRole: defaultReviewRole,
         itemName: materialItemName,
         description: "",
@@ -336,6 +340,15 @@ export default function CreatePurchaseOrder() {
       }]
     : [emptyItem("", initialContext, defaultReviewRole)]);
 
+  useEffect(() => {
+    if (catalogModeLoading) return;
+    if (!catalogEnabled) {
+      setShowCatalogPicker(false);
+      setShowCatalogCreate(false);
+      setItems(previous => previous.map(item => !item.catalogItemId && item.sourceType === "catalog" ? { ...item, sourceType: "manual" as const } : item));
+    }
+  }, [catalogEnabled, catalogModeLoading]);
+
   // Auth may finish loading after the form mounts. Fill only an unselected
   // department on a new order; saved draft choices and user selections survive.
   useEffect(() => {
@@ -351,7 +364,7 @@ export default function CreatePurchaseOrder() {
     .map(item => Number(item.catalogItemId)))).sort((a, b) => a - b), [items]);
   const catalogStock = trpc.inventory.catalogStock.useQuery(
     { catalogItemIds: stockCatalogItemIds },
-    { enabled: canReadCatalogStock && stockCatalogItemIds.length > 0, staleTime: 15_000, retry: false, refetchOnWindowFocus: false },
+    { enabled: catalogEnabled && canReadCatalogStock && stockCatalogItemIds.length > 0, staleTime: 15_000, retry: false, refetchOnWindowFocus: false },
   );
 
   // Catalog item names are governed master data. If the viewer changes the UI
@@ -384,27 +397,27 @@ export default function CreatePurchaseOrder() {
   // PM V2-linked Purchase is intentionally one shortage item = one Purchase item.
   // Keep identity/shortage authoritative; tickets may add separately attributed warehouse stock.
   useEffect(() => {
-    if (!hasMaterialPurchaseContext || !materialCatalogItemId) return;
+    if (!hasMaterialPurchaseContext) return;
     setItems(prev => {
       const current = prev.find(item => Number(item.catalogItemId) === materialCatalogItemId) || prev[0];
       const canonicalUnit = String(materialResolvedCatalogUnit?.nameAr || current?.unit || materialUnit || "").trim();
       const lockedItem: ItemForm = {
         ...(current || emptyItem()),
-        sourceType: "catalog",
-        catalogItemId: materialCatalogItemId,
+        sourceType: catalogEnabled && materialCatalogItemId != null ? "catalog" : "manual",
+        catalogItemId: materialCatalogItemId ?? null,
         itemName: materialItemName,
         quantity: materialPurchaseTotalUnits,
         unit: canonicalUnit,
       };
       const alreadyLocked = prev.length === 1
-        && prev[0].sourceType === "catalog"
-        && Number(prev[0].catalogItemId) === materialCatalogItemId
+        && prev[0].sourceType === (catalogEnabled && materialCatalogItemId != null ? "catalog" : "manual")
+        && (prev[0].catalogItemId ?? null) === (materialCatalogItemId ?? null)
         && prev[0].itemName === materialItemName
         && Number(prev[0].quantity) === materialPurchaseTotalUnits
         && prev[0].unit === canonicalUnit;
       return alreadyLocked ? prev : [lockedItem];
     });
-  }, [hasMaterialPurchaseContext, materialCatalogItemId, materialItemName, materialPurchaseTotalUnits, materialResolvedCatalogUnit?.nameAr, materialUnit, draftLoaded]);
+  }, [catalogEnabled, hasMaterialPurchaseContext, materialCatalogItemId, materialItemName, materialPurchaseTotalUnits, materialResolvedCatalogUnit?.nameAr, materialUnit, draftLoaded]);
 
   // تحميل أصناف المسودة عند فتح صفحة التعديل
   useEffect(() => {
@@ -533,11 +546,7 @@ const handleCatalogSelect = (catalogItem: any) => {
   });
 };
 
-  const purchaseItemsForSubmit = () => {
-    if (!hasMaterialPurchaseContext || !materialCatalogItemId) return items;
-    const boundItem = items.find(i => Number(i.catalogItemId) === materialCatalogItemId);
-    return boundItem ? [{ ...boundItem, quantity: materialPurchaseTotalUnits }] : [];
-  };
+  const purchaseItemsForSubmit = () => materialPurchaseLines(items, hasMaterialPurchaseContext, materialCatalogItemId, materialPurchaseTotalUnits);
 
   const buildItemsPayload = () =>
     purchaseItemsForSubmit().map(i => ({
@@ -563,9 +572,16 @@ const handleCatalogSelect = (catalogItem: any) => {
       toast.error(language === "ar" ? "أدخل كمية إضافة صحيحة وغير سالبة للمستودع" : "Enter a valid non-negative warehouse extra quantity");
       return false;
     }
-    if (!hasMaterialPurchaseContext || !materialCatalogItemId) return true;
+    if (!hasMaterialPurchaseContext) return true;
+    if (!materialCatalogItemId) {
+      if (items.length !== 1 || !items[0].itemName.trim() || !items[0].unit.trim() || items[0].quantity !== materialPurchaseTotalUnits) {
+        toast.error(t.workflow.purchase.pmv2SingleShortageOnly);
+        return false;
+      }
+      return true;
+    }
     const boundItem = items.find((item) => Number(item.catalogItemId) === materialCatalogItemId);
-    if (!boundItem || items.length !== 1 || boundItem.sourceType !== "catalog") {
+    if (!boundItem || items.length !== 1 || (catalogEnabled && boundItem.sourceType !== "catalog")) {
       toast.error(t.workflow.purchase.pmv2SingleShortageOnly);
       return false;
     }
@@ -630,7 +646,7 @@ const handleCatalogSelect = (catalogItem: any) => {
         addItemError(itemIndex, "deliveryLeadDays", itemMessage(t.purchaseOrders.validationDeliveryLeadDays, itemIndex));
       }
 
-      if (hasMaterialPurchaseContext && itemIndex === 0 && !String(item.unit || "").trim()) {
+      if ((!catalogEnabled || hasMaterialPurchaseContext && itemIndex === 0) && !String(item.unit || "").trim()) {
         addItemError(itemIndex, "unit", itemMessage(t.purchaseOrders.validationUnitRequired, itemIndex));
       }
     });
@@ -798,7 +814,7 @@ const handleCatalogSelect = (catalogItem: any) => {
 
 
 {items.map((item, idx) => {
-  const isMaterialBoundItem = Boolean(hasMaterialPurchaseContext && idx === 0 && item.catalogItemId === materialCatalogItemId);
+  const isMaterialBoundItem = Boolean(hasMaterialPurchaseContext && idx === 0 && (materialCatalogItemId == null || item.catalogItemId === materialCatalogItemId));
   const minimumQuantity = isMaterialBoundItem ? materialMinimumPurchaseUnits : 1;
   const itemErrors = formErrors.items[idx] || {};
   return (
@@ -830,7 +846,7 @@ const handleCatalogSelect = (catalogItem: any) => {
     <CardContent className="space-y-4">
 
       {/* نوع الصنف */}
-      <div className="space-y-2">
+      {catalogEnabled && !isManualReturnReplacement && !(hasMaterialPurchaseContext && materialCatalogItemId == null) && <div className="space-y-2">
         <Label>{t.purchaseOrders.itemSourceType}</Label>
 
         <select
@@ -871,7 +887,7 @@ const handleCatalogSelect = (catalogItem: any) => {
             <BookOpen className="w-4 h-4" />{t.workflow.purchase.fromCatalog}
           </Button>
         )}
-      </div>
+      </div>}
 
       {/* اسم الصنف */}
       <div className="space-y-2">
@@ -881,13 +897,13 @@ const handleCatalogSelect = (catalogItem: any) => {
           id={`purchase-item-${idx}-itemName`}
           dir="auto"
           value={item.itemName}
-          readOnly={item.sourceType === "catalog"}
+          readOnly={isReturnReplacement || isMaterialBoundItem || (item.sourceType === "catalog" && (catalogEnabled || item.catalogItemId != null))}
           maxLength={300}
           rows={2}
           aria-invalid={Boolean(itemErrors.itemName)}
           className={cn(itemErrors.itemName && "border-destructive focus-visible:ring-destructive")}
           onClick={() => {
-            if (item.sourceType === "catalog" && !isMaterialBoundItem && !isReturnReplacement) {
+            if (catalogEnabled && item.sourceType === "catalog" && !isMaterialBoundItem && !isReturnReplacement) {
               setCatalogTargetIndex(idx);
               setShowCatalogPicker(true);
             }
@@ -900,7 +916,7 @@ const handleCatalogSelect = (catalogItem: any) => {
         <p className="text-[11px] text-muted-foreground text-start">
           {item.itemName.length} / 300
         </p>
-        {item.sourceType === "catalog" && item.catalogItemId != null && (
+        {catalogEnabled && item.sourceType === "catalog" && item.catalogItemId != null && (
           <CatalogStockField
             stock={catalogStock.data?.find(value => value.catalogItemId === item.catalogItemId)}
             loading={catalogStock.isFetching}
@@ -1024,7 +1040,15 @@ const handleCatalogSelect = (catalogItem: any) => {
         <div className="space-y-2">
           <Label>{t.purchaseOrders.unit}</Label>
 
-          <Select
+          {!catalogEnabled || (hasMaterialPurchaseContext && materialCatalogItemId == null) || isManualReturnReplacement ? <Input
+            id={`purchase-item-${idx}-unit`}
+            value={item.unit}
+            maxLength={50}
+            readOnly={isMaterialBoundItem || isReturnReplacement || item.catalogItemId != null}
+            onChange={event => updateItem(idx, "unit", event.target.value)}
+            placeholder={t.purchaseOrders.unit}
+            aria-invalid={Boolean(itemErrors.unit)}
+          /> : (          <Select
             value={item.unit}
             onValueChange={value => updateItem(idx, "unit", value)}
             disabled={(item.sourceType === "catalog" && item.catalogItemId != null) || (isMaterialBoundItem && Boolean(materialResolvedCatalogUnit)) || isReturnReplacement}
@@ -1052,9 +1076,9 @@ const handleCatalogSelect = (catalogItem: any) => {
                 <SelectItem value={item.unit} disabled>{getLocalizedCatalogUnitName(item.unit, catalogUnits as any[] | undefined, language)} ({t.workflow.purchase.historicalDisabled})</SelectItem>
               )}
             </SelectContent>
-          </Select>
+          </Select>) }
           {itemErrors.unit && <p className="text-xs text-destructive">{itemErrors.unit}</p>}
-          {isMaterialBoundItem && !materialResolvedCatalogUnit && (
+          {catalogEnabled && isMaterialBoundItem && !materialResolvedCatalogUnit && (
             <p className="text-xs text-amber-700">
               {t.workflow.purchase.pmv2UnitNeedsSelection}
             </p>
@@ -1258,14 +1282,14 @@ const handleCatalogSelect = (catalogItem: any) => {
       </div>
 
       {/* Dialog الكاتلوج */}
-      <CatalogPickerDialog
+      {catalogEnabled && <CatalogPickerDialog
         open={showCatalogPicker}
         onClose={() => setShowCatalogPicker(false)}
         onSelect={handleCatalogSelect}
         onCreateNew={canCreateCatalogFromOrder ? () => setShowCatalogCreate(true) : undefined}
         suspended={showCatalogCreate && canCreateCatalogFromOrder}
         refreshKey={catalogRefreshKey}
-      />
+      />}
       {showCatalogCreate && canCreateCatalogFromOrder && (
         <CatalogItemCreateDialog
           onClose={() => setShowCatalogCreate(false)}

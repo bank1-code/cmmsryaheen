@@ -233,8 +233,8 @@ function InventoryStandaloneReceiveForm() {
   const generateBarcodesMut = trpc.warehouseReceiptsV2.generateItemBarcodes.useMutation();
 
   const generateBarcodeForItem = async (index: number) => {
-    const result = await generateBarcodeMut.mutateAsync();
-    updateItem(index, { manufacturerBarcode: result.barcode });
+    const result = await generateBarcodesMut.mutateAsync({ count: 1 });
+    updateItem(index, { manufacturerBarcode: result.barcodes[0] });
   };
 
   // ── Helpers ────────────────────────────────────────────────

@@ -1,3 +1,5 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
+import { TicketManualMaterialIssue } from "./TicketManualMaterialIssue";
 import { MaterialCostPanel } from "@/components/inventory/MaterialCostPanel";
 import { ExternalRouteReviewPanel } from "../tickets/ExternalRouteReviewPanel";
 import { useEffect, useRef, useState } from "react";
@@ -104,6 +106,7 @@ export function ExecutionPanel({
   returnsOnly?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
+  const { catalogEnabled } = useCatalogMode();
   const l = (ar: string, en: string, ur: string) =>
     language === "ar" ? ar : language === "ur" ? ur : en;
   const pmv2 = (language === "ar" ? ar : language === "ur" ? ur : en).workflow
@@ -229,7 +232,7 @@ export function ExecutionPanel({
           "ticketTechnicianQuantity",
           String(state!.needs.find(n => n.id === needId)!.requested)
         );
-        params.set("ticketCatalogItemId", String(h.catalogItemId));
+        if (h.catalogItemId != null) params.set("ticketCatalogItemId", String(h.catalogItemId));
         params.set("ticketItemName", h.name);
         params.set("ticketUnit", h.unit);
         params.set("ticketMinimumQuantity", String(h.quantity));
@@ -434,7 +437,7 @@ export function ExecutionPanel({
                     .map(d => d.lotId)
                 )
               );
-            const allocateReturnLots = lots.length > 1 && !state.deliveries.some(d => d.needId === n.id && isPreConversionDelivery(d));
+            const allocateReturnLots = n.catalogItemId != null && lots.length > 1 && !state.deliveries.some(d => d.needId === n.id && isPreConversionDelivery(d));
             const candidate = issueRecipients[n.id] ?? String(n.requestedById);
             const selectedRecipient = materialRecipients.some(
               u => u.id === Number(candidate)
@@ -457,7 +460,7 @@ export function ExecutionPanel({
                 language={language}
                 warehouse={mode === "warehouse" && warehouseNeedId != null}
                 highlightName={mode === "warehouse" && warehouseNeedId != null && !returnsOnly}
-                onReviewIdentity={warehouse && a.stage === "waiting_material" && n.round === a.materialRound && canReviewTicketMaterialQuantity(state, n)
+                onReviewIdentity={catalogEnabled && warehouse && a.stage === "waiting_material" && n.round === a.materialRound && canReviewTicketMaterialQuantity(state, n)
                   ? () => { setCatalogNeedId(n.id); setError(""); } : undefined}
                 quantityFields={
                   <>
@@ -519,11 +522,11 @@ export function ExecutionPanel({
                   n.round === a.materialRound && (
                     <>
                       {n.catalogItemId == null ? (
-                        <Button type="button" className="w-full" disabled={busy || !!details.error}
-                          onClick={() => { setCatalogNeedId(n.id); setError(""); }}>
-                          <Link2 className="me-1 h-4 w-4" />
-                          {(language === "ar" ? ar : language === "ur" ? ur : en).workflow.pmv2.identifyFromCatalog}
-                        </Button>
+                        <TicketManualMaterialIssue assignmentId={assignmentId} needId={n.id} quantity={left} unit={n.unit} busy={busy} language={language}
+                          recipients={state.users.filter(user => user.active && (canExecuteAllTicketTeams(user.role) || state.memberships.some(member => member.userId === user.id && member.teamId === a.teamId && member.active))).map(user => ({ id: user.id, name: user.name }))}
+                          onIdentify={catalogEnabled && left === n.requested ? () => { setCatalogNeedId(n.id); setError(""); } : undefined}
+                          onPurchase={() => void openSupply(n.id, "purchase")}
+                          onIssue={(inventoryId, recipientId, selection) => void run("warehouse_issue", { needId: n.id, inventoryId, recipientId, selection }, command => utils.client.ticketTeamExecution.issue.mutate({ ...command, needId: n.id, inventoryId, recipientId, selection }))} />
                       ) : (
                         <div className="space-y-3">
                           {balance &&
@@ -951,7 +954,7 @@ export function ExecutionPanel({
           </div>
         </details>
       )}
-      {catalogNeed && <TicketMaterialIdentityResolver
+      {catalogEnabled && catalogNeed && <TicketMaterialIdentityResolver
         key={`${a.id}:${catalogNeed.id}:${catalogNeed.round}`}
         assignment={a} need={catalogNeed} language={language} busy={busy} error={error}
         onClose={() => setCatalogNeedId(null)}

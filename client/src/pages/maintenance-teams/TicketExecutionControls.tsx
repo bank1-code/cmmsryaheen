@@ -29,7 +29,7 @@ export function TicketExecutionControls({ state, assignment: a, actorId, languag
   const [physicalUsages, setPhysicalUsages] = useState<Record<number, string>>({});
   useExecutionDraftDirty(Boolean(note.trim() || otherMaterials.trim() || Object.keys(usages).length || Object.keys(physicalUsages).length));
   const current = state.needs.filter(n => n.assignmentId === a.id && n.round === a.materialRound);
-  const substituted = current.filter(n => state.deliveries.some(d => d.needId === n.id && (d.replacementPlanId != null || isPreConversionDelivery(d))));
+  const substituted = current.filter(n => n.catalogItemId == null || state.deliveries.some(d => d.needId === n.id && (d.replacementPlanId != null || isPreConversionDelivery(d))));
   const actualDeliveries = state.deliveries.filter(d => substituted.some(n => n.id === d.needId));
   const actionable = ["action_required", "ready_to_repair", "reinstall_required"].includes(a.stage);
   const materialCompletion = a.stage === "ready_to_repair";

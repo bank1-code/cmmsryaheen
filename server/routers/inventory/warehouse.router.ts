@@ -21,7 +21,7 @@ export const warehouseRouter = router({
       nameAr: z.string().min(1, "اسم المخزن مطلوب"),
       nameEn: z.string().optional(),
       description: z.string().optional(),
-      catalogNodeId: z.number({ required_error: "الربط بتصنيف من المستوى الأول إلزامي" }),
+      catalogNodeId: z.number().int().positive().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       try {

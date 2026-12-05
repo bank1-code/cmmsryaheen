@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { auditLogs, catalogAuditLogs, inventory, inventoryLotBalances, inventoryLots } from "../../../drizzle/schema";
 import { getActiveCatalogUnitCanonicalName } from "../../_core/catalog-unit-governance";
+import { isCatalogEnabled, CATALOG_UNAVAILABLE_MESSAGE } from "../../_core/catalog-mode";
 import { catalogAuditJson } from "../../_core/catalog-audit";
 import { isInventoryLotsEnabled } from "../../_core/inventory-lots";
 import { applyIssueUnitRequests, planIssueUnitRequests } from "./issue-unit-request-conversion";
@@ -232,6 +233,7 @@ export async function approveIssueUnitConversion(tx: any, input: UnitApprovalInp
 }
 
 export async function matchCatalogIssueUnit(tx: any, input: { inventoryId: number; expectedCatalogUnit: string | null }, actorId: number) {
+  if (!isCatalogEnabled()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: CATALOG_UNAVAILABLE_MESSAGE });
   const row = await readInventory(tx, input.inventoryId, true);
   if (!row?.linkedItemId || Number(row.isFrozen)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "اختر سجل مخزون تشغيليًا مرتبطًا بالكتالوج" });

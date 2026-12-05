@@ -13,7 +13,7 @@ export async function assertOperationalIssueReference(tx: any, input: {
   operationalIssueItemId?: number; ticketId?: number; ticketItemId?: number; pmv2TaskItemId?: number; selectedTicketItemId?: number;
   pscmPurchaseOrderItemId?: number;
   deliveredToId?: number; performedById: number; catalogItemId: number | null; quantity: number; operationKey?: string; operationalBatchKey?: string;
-  lotTrackingToken?: string; unit?: string; operationalReplacementAware?: boolean;
+  inventoryId?: number; lotTrackingToken?: string; unit?: string; operationalReplacementAware?: boolean;
 }) {
   const other = input.ticketId || input.ticketItemId || input.pmv2TaskItemId || input.selectedTicketItemId;
   if (input.pscmPurchaseOrderItemId) {
@@ -54,7 +54,7 @@ export async function assertOperationalIssueReference(tx: any, input: {
   } else if (Number(line.collectorActive) !== 1 || line.collectorRole !== "technician" || Number(line.collectorId) !== input.deliveredToId) throw new Error("المستلم يجب أن يكون الفني المحدد في أمر الصرف");
   const replacement = await assertOperationalReplacementIdentity(tx, line, input);
   if (!replacement) {
-    if (Number(line.catalogItemId) !== input.catalogItemId) throw new Error("اللوت لا يطابق صنف أمر الصرف");
+    // Physical identity was freshly checked by assertOperationalReplacementIdentity above.
     const [used] = await executionRows(tx, sql`SELECT COALESCE(SUM(quantity),0) AS issued FROM operational_issue_deliveries WHERE orderItemId=${Number(line.id)}`);
     if (Math.round((Number(used.issued) + input.quantity) * 1000) > Math.round(Number(line.quantity) * 1000)) throw new Error("الكمية تتجاوز المتبقي المعتمد في أمر الصرف");
   }

@@ -1,4 +1,5 @@
 import { MaterialCostPanel } from "@/components/inventory/MaterialCostPanel";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { TechnicianExecutionWindow, ExecutionElapsedTime } from "@/components/maintenance/TechnicianExecutionWindow";
@@ -220,7 +221,10 @@ function MaterialNeedPanel({ taskId, taskItemId, onBusyChange }: { taskId: numbe
   };
   const utils = trpc.useUtils();
   const [search, setSearch] = useState("");
-  const [entryMode, setEntryMode] = useState<"catalog" | "unlisted">("catalog");
+  const { catalogEnabled } = useCatalogMode();
+  const [preferredEntryMode, setEntryMode] = useState<"catalog" | "unlisted">("catalog");
+  const entryMode = catalogEnabled ? preferredEntryMode : "unlisted";
+  const [textUnit, setTextUnit] = useState("");
   const [catalogItemId, setCatalogItemId] = useState("");
   const [selectedCatalogItemSnapshot, setSelectedCatalogItemSnapshot] = useState<any>(null);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
@@ -244,12 +248,13 @@ function MaterialNeedPanel({ taskId, taskItemId, onBusyChange }: { taskId: numbe
     setSelectedCatalogItemSnapshot(null);
     setMaterialPickerOpen(false);
     setUnlistedItemName("");
+    setTextUnit("");
     setQuantity("");
   };
 
   const materialState = trpc.pmv2.technician.materialState.useQuery({ taskId, taskItemId });
   const readyReceiptsQuery = trpc.pmv2.technician.readyMaterialReceipts.useQuery({ taskId, taskItemId });
-  const catalogQuery = trpc.pmv2.technician.materialCatalog.useQuery({ taskId, taskItemId, search });
+  const catalogQuery = trpc.pmv2.technician.materialCatalog.useQuery({ taskId, taskItemId, search }, { enabled: catalogEnabled });
 
   const refreshMaterialSurface = async () => {
     await utils.materialCosts.invalidate();
@@ -371,7 +376,7 @@ function MaterialNeedPanel({ taskId, taskItemId, onBusyChange }: { taskId: numbe
   const selectedCatalogItem = catalogItems.find(item => String(item.id) === catalogItemId)
     ?? (String(selectedCatalogItemSnapshot?.id ?? "") === catalogItemId ? selectedCatalogItemSnapshot : undefined);
   const selectedAvailability = selectedCatalogItem?.teamAvailability;
-  const unit = entryMode === "catalog" ? String(selectedCatalogItem?.unit || "").trim() : "";
+  const unit = entryMode === "catalog" ? String(selectedCatalogItem?.unit || "").trim() : catalogEnabled ? "" : textUnit.trim();
   const parsedQuantity = Number(quantity);
   const previewUnit = unit || t.workflow.pmv2.unitGeneric;
   const quantityValidationMessage = quantity.trim()
@@ -389,7 +394,7 @@ function MaterialNeedPanel({ taskId, taskItemId, onBusyChange }: { taskId: numbe
     catalogItemId && quantityIsValid && unit.trim() && !blockedCatalogItemIds.has(Number(catalogItemId)),
   );
   const canSubmitUnlisted = Boolean(
-    unlistedItemName.trim() && quantityIsValid && !unlistedDuplicateActive,
+    unlistedItemName.trim() && quantityIsValid && !unlistedDuplicateActive && (catalogEnabled || unit),
   );
   const fullStockReadyForSelfReceive = Boolean(
     entryMode === "catalog" &&
@@ -704,9 +709,9 @@ function MaterialNeedPanel({ taskId, taskItemId, onBusyChange }: { taskId: numbe
                   {t.workflow.pmv2.unlistedMaterialHelp}
                 </p>
               </div>
-              <Button type="button" size="sm" variant="outline" onClick={switchToCatalog}>
+              {catalogEnabled && <Button type="button" size="sm" variant="outline" onClick={switchToCatalog}>
                 {t.workflow.pmv2.backToCatalog}
-              </Button>
+              </Button>}
             </div>
             <Input
               value={unlistedItemName}
@@ -739,7 +744,7 @@ function MaterialNeedPanel({ taskId, taskItemId, onBusyChange }: { taskId: numbe
             dir="ltr"
             aria-invalid={Boolean(quantityValidationMessage)}
           />
-          {entryMode === "catalog" ? <Input value={unit} readOnly aria-label={t.workflow.pmv2.unitPlaceholder} placeholder={t.workflow.pmv2.unitPlaceholder} />
+          {!catalogEnabled ? <Input value={textUnit} onChange={event => setTextUnit(event.target.value)} maxLength={50} aria-label={t.workflow.pmv2.unitPlaceholder} placeholder={t.workflow.pmv2.unitPlaceholder} /> : entryMode === "catalog" ? <Input value={unit} readOnly aria-label={t.workflow.pmv2.unitPlaceholder} placeholder={t.workflow.pmv2.unitPlaceholder} />
             : <p className="self-center text-xs text-muted-foreground">{language === "ar" ? "يحدد المستودع الوحدة والكمية عند الربط بالكتالوج" : language === "ur" ? "کیٹلاگ سے ربط کے وقت گودام اکائی اور مقدار کی تصدیق کرے گا" : "Warehouse confirms the unit and quantity when linking the catalog item"}</p>}
         </div>
 
@@ -843,7 +848,7 @@ function MaterialNeedPanel({ taskId, taskItemId, onBusyChange }: { taskId: numbe
               catalogItemId: entryMode === "catalog" ? Number(catalogItemId) : null,
               unlistedItemName: entryMode === "unlisted" ? unlistedItemName.trim() : undefined,
               quantity: nextQuantity,
-              unit: entryMode === "catalog" ? unit : undefined,
+              unit: entryMode === "catalog" || !catalogEnabled ? unit : undefined,
             });
           }}
         >
@@ -932,7 +937,7 @@ function MaterialCompletionPanel({ taskId, taskItemId, onBusyChange }: { taskId:
     setUsedByCatalog((current) => {
       const next = { ...current };
       for (const item of materials.data) {
-        if (next[item.catalogItemId] == null) next[item.catalogItemId] = String(item.defaultUsedQuantity);
+        if (next[item.routeDecisionActionId] == null) next[item.routeDecisionActionId] = String(item.defaultUsedQuantity);
       }
       return next;
     });
@@ -971,7 +976,7 @@ function MaterialCompletionPanel({ taskId, taskItemId, onBusyChange }: { taskId:
         <p className="text-xs text-muted-foreground">{t.workflow.pmv2.actualUsageHelp}</p>
       </div>
       {rows.map((item) => (
-        <div key={item.catalogItemId} className="rounded-md border bg-background p-2">
+        <div key={item.routeDecisionActionId} className="rounded-md border bg-background p-2">
           <div className="text-sm font-medium">{item.itemName}{item.itemCode ? ` — ${item.itemCode}` : ""}</div>
           <div className="mt-1 text-xs text-muted-foreground">{t.workflow.pmv2.issuedForTask}: {item.issuedQuantity} {item.unit} · {t.workflow.pmv2.requiredLabel}: {item.requiredQuantity} {item.unit}</div>
           {!!item.physicalParts?.length ? item.physicalParts.map((part:any)=><div key={part.deliveryDocumentId} className="mt-2 rounded border p-2">
@@ -984,8 +989,8 @@ function MaterialCompletionPanel({ taskId, taskItemId, onBusyChange }: { taskId:
             min="0"
             max={item.issuedQuantity}
             step={pmv2MaterialUnitRequiresWholeQuantity(item.unit) ? "1" : "0.001"}
-            value={usedByCatalog[item.catalogItemId] ?? ""}
-            onChange={(event) => setUsedByCatalog((current) => ({ ...current, [item.catalogItemId]: event.target.value }))}
+            value={usedByCatalog[item.routeDecisionActionId] ?? ""}
+            onChange={(event) => setUsedByCatalog((current) => ({ ...current, [item.routeDecisionActionId]: event.target.value }))}
           /></>}
         </div>
       ))}
@@ -997,7 +1002,8 @@ function MaterialCompletionPanel({ taskId, taskItemId, onBusyChange }: { taskId:
         onClick={() => {
           const materialUsages = rows.map((item) => ({
             catalogItemId: item.catalogItemId,
-            usedQuantity: Number(usedByCatalog[item.catalogItemId] ?? item.issuedQuantity),
+            routeDecisionActionId: item.routeDecisionActionId,
+            usedQuantity: Number(usedByCatalog[item.routeDecisionActionId] ?? item.issuedQuantity),
             ...(item.physicalParts?.length ? {physicalUsages:item.physicalParts.map((part:any)=>({deliveryDocumentId:part.deliveryDocumentId,usedQuantity:Number(usedByDelivery[part.deliveryDocumentId]??part.quantity)}))}: {}),
           }));
           if (materialUsages.some((item) => !Number.isFinite(item.usedQuantity) || item.usedQuantity < 0 || item.physicalUsages?.some((part:any)=>!Number.isFinite(part.usedQuantity)||part.usedQuantity<0))) {

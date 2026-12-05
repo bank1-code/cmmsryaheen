@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useState, type ReactNode } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +49,7 @@ export function TicketWarehouseMaterialCard({
   onReviewIdentity?: () => void;
   children: ReactNode;
 }) {
+  const { catalogEnabled } = useCatalogMode();
   const [expanded, setExpanded] = useState(true);
   const l = (ar: string, en: string, ur: string) =>
     language === "ar" ? ar : language === "ur" ? ur : en;
@@ -56,10 +58,10 @@ export function TicketWarehouseMaterialCard({
   const received = issued(state, need.id),
     returns = remainingReturn(state, need.id);
   const actualLinks = state.deliveries.filter(d => d.needId === need.id);
-  const physicalReturns = actualLinks.some(d => d.replacementPlanId != null || isPreConversionDelivery(d)) && actualLinks.every(d => d.used !== null);
+  const physicalReturns = (need.catalogItemId == null || actualLinks.some(d => d.replacementPlanId != null || isPreConversionDelivery(d))) && actualLinks.every(d => d.used !== null);
   const physicalReturnText = actualLinks.filter(d => d.used !== null && d.quantity > d.used! + d.returned)
     .map(d => `${d.quantity - d.used! - d.returned} ${d.physicalUnit ?? need.unit} — ${d.deliveryNumber}`).join(" · ");
-  if (received === 0 && materialUnitMismatch(state, need)) return <div className="space-y-2 rounded-lg border border-amber-200 p-3 text-sm">
+  if (catalogEnabled && received === 0 && materialUnitMismatch(state, need)) return <div className="space-y-2 rounded-lg border border-amber-200 p-3 text-sm">
     <p className={highlightName ? "rounded-md border border-orange-500 px-3 py-2 font-bold text-emerald-700 dark:border-orange-400 dark:text-emerald-300" : "font-semibold"}>{need.name}</p>
     <p>{l("المطلوب", "Requested", "درخواست")}: {need.requested} {need.unit}</p>
     <p>{l("وحدة الكتالوج", "Catalog unit", "کیٹلاگ اکائی")}: {state.catalog.find(item => item.id === need.catalogItemId)?.unit}</p>
@@ -123,7 +125,7 @@ export function TicketWarehouseMaterialCard({
           "Return pending confirmation",
           "واپسی کی تصدیق باقی"
         )
-      : need.catalogItemId == null
+      : need.catalogItemId == null && catalogEnabled
         ? l("غير موجود في الدليل", "Not in catalog", "کیٹلاگ میں نہیں")
         : balanceError
           ? l(

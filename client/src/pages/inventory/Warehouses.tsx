@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useLocation } from "wouter";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ const WAREHOUSE_TYPE_LABEL: Record<string, string> = {
 };
 
 export default function Warehouses() {
+  const { catalogEnabled, isLoading: modeLoading } = useCatalogMode();
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const canEditWarehouseName = user?.role === "admin" || user?.role === "owner";
@@ -28,7 +30,7 @@ export default function Warehouses() {
 
   const { data: warehousesList, isLoading, refetch } = trpc.warehouse.list.useQuery();
   const { data: availableCategories, isLoading: loadingCategories } =
-    trpc.warehouse.getAvailableCategories.useQuery(undefined, { enabled: canOperateWarehouse });
+    trpc.warehouse.getAvailableCategories.useQuery(undefined, { enabled: canOperateWarehouse && catalogEnabled });
 
   const [showCreate, setShowCreate] = useState(false);
   const [nameAr, setNameAr] = useState("");
@@ -55,12 +57,12 @@ export default function Warehouses() {
 
   const handleCreate = () => {
     if (!nameAr.trim()) { toast.error("اسم المخزن مطلوب"); return; }
-    if (!catalogNodeId) { toast.error("الربط بتصنيف من المستوى الأول إلزامي"); return; }
+    if (catalogEnabled && !catalogNodeId) { toast.error("الربط بتصنيف من المستوى الأول إلزامي"); return; }
     createMut.mutate({
       nameAr: nameAr.trim(),
       nameEn: nameEn.trim() || undefined,
       description: description.trim() || undefined,
-      catalogNodeId: Number(catalogNodeId),
+      catalogNodeId: catalogEnabled ? Number(catalogNodeId) : undefined,
     });
   };
 
@@ -146,7 +148,7 @@ export default function Warehouses() {
                     <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                       <span className="bg-muted font-mono px-2 py-0.5 rounded">{wh.code}</span>
                       <Badge variant="outline">{WAREHOUSE_TYPE_LABEL[wh.type] || wh.type}</Badge>
-                      {wh.catalogNodeNameAr && (
+                      {catalogEnabled && wh.catalogNodeNameAr && (
                         <span className="flex items-center gap-1 text-blue-700">
                           <Tag className="w-3 h-3" /> {wh.catalogNodeNameAr}
                         </span>
@@ -202,7 +204,7 @@ export default function Warehouses() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">التصنيف المرتبط (المستوى الأول بالكتالوج) *</Label>
+              {catalogEnabled && <><Label className="text-xs">التصنيف المرتبط (المستوى الأول بالكتالوج) *</Label>
               <Select value={catalogNodeId} onValueChange={setCatalogNodeId}>
                 <SelectTrigger>
                   <SelectValue placeholder={loadingCategories ? "جارِ التحميل..." : "اختر تصنيفاً"} />
@@ -222,13 +224,13 @@ export default function Warehouses() {
               </Select>
               <p className="text-xs text-muted-foreground">
                 يظهر هنا فقط تصنيفات المستوى الأول غير المرتبطة بمخزن آخر بعد
-              </p>
+              </p></>}
             </div>
           </div>
           <DialogFooter>
             <Button
               onClick={handleCreate}
-              disabled={createMut.isPending || !nameAr.trim() || !catalogNodeId}
+              disabled={modeLoading || createMut.isPending || !nameAr.trim() || (catalogEnabled && !catalogNodeId)}
             >
               {createMut.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "إنشاء المخزن"}
             </Button>

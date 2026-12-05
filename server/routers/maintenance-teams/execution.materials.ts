@@ -67,14 +67,14 @@ export class ProductionMaterialGateway implements MaterialGateway {
     const lookup = await this.replacementLookup;
     const plans = sources.flatMap(source => limitReplacementSourceCoverage(lookup.get(source.sourceId) ?? [], String(source.quantity)));
     for (const p of plans) {
-      if (p.sourceCatalogItemId !== n.catalogItemId || p.originalUnit !== n.unit || p.sourceTicketId !== a.ticketId || p.sourceTicketItemId !== a.ticketItemId)
+      if ((p.sourceCatalogItemId != null && n.catalogItemId != null && p.sourceCatalogItemId !== n.catalogItemId) || p.originalUnit !== n.unit || p.sourceTicketId !== a.ticketId || p.sourceTicketItemId !== a.ticketItemId)
         throw new TeamTicketError("CONFLICT", "مصدر البديل لا يطابق احتياج الفريق الأصلي");
     }
     return plans;
   }
   async replacementContext(needId: number) { return (await this.replacements(needId)).length > 0; }
   private async validateReplacementWrites(needId: number) {
-    const ids = Array.from(new Set((await this.replacements(needId)).map(plan => plan.catalogItemId)));
+    const ids = Array.from(new Set((await this.replacements(needId)).flatMap(plan => plan.catalogItemId == null ? [] : [plan.catalogItemId])));
     for (let offset = 0; offset < ids.length; offset += 500) {
       const part = ids.slice(offset, offset + 500);
       const rows = await selectRows(this.tx, sql`SELECT c.id,c.isActive,EXISTS (SELECT 1 FROM catalog_units u WHERE u.isActive=0 AND (u.nameAr=c.unit OR u.nameEn=c.unit)) AS inactiveUnit FROM catalog_items c WHERE c.id IN (${sql.join(part.map(id => sql`${id}`), sql`,`)}) FOR UPDATE`);
@@ -82,14 +82,28 @@ export class ProductionMaterialGateway implements MaterialGateway {
         throw new TeamTicketError("CONFLICT", "صنف البديل أو وحدته غير نشط؛ راجع الكتالوج قبل الصرف أو التحويل");
     }
   }
-  private async fulfillmentPlan(needId: number, warehouseId: number, required: number, requireFull = true) {
+  private async replacementStock(warehouseId: number, plan: ReplacementFulfillment) {
+    if (plan.catalogItemId != null) return this.stock(warehouseId, plan.catalogItemId);
+    const ids = plan.lots.map(lot => lot.lotId);
+    if (!ids.length) return { inventory: null, lots: [], available: 0 };
+    const rows = await selectRows(this.tx, sql`SELECT DISTINCT i.id FROM inventory i
+      INNER JOIN inventory_lot_balances b ON b.inventoryId=i.id
+      WHERE i.warehouseId=${warehouseId} AND b.quantity>0 AND b.lotId IN (${sql.join(ids.map(id => sql`${id}`), sql`,`)})
+      ORDER BY i.id LIMIT 2 FOR UPDATE`);
+    if (rows.length > 1) throw new TeamTicketError("CONFLICT", "دفعات البديل موزعة على أكثر من سجل مخزون؛ راجع توزيع الدفعات قبل التنفيذ");
+    if (!rows.length) return { inventory: null, lots: [], available: 0 };
+    const stock = await this.stock(warehouseId, plan.catalogItemId, Number(rows[0].id));
+    const lots = stock.lots.filter(lot => plan.lots.some(source => source.lotId === Number(lot.lotId) && source.unit === (lot.issueUnit || stock.inventory?.issueUnit || stock.inventory?.unit)));
+    return { ...stock, lots, available: Math.min(stock.available, lots.reduce((sum, lot) => sum + Math.floor(Number(lot.quantity)), 0)) };
+  }
+  private async fulfillmentPlan(needId: number, warehouseId: number, required: number, requireFull = true, selectedInventoryId?: number) {
     const need = this.state.needs.find(n => n.id === needId)!;
     const plans = await this.replacements(needId);
-    type Allocation = { catalogItemId: number; unit: string; quantity: number; originalEquivalent: number; lotIds?: number[]; replacement?: ReplacementFulfillment };
+    type Allocation = { catalogItemId: number | null; inventoryId?: number; unit: string; quantity: number; originalEquivalent: number; lotIds?: number[]; replacement?: ReplacementFulfillment };
     const candidates: Array<{ allocation: Omit<Allocation, "quantity" | "originalEquivalent">; maximum: string; quantum: string }> = [];
     for (const p of plans) {
-      const stock = await this.stock(warehouseId, p.catalogItemId);
-      const lots = stock.lots.filter(lot => p.lots.some(l => l.lotId === Number(lot.lotId)));
+      const stock = await this.replacementStock(warehouseId, p);
+      const lots = stock.lots.filter(lot => p.lots.some(source => source.lotId === Number(lot.lotId)));
       const prior = this.state.deliveries.filter(d => d.needId === needId && p.lots.some(l => l.lotId === d.lotId))
         .reduce((sum, d) => sum + (d.originalEquivalent ?? Number(replacementPhysicalToOriginal(p, String(d.quantity)))), 0);
       const allowance = Math.min(required, Math.max(0, Number(p.maximumOriginalQuantity) - prior));
@@ -97,16 +111,17 @@ export class ProductionMaterialGateway implements MaterialGateway {
       const available = lots.reduce((sum, lot) => sum + Math.floor(Number(lot.quantity)), 0);
       const selected = representableReplacementAllocation(p, { availablePhysical: String(available), maxOriginal: String(allowance), originalStep: "1", physicalStep: "1" });
       if (Number(selected.physicalQuantity) <= 0) continue;
-      candidates.push({ allocation: { catalogItemId: p.catalogItemId, unit: p.lots[0].unit, lotIds: lots.map(l => Number(l.lotId)), replacement: p },
+      candidates.push({ allocation: { catalogItemId: p.catalogItemId, inventoryId: Number(stock.inventory?.id), unit: p.lots[0].unit, lotIds: lots.map(l => Number(l.lotId)), replacement: p },
         maximum: selected.originalQuantity, quantum: replacementAllocationQuantum(p, { originalStep: "1", physicalStep: "1" }).originalQuantity });
     }
-    const originalStock = await this.stock(warehouseId, need.catalogItemId!);
+    const originalStock = await this.stock(warehouseId, need.catalogItemId, selectedInventoryId);
     const approvedLots = new Set(plans.flatMap(plan => plan.lots.map(lot => lot.lotId)));
     // A received replacement lot must retain its approved ratio even when it
     // has the same catalog identity as the source; never count it again 1:1.
-    const originalLots = originalStock.lots.filter(lot => !approvedLots.has(Number(lot.lotId)));
+    const originalSources = need.catalogItemId == null && selectedInventoryId ? await this.manualPurchaseLotIds(needId, warehouseId, selectedInventoryId) : null;
+    const originalLots = originalStock.lots.filter(lot => !approvedLots.has(Number(lot.lotId)) && (!originalSources || originalSources.includes(Number(lot.lotId))));
     const originalAvailable = Math.min(originalStock.available, originalLots.reduce((sum, lot) => sum + Math.floor(Number(lot.quantity)), 0));
-    if (originalAvailable > 0) candidates.push({ allocation: { catalogItemId: need.catalogItemId!, unit: need.unit, lotIds: originalLots.map(lot => Number(lot.lotId)) }, maximum: String(Math.min(required, originalAvailable)), quantum: "1" });
+    if (originalAvailable > 0) candidates.push({ allocation: { catalogItemId: need.catalogItemId, inventoryId: Number(originalStock.inventory?.id), unit: need.unit, lotIds: originalLots.map(lot => Number(lot.lotId)) }, maximum: String(Math.min(required, originalAvailable)), quantum: "1" });
     let chosen = exactOriginalAllocation(String(required), candidates);
     if (!chosen && requireFull) throw new TeamTicketError("CONFLICT", "رصيد الصنف والبديل المعتمد لا يغطي كامل الاحتياج بتوزيع دقيق");
     if (!chosen) {
@@ -126,45 +141,68 @@ export class ProductionMaterialGateway implements MaterialGateway {
     });
     return { allocations, covered: Math.round(allocations.reduce((sum, part) => sum + part.originalEquivalent, 0) * 1000) / 1000 };
   }
+  private manualPurchaseSources(needId: number): number[] {
+    const sources = this.state.supplies.filter(source => source.needId === needId && source.kind === "purchase" && source.status !== "cancelled");
+    if (sources.some(source => source.status !== "received")) throw new TeamTicketError("CONFLICT", "طلب الشراء المرتبط لم يكمل الاستلام");
+    return Array.from(new Set(sources.map(source => source.sourceId)));
+  }
+  private async manualPurchaseLotIds(needId: number, warehouseId: number, inventoryId?: number): Promise<number[] | null> {
+    const sources = this.manualPurchaseSources(needId);
+    if (!sources.length) return null;
+    if (!inventoryId) throw new TeamTicketError("INVALID", "حدد سجل مخزون المادة المستلمة من الطلب المرتبط");
+    const rows = await selectRows(this.tx, sql`SELECT l.id FROM inventory_lots l
+      INNER JOIN inventory_lot_balances b ON b.lotId=l.id
+      INNER JOIN inventory i ON i.id=b.inventoryId
+      WHERE i.id=${inventoryId} AND i.warehouseId=${warehouseId} AND b.quantity>0
+        AND l.purchaseOrderItemId IN (${sql.join(sources.map(id => sql`${id}`), sql`,`)}) FOR UPDATE`);
+    return rows.map(row => Number(row.id));
+  }
   async issueNeed(needId: number, input: Parameters<MaterialGateway["issue"]>[0]) {
+    const need = this.state.needs.find(row => row.id === needId && row.assignmentId === this.state.assignments[0].id);
+    if (need?.catalogItemId === null && !await this.replacementContext(needId)) {
+      const sourceLots = await this.manualPurchaseLotIds(needId, input.warehouseId, input.inventoryId);
+      if (sourceLots && !sourceLots.length) throw new TeamTicketError("CONFLICT", "سجل المخزون لا يحتوي دفعات طلب الشراء المرتبط بهذا الاحتياج");
+      return this.issue({ ...input, ...(sourceLots ? { lotIds: sourceLots.filter(id => !input.lotIds || input.lotIds.includes(id)) } : {}) });
+    }
     if (!await this.replacementContext(needId)) return this.issue(input);
     await this.validateReplacementWrites(needId);
     if (input.selection?.mode === "manual") {
-      const selected = selectFullIssueLots(await this.issueLots(needId, input.warehouseId), input.quantity, input.unit, input.selection);
+      const selected = selectFullIssueLots(await this.issueLots(needId, input.warehouseId, input.inventoryId), input.quantity, input.unit, input.selection);
       const plans = await this.replacements(needId);
       const results: PhysicalDelivery[] = [];
       for (const lot of selected) {
         const replacement = plans.find(plan => plan.lots.some(source => source.lotId === lot.lotId));
-        const deliveries = await this.issue({ ...input, catalogItemId: replacement?.catalogItemId ?? input.catalogItemId,
+        const deliveries = await this.issue({ ...input, catalogItemId: replacement ? replacement.catalogItemId : input.catalogItemId, inventoryId: lot.inventoryId,
           unit: lot.unit, quantity: lot.quantity, lotIds: [lot.lotId], selection: undefined });
         for (const delivery of deliveries) results.push({ ...delivery, originalEquivalent: replacement ? Number(replacementPhysicalToOriginal(replacement, String(delivery.quantity))) : delivery.quantity,
           ...(replacement ? { replacementPlanId: replacement.planId, replacementName: replacement.itemName } : {}) });
       }
       return results;
     }
-    const { allocations } = await this.fulfillmentPlan(needId, input.warehouseId, input.quantity);
+    const { allocations } = await this.fulfillmentPlan(needId, input.warehouseId, input.quantity, true, input.inventoryId);
     const results: PhysicalDelivery[] = [];
     for (const segment of allocations) {
-      const rows = await this.issue({ ...input, catalogItemId: segment.catalogItemId, quantity: segment.quantity, unit: segment.unit, lotIds: segment.lotIds, selection: undefined });
+      const rows = await this.issue({ ...input, catalogItemId: segment.catalogItemId, inventoryId: segment.inventoryId, quantity: segment.quantity, unit: segment.unit, lotIds: segment.lotIds, selection: undefined });
       for (const row of rows) results.push({ ...row, originalEquivalent: segment.replacement ? Number(replacementPhysicalToOriginal(segment.replacement, String(row.quantity))) : row.quantity,
         ...(segment.replacement ? { replacementPlanId: segment.replacement.planId, replacementName: segment.replacement.itemName } : {}) });
     }
     return results;
   }
-  async issueLots(needId: number, warehouseId: number): Promise<WarehouseLotOption[]> {
+  async issueLots(needId: number, warehouseId: number, inventoryId?: number): Promise<WarehouseLotOption[]> {
     const need = this.state.needs.find(row => row.id === needId);
     const assignment = this.state.assignments[0];
-    if (!need?.catalogItemId || need.assignmentId !== assignment.id || need.round !== assignment.materialRound || warehouseId !== assignment.warehouseId)
+    if (!need || (need.catalogItemId == null && !inventoryId) || need.assignmentId !== assignment.id || need.round !== assignment.materialRound || warehouseId !== assignment.warehouseId)
       throw new TeamTicketError("FORBIDDEN", "الاحتياج أو المخزن خارج نطاق الصرف");
     const plans = await this.replacements(needId);
     const reserved = new Set(plans.flatMap(plan => plan.lots.map(lot => lot.lotId)));
-    const original = await this.stock(warehouseId, need.catalogItemId);
+    const original = await this.stock(warehouseId, need.catalogItemId, inventoryId);
     const mapLot = (lot: any, stock: any): WarehouseLotOption => ({ lotId: Number(lot.lotId), lotCode: lot.lotCode, quantity: Math.floor(Number(lot.quantity)),
       inventoryId: Number(stock.inventory.id), unit: lot.issueUnit || stock.inventory.issueUnit || stock.inventory.unit,
       createdAt: lot.createdAt instanceof Date ? lot.createdAt.toISOString() : String(lot.createdAt || "") });
-    const result = original.lots.filter(lot => !reserved.has(Number(lot.lotId))).map(lot => mapLot(lot, original));
+    const sourceLots = need.catalogItemId === null ? await this.manualPurchaseLotIds(needId, warehouseId, inventoryId) : null;
+    const result = original.lots.filter(lot => !reserved.has(Number(lot.lotId)) && (!sourceLots || sourceLots.includes(Number(lot.lotId)))).map(lot => mapLot(lot, original));
     for (const plan of plans) {
-      const stock = await this.stock(warehouseId, plan.catalogItemId);
+      const stock = await this.replacementStock(warehouseId, plan);
       const used = this.state.deliveries.filter(row => row.needId === needId && plan.lots.some(lot => lot.lotId === row.lotId))
         .reduce((sum, row) => sum + (row.originalEquivalent ?? Number(replacementPhysicalToOriginal(plan, String(row.quantity)))), 0);
       for (const lot of stock.lots.filter(lot => plan.lots.some(source => source.lotId === Number(lot.lotId)))) result.push({ ...mapLot(lot, stock),
@@ -181,7 +219,7 @@ export class ProductionMaterialGateway implements MaterialGateway {
     const { allocations } = await this.fulfillmentPlan(needId, main, shortage);
     const result: SupplyResult[] = [];
     for (const segment of allocations) {
-      const rows = await this.transfer({ ...input, catalogItemId: segment.catalogItemId, quantity: segment.quantity, unit: segment.unit, lotIds: segment.lotIds });
+      const rows = await this.transfer({ ...input, catalogItemId: segment.catalogItemId, inventoryId: segment.inventoryId, quantity: segment.quantity, unit: segment.unit, lotIds: segment.lotIds });
       result.push(...rows.map(row => ({ ...row, originalEquivalent: segment.replacement ? Number(replacementPhysicalToOriginal(segment.replacement, String(row.quantity))) : row.quantity,
         ...(segment.replacement ? { physicalUnit: segment.unit, replacementName: segment.replacement.itemName } : {}) })));
     }
@@ -196,7 +234,7 @@ export class ProductionMaterialGateway implements MaterialGateway {
       throw new TeamTicketError("CONFLICT", "يجب وجود مستودع رئيسي نشط واحد");
     return Number(rows[0].id);
   }
-  private async stock(warehouseId: number, catalogItemId: number) {
+  private async stock(warehouseId: number, catalogItemId: number | null, inventoryId?: number) {
     const w = await selectRows(
       this.tx,
       sql`SELECT id,isActive FROM warehouses WHERE id=${warehouseId} FOR UPDATE`
@@ -205,7 +243,7 @@ export class ProductionMaterialGateway implements MaterialGateway {
       throw new TeamTicketError("CONFLICT", "المستودع غير نشط");
     const rows = await selectRows(
       this.tx,
-      sql`SELECT id,quantity,issueUnit,unit,isFrozen FROM inventory WHERE warehouseId=${warehouseId} AND linkedItemId=${catalogItemId} ORDER BY id LIMIT 2 FOR UPDATE`
+      sql`SELECT id,itemName,internalCode,quantity,issueUnit,unit,isFrozen,linkedItemId FROM inventory WHERE warehouseId=${warehouseId} AND ${inventoryId ? sql`id=${inventoryId} ${catalogItemId == null ? sql`` : sql`AND (linkedItemId IS NULL OR linkedItemId=${catalogItemId})`}` : catalogItemId == null ? sql`1=0` : sql`linkedItemId=${catalogItemId}`} ORDER BY id LIMIT 2 FOR UPDATE`
     );
     if (rows.length > 1)
       throw new TeamTicketError(
@@ -227,7 +265,7 @@ export class ProductionMaterialGateway implements MaterialGateway {
     const eligibleLots = await filterSpecificationLots(this.tx, lots, (row: any) => Number(row.lotId));
     const matching = eligibleLots.filter(
       l =>
-        Number(l.quantity) > 0 && Number(l.catalogItemId) === catalogItemId &&
+        Number(l.quantity) > 0 && (catalogItemId == null || l.catalogItemId == null || Number(l.catalogItemId) === catalogItemId) && (l.catalogItemId == null || inventory.linkedItemId == null || Number(l.catalogItemId) === Number(inventory.linkedItemId)) &&
         (l.issueUnit || inventory.issueUnit || inventory.unit) ===
           (inventory.issueUnit || inventory.unit)
     );
@@ -237,6 +275,38 @@ export class ProductionMaterialGateway implements MaterialGateway {
       matching.reduce((n, l) => n + Math.floor(Number(l.quantity)), 0)
     );
     return { inventory, lots: matching, available };
+  }
+  async stockChoices(warehouseId: number, unit: string, search: string, needId?: number) {
+    const purchaseSources = needId == null ? [] : this.manualPurchaseSources(needId);
+    const term = `%${search.trim().replace(/[!%_]/g, value => "!" + value)}%`;
+    const rows = await selectRows(this.tx, sql`SELECT i.id AS inventoryId,i.itemName AS name,i.internalCode AS code,
+      COALESCE(NULLIF(i.issueUnit,''),i.unit) AS unit,
+      LEAST(FLOOR(i.quantity),COALESCE(SUM(FLOOR(${specificationAvailableSql("l", sql`i.id`, sql`b.quantity`)})),0)) AS available
+      FROM inventory i INNER JOIN warehouses w ON w.id=i.warehouseId
+      LEFT JOIN inventory_lot_balances b ON b.inventoryId=i.id AND b.quantity>0
+      LEFT JOIN inventory_lots l ON l.id=b.lotId
+      WHERE i.warehouseId=${warehouseId} AND w.isActive=1 AND i.isFrozen=0 AND i.quantity>0
+        AND COALESCE(NULLIF(i.issueUnit,''),i.unit)=${unit}
+        ${purchaseSources.length ? sql`AND l.purchaseOrderItemId IN (${sql.join(purchaseSources.map(id => sql`${id}`), sql`,`)})` : sql``}
+        AND (i.itemName LIKE ${term} ESCAPE '!' OR i.internalCode LIKE ${term} ESCAPE '!')
+      GROUP BY i.id,i.itemName,i.internalCode,i.issueUnit,i.unit,i.quantity ORDER BY i.id LIMIT 50`);
+    const choices = rows.map(row => ({ ...row, inventoryId: Number(row.inventoryId), available: Number(row.available) })).filter(row => row.available > 0);
+    if (needId != null) {
+      const need = this.state.needs.find(row => row.id === needId)!;
+      const plans = await this.replacements(needId);
+      if (plans.length) {
+        const replacementCoverage = (await this.fulfillmentPlan(needId, warehouseId, need.requested, false)).covered;
+        for (const choice of choices) choice.available = Math.min(need.requested, choice.available + replacementCoverage);
+      }
+      for (const plan of plans) {
+        const stock = await this.replacementStock(warehouseId, plan);
+        if (!stock.inventory || !stock.available || (search.trim() && !`${stock.inventory.itemName} ${plan.itemName}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))) continue;
+        const consumed = this.state.deliveries.filter(delivery => delivery.needId === needId && plan.lots.some(lot => lot.lotId === delivery.lotId)).reduce((sum, delivery) => sum + (delivery.originalEquivalent ?? Number(replacementPhysicalToOriginal(plan, String(delivery.quantity)))), 0);
+        const coverage = representableReplacementAllocation(plan, { availablePhysical: String(stock.available), maxOriginal: String(Math.max(0, Math.min(need.requested, Number(plan.maximumOriginalQuantity) - consumed))), originalStep: "1", physicalStep: "1" });
+        if (Number(coverage.originalQuantity) > 0 && !choices.some(row => row.inventoryId === Number(stock.inventory.id))) choices.push({ inventoryId: Number(stock.inventory.id), name: plan.itemName, code: stock.inventory.internalCode, unit: need.unit, available: Number(coverage.originalQuantity) });
+      }
+    }
+    return choices;
   }
   async availability(warehouseId: number, catalogItemId: number) {
     const a = this.state.assignments[0];
@@ -307,7 +377,7 @@ export class ProductionMaterialGateway implements MaterialGateway {
       !r ||
       Number(r.ticketId) !== a.ticketId ||
       Number(r.ticketItemId) !== a.ticketItemId ||
-      Number(r.catalogItemId) !== n.catalogItemId ||
+      (r.catalogItemId == null ? null : Number(r.catalogItemId)) !== n.catalogItemId ||
       r.unit !== n.unit ||
       r.poStatus !== "pending_review" ||
       Number(r.quantity) <= 0
@@ -325,13 +395,14 @@ export class ProductionMaterialGateway implements MaterialGateway {
   }
   private async plan(
     warehouseId: number,
-    catalogItemId: number,
+    catalogItemId: number | null,
     quantity: number,
     unit: string,
     lotIds?: number[],
-    selection?: WarehouseLotSelection
+    selection?: WarehouseLotSelection,
+    inventoryId?: number
   ) {
-    const stock = await this.stock(warehouseId, catalogItemId);
+    const stock = await this.stock(warehouseId, catalogItemId, inventoryId);
     if (
       !stock.inventory ||
       stock.available < quantity ||
@@ -366,7 +437,8 @@ export class ProductionMaterialGateway implements MaterialGateway {
     ticketId: number;
     ticketNumber: string;
     warehouseId: number;
-    catalogItemId: number;
+    catalogItemId: number | null;
+    inventoryId?: number;
     quantity: number;
     unit: string;
     receiverId: number;
@@ -404,7 +476,8 @@ export class ProductionMaterialGateway implements MaterialGateway {
         input.quantity,
         input.unit,
         input.lotIds,
-        input.selection ?? { mode: "fifo" }
+        input.selection ?? { mode: "fifo" },
+        input.inventoryId
       ),
       writers = await this.writers(),
       result: PhysicalDelivery[] = [];
@@ -438,7 +511,7 @@ export class ProductionMaterialGateway implements MaterialGateway {
         deliveryNumber: d.deliveryNumber,
         lotId: Number(d.lotId),
         inventoryTransactionId: Number(d.inventoryTransactionId),
-        catalogItemId: input.catalogItemId,
+        catalogItemId: inventory.linkedItemId == null ? input.catalogItemId : Number(inventory.linkedItemId),
         warehouseId: input.warehouseId,
         quantity: allocation.quantity,
         unit: input.unit,
@@ -450,7 +523,8 @@ export class ProductionMaterialGateway implements MaterialGateway {
   async transfer(input: {
     operationKey: string;
     destinationWarehouseId: number;
-    catalogItemId: number;
+    catalogItemId: number | null;
+    inventoryId?: number;
     quantity: number;
     unit: string;
     lotIds?: number[];
@@ -461,7 +535,7 @@ export class ProductionMaterialGateway implements MaterialGateway {
         input.catalogItemId,
         input.quantity,
         input.unit,
-        input.lotIds
+        input.lotIds, undefined, input.inventoryId
       ),
       writers = await this.writers(),
       result: SupplyResult[] = [];
@@ -600,7 +674,7 @@ export class ProductionMaterialGateway implements MaterialGateway {
       !need ||
       Number(r.ticketId) !== a.ticketId ||
       Number(r.ticketItemId) !== a.ticketItemId ||
-      Number(r.catalogItemId) !== need.catalogItemId ||
+      (r.catalogItemId == null ? null : Number(r.catalogItemId)) !== need.catalogItemId ||
       r.unit !== need.unit ||
       Number(r.quantity) < link.quantity ||
       ["rejected", "cancelled", "purchase_cancelled"].includes(r.status) ||

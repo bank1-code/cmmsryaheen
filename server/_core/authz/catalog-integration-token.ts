@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
+import { isCatalogEnabled } from "../catalog-mode";
 
 const authorizationPattern = /^Bearer (cmms_cat_[A-Za-z0-9_-]{43})$/i;
 
@@ -16,6 +17,10 @@ export function createCatalogIntegrationTokenGuard(
 ): RequestHandler {
   return async (req, res, next) => {
     res.setHeader("Cache-Control", "private, no-store");
+    if (!isCatalogEnabled()) {
+      res.status(503).json({ error: "Catalog is temporarily disabled" });
+      return;
+    }
     const token = authorizationPattern.exec(req.get("Authorization") ?? "")?.[1];
     if (token) {
       try {

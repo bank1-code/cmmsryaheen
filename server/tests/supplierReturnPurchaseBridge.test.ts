@@ -87,3 +87,15 @@ it("requires a fresh exact received source and the stored parent for a successiv
   const ordinary = fixture({ creatorId: 3 });
   await expect(prepareReplacementPurchase(ordinary.tx, actor, 1, ordinary.input)).rejects.toThrow("مصدر خطة البديل");
 });
+
+
+it("keeps a manually approved different-material plan purchaseable without changing identity, units or coverage", async () => {
+  const stored = { catalogItemId: null, itemName: "مصباح LED طراز X", replacementUnit: "علبة", replacementQuantity: "2", resolution: "change_item", creatorDecision: "replace" };
+  const f = fixture(stored);
+  const item = { ...replacement, catalogItemId: null, itemName: stored.itemName, quantity: 2, unit: "علبة" };
+  const input = { ...f.input, items: [item] };
+  await expect(prepareReplacementPurchase(f.tx, actor, 1, input)).resolves.toMatchObject({ planId: 1, creditId: 10 });
+  for (const patch of [{ catalogItemId: 44 }, { itemName: "مادة أخرى" }, { unit: "قطعة" }, { quantity: 3 }]) {
+    await expect(prepareReplacementPurchase(f.tx, actor, 1, { ...input, items: [{ ...item, ...patch }] })).rejects.toThrow("خطة البديل");
+  }
+});

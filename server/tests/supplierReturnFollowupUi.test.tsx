@@ -21,6 +21,7 @@ vi.mock("../../client/src/lib/trpc", () => ({ trpc: { supplierReturns: {
   confirmRefund: { useMutation: () => ({ mutate: (...args: any[]) => data.mutations.push(args), isPending: false }) },
   cancelAfterRefund: { useMutation: () => ({ mutate: (...args: any[]) => data.mutations.push(args), isPending: false }) },
 } } }));
+vi.mock("../../client/src/hooks/useCatalogMode", () => ({ useCatalogMode: () => ({ catalogEnabled: true, isLoading: false, error: null }) }));
 vi.mock("../../client/src/components/catalog/CatalogPickerDialog", () => ({ CatalogPickerDialog: () => null }));
 import { SupplierReturns } from "../../client/src/components/purchase/SupplierReturns";
 import WarehouseReturnFollowup from "../../client/src/pages/purchase/WarehouseReturnFollowup";

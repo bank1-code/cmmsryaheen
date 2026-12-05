@@ -1,3 +1,4 @@
+import { isCatalogEnabled } from "../../_core/catalog-mode";
 import { TRPCError } from "@trpc/server";
 import * as db from "../../_core/db";
 import { operationalIssuesEnabled } from "../../services/operational-issues/feature";
@@ -13,7 +14,7 @@ export const operationalIssuesRouter = createOperationalIssuesRouter({
     create: (tx, header) => db.createPurchaseOrder(header, tx),
     createItems: (tx, items) => db.createPOItems(items, tx),
     validateUnit: async unit => {
-      if ((await findKnownInactiveCatalogUnitNames([unit])).length) throw new TRPCError({ code: "BAD_REQUEST", message: "وحدة الصنف معطلة؛ راجع وحدات الكتالوج" });
+      if (isCatalogEnabled() && (await findKnownInactiveCatalogUnitNames([unit])).length) throw new TRPCError({ code: "BAD_REQUEST", message: "وحدة الصنف معطلة؛ راجع وحدات الكتالوج" });
     },
   },
 }, operationalIssuesEnabled);

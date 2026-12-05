@@ -26,6 +26,13 @@ test('accepts a valid material usage trace', () => {
   assert.equal(result.materialRequestItemId, null);
 });
 
+test('allows no catalog identity only when the complete physical issue trace is present', () => {
+  assert.equal(validatePmv2MaterialUsageWrite({ ...valid, catalogItemId: null }).catalogItemId, null);
+  for (const field of ['inventoryTransactionId', 'inventoryLotId', 'deliveryDocumentId', 'unitSnapshot']) {
+    assert.throws(() => validatePmv2MaterialUsageWrite({ ...valid, catalogItemId: null, [field]: null }), Pmv2MaterialUsageValidationError);
+  }
+});
+
 test('rejects zero usage quantity', () => {
   assert.throws(
     () => validatePmv2MaterialUsageWrite({ ...valid, usedQuantity: 0 }),

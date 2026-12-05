@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { notifyOwner } from "./notification";
 import { adminProcedure, publicProcedure, router } from "./trpc";
+import { isCatalogEnabled } from "./catalog-mode";
 
 export const systemRouter = router({
+  catalogMode: publicProcedure.query(() => ({ catalogEnabled: isCatalogEnabled() })),
   health: publicProcedure
     .input(
       z.object({

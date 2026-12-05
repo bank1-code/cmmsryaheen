@@ -8,6 +8,7 @@ const serverEnvSchema = z.object({
   OAUTH_SERVER_URL: z.string().min(1, "OAUTH_SERVER_URL is required"),
   OWNER_OPEN_ID: z.string().min(1, "OWNER_OPEN_ID is required"),
   REDIS_URL: z.string().optional(),
+  CATALOG_ENABLED: z.enum(["true", "false"]).default("true"),
   VAPID_PUBLIC_KEY: z.string().min(1, "VAPID_PUBLIC_KEY is required for push notifications").optional(),
   VAPID_PRIVATE_KEY: z.string().min(1, "VAPID_PRIVATE_KEY is required for push notifications").optional(),
   VAPID_SUBJECT_EMAIL: z.string().email("VAPID_SUBJECT_EMAIL must be a valid email").optional(),

@@ -12,7 +12,9 @@ export type OperationalOrder = {
 };
 export type OperationalLine = {
   dispatchContext?: unknown;
-  id: number; orderId: number; catalogItemId: number; itemName: string; unit: string;
+  /** Internal read projection from verified replacement plans, never accepted as client identity. */
+  stockLotIds?: number[];
+  id: number; orderId: number; catalogItemId: number | null; inventoryId?: number | null; itemName: string; unit: string;
   quantity: number; issuedQuantity: number;
 };
 export type OperationalDelivery = {

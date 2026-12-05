@@ -21,22 +21,24 @@ export async function operationalPurchaseReady(tx: any): Promise<boolean> {
 
 export async function operationalPurchaseLinks(tx: any, orderId: number, contexts: OperationalLine[] = []): Promise<OperationalPurchaseLink[]> {
   const links = await rows(tx, sql`SELECT k.orderItemId,k.purchaseOrderId,k.purchaseOrderItemId,k.quantity AS linkedQuantity,k.unit AS linkedUnit,
-    p.poNumber,p.status,p.siteId,p.sectionId,p.ticketId,j.status AS itemStatus,j.catalogItemId,j.quantity,j.unit,
-    i.catalogItemId AS expectedCatalogItemId,o.siteId AS expectedSiteId,o.sectionId AS expectedSectionId
+    p.poNumber,p.status,p.siteId,p.sectionId,p.ticketId,j.status AS itemStatus,j.catalogItemId,j.itemName,j.quantity,j.unit,
+    i.catalogItemId AS expectedCatalogItemId,i.itemName AS expectedItemName,o.siteId AS expectedSiteId,o.sectionId AS expectedSectionId
     FROM operational_issue_purchase_links k INNER JOIN operational_issue_items i ON i.id=k.orderItemId
     INNER JOIN operational_issue_orders o ON o.id=i.orderId
     INNER JOIN purchase_orders p ON p.id=k.purchaseOrderId
     INNER JOIN purchase_order_items j ON j.id=k.purchaseOrderItemId AND j.purchaseOrderId=p.id
     WHERE i.orderId=${orderId} AND p.status<>'rejected' AND j.status NOT IN ('cancelled','rejected','purchase_cancelled')`);
   for (const row of links) {
-    const context = dispatchContext(contexts.find(line => Number(line.id) === Number(row.orderItemId))?.dispatchContext);
+    const expectedLine = contexts.find(line => Number(line.id) === Number(row.orderItemId));
+    row.inventoryIdentity = Boolean(expectedLine?.inventoryId);
+    const context = dispatchContext(expectedLine?.dispatchContext);
     if (context) { row.expectedSiteId = context.siteId; row.expectedSectionId = context.sectionId; }
   }
   return links.map(row => ({
     orderItemId: Number(row.orderItemId), purchaseOrderId: Number(row.purchaseOrderId), purchaseOrderItemId: Number(row.purchaseOrderItemId),
     poNumber: String(row.poNumber), status: String(row.status), itemStatus: String(row.itemStatus),
     quantity: Number(row.quantity), unit: String(row.unit || ""),
-    changed: Number(row.catalogItemId) !== Number(row.expectedCatalogItemId) || Number(row.quantity) !== Number(row.linkedQuantity)
+    changed: (row.inventoryIdentity && String(row.itemName).trim() !== String(row.expectedItemName).trim()) || Number(row.catalogItemId) !== Number(row.expectedCatalogItemId) || Number(row.quantity) !== Number(row.linkedQuantity)
       || String(row.unit || "").trim() !== String(row.linkedUnit).trim() || Boolean(row.ticketId)
       || Number(row.siteId) !== Number(row.expectedSiteId) || Number(row.sectionId) !== Number(row.expectedSectionId),
   }));
@@ -45,19 +47,32 @@ export async function operationalPurchaseLinks(tx: any, orderId: number, context
 /** Aggregate stock and physical lots separately, so joining lots never multiplies inventory totals. */
 export async function loadOperationalStock(tx: any, lines: OperationalLine[], lock = false, warehouseId?: number): Promise<OperationalStock[]> {
   if (!lines.length) return [];
-  const catalogIds = sql.join(lines.map(line => sql`${Number(line.catalogItemId)}`), sql`, `);
+  const scopedLotIds=Array.from(new Set(lines.flatMap(line=>line.stockLotIds||[])));
+  if(scopedLotIds.length>500) throw new TRPCError({code:"PRECONDITION_FAILED",message:"عدد دفعات التعويض يتجاوز حد العرض؛ راجع العملية"});
+  const scopedBalances=scopedLotIds.length ? await rows(tx,sql`SELECT b.inventoryId,b.lotId FROM inventory_lot_balances b WHERE b.lotId IN (${sql.join(scopedLotIds.map(id=>sql`${id}`),sql`,`)}) AND b.quantity>0`) : [];
+  const operationalLines = lines.filter(line => line.inventoryId && line.orderId > 0);
+  const replenishments = operationalLines.length && await operationalPurchaseReady(tx) ? await rows(tx, sql`SELECT DISTINCT k.orderItemId,b.inventoryId FROM operational_issue_purchase_links k
+    INNER JOIN purchase_order_items j ON j.id=k.purchaseOrderItemId AND j.purchaseOrderId=k.purchaseOrderId
+    INNER JOIN purchase_orders p ON p.id=j.purchaseOrderId
+    INNER JOIN inventory_lots l ON l.purchaseOrderItemId=j.id AND l.purchaseOrderId=p.id
+    INNER JOIN inventory_lot_balances b ON b.lotId=l.id
+    WHERE k.orderItemId IN (${sql.join(operationalLines.map(line => sql`${line.id}`),sql`,`)}) AND b.quantity>0
+    AND p.ticketId IS NULL AND p.ticketItemId IS NULL AND j.unit=k.unit AND p.status<>'rejected' AND j.status NOT IN ('cancelled','rejected','purchase_cancelled')`) : [];
+  const catalogIds = sql.join(lines.filter(line => !line.inventoryId && !line.stockLotIds && line.catalogItemId != null).map(line => sql`${Number(line.catalogItemId)}`), sql`, `);
+  const inventoryIds = sql.join([...lines.filter(line => line.inventoryId).map(line => Number(line.inventoryId)),...replenishments.map(r => Number(r.inventoryId)),...scopedBalances.map(r=>Number(r.inventoryId))].map(id => sql`${id}`), sql`, `);
+  const identity = sql`(${lines.some(line => !line.inventoryId && !line.stockLotIds && line.catalogItemId != null) ? sql`i.linkedItemId IN (${catalogIds})` : sql`0=1`} OR ${(lines.some(line => line.inventoryId) || scopedBalances.length>0) ? sql`i.id IN (${inventoryIds})` : sql`0=1`})`;
   const inventories = await rows(tx, sql`SELECT i.id,i.linkedItemId,i.quantity,COALESCE(NULLIF(i.issueUnit,''),i.unit) AS unit,
     w.id AS warehouseId,w.nameAr AS warehouseNameAr,w.nameEn AS warehouseNameEn
     FROM inventory i INNER JOIN warehouses w ON (w.id=i.warehouseId OR (i.warehouseId IS NULL AND w.id=(SELECT MIN(m.id) FROM warehouses m WHERE m.type='main' AND m.isActive=1)))
-    WHERE i.linkedItemId IN (${catalogIds}) AND i.isFrozen=0 AND w.isActive=1 ${warehouseId ? sql`AND w.id=${warehouseId}` : sql``} ORDER BY i.id ${lock ? sql`FOR UPDATE` : sql``}`);
+    WHERE ${identity} AND i.isFrozen=0 AND w.isActive=1 ${warehouseId ? sql`AND w.id=${warehouseId}` : sql``} ORDER BY i.id ${lock ? sql`FOR UPDATE` : sql``}`);
   const lots = await rows(tx, sql`SELECT b.inventoryId,b.quantity,l.id AS lotId,l.catalogItemId,l.lotCode,l.trackingToken,
     l.issueUnit,l.issueUnitCost,l.remainingQuantity,l.createdAt AS receivedAt,l.specificationStatus,l.purchaseOrderItemId,
     ${specificationAvailableSql("l", sql`b.inventoryId`, sql`b.quantity`)} AS specificationAvailableQuantity
     FROM inventory_lot_balances b INNER JOIN inventory_lots l ON l.id=b.lotId
-    INNER JOIN inventory i ON i.id=b.inventoryId WHERE i.linkedItemId IN (${catalogIds}) AND b.quantity>0 ORDER BY l.createdAt,l.id,b.inventoryId`);
+    INNER JOIN inventory i ON i.id=b.inventoryId WHERE ${identity} AND b.quantity>0 ORDER BY l.createdAt,l.id,b.inventoryId`);
   const holds = await loadEmergencyHolds(tx, lots.map(lot => Number(lot.purchaseOrderItemId)));
   return lines.map(line => {
-    const itemInventories = inventories.filter(i => Number(i.linkedItemId) === Number(line.catalogItemId));
+    const itemInventories = inventories.filter(i => line.stockLotIds ? scopedBalances.some(b=>Number(b.inventoryId)===Number(i.id) && line.stockLotIds!.includes(Number(b.lotId))) : line.inventoryId ? (Number(i.id) === Number(line.inventoryId) || replenishments.some(r => Number(r.orderItemId)===Number(line.id) && Number(r.inventoryId)===Number(i.id))) : line.catalogItemId != null && Number(i.linkedItemId) === Number(line.catalogItemId));
     const stock = itemInventories.filter(i => Number(i.quantity) > 0);
     let needsReview = itemInventories.some(i => !Number.isFinite(Number(i.quantity)) || Number(i.quantity) < 0
       || (Number(i.quantity) > 0 && String(i.unit || "").trim() !== line.unit.trim())
@@ -72,8 +87,8 @@ export async function loadOperationalStock(tx: any, lines: OperationalLine[], lo
         const available = holds.has(Number(lot.purchaseOrderItemId)) || ["pending", "rejected"].includes(lot.specificationStatus)
           ? 0 : Number(lot.specificationAvailableQuantity);
         if (String(inventory.unit || "").trim() === line.unit.trim()) specificationHeldQuantity += Math.max(0, Number(lot.quantity) - available);
-        if (!(available > 0)) continue;
-        const valid = Number(lot.catalogItemId) === Number(line.catalogItemId)
+        if (!(available > 0) || (line.stockLotIds && !line.stockLotIds.includes(Number(lot.lotId)))) continue;
+        const valid = (line.stockLotIds ? line.stockLotIds.includes(Number(lot.lotId)) : line.inventoryId ? Number(lot.inventoryId) === Number(inventory.id) && (lot.catalogItemId == null || inventory.linkedItemId == null || Number(lot.catalogItemId) === Number(inventory.linkedItemId)) : Number(lot.catalogItemId) === Number(line.catalogItemId))
           && String(lot.issueUnit || inventory.unit || "").trim() === line.unit.trim()
           && String(inventory.unit || "").trim() === line.unit.trim()
           && lot.issueUnitCost != null && lot.issueUnitCost !== "" && Number.isFinite(Number(lot.issueUnitCost)) && Number(lot.issueUnitCost) >= 0 && Boolean(lot.trackingToken)
@@ -94,7 +109,7 @@ export async function loadOperationalStock(tx: any, lines: OperationalLine[], lo
     }
     if (choices.some(choice => identities.get(`${choice.warehouseId}:${choice.trackingToken}`)! > 1)) needsReview = true;
     return { itemId: Number(line.id), unit: line.unit,
-      totalQuantity: Number(Math.max(0, stock.filter(i => String(i.unit || "").trim() === line.unit.trim()).reduce((sum, i) => sum + Number(i.quantity), 0) - specificationHeldQuantity).toFixed(3)),
+      totalQuantity: line.stockLotIds ? Number(choices.reduce((sum,lot)=>sum+lot.quantity,0).toFixed(3)) : Number(Math.max(0, stock.filter(i => String(i.unit || "").trim() === line.unit.trim()).reduce((sum, i) => sum + Number(i.quantity), 0) - specificationHeldQuantity).toFixed(3)),
       lots: choices.filter(choice => identities.get(`${choice.warehouseId}:${choice.trackingToken}`) === 1), needsReview, purchase: null };
   });
 }
@@ -117,7 +132,7 @@ export async function addOperationalPurchaseDraft(tx: any, ports: OperationalPur
   const [stock] = await loadOperationalStock(tx, [line], true, context?.warehouseId);
   const shortage = Math.max(0, remaining - Math.floor(stock.totalQuantity));
   if (shortage <= 0 || stock.needsReview) throw new TRPCError({ code: "CONFLICT", message: "لا يوجد عجز غير مغطى أو أن الأرصدة تحتاج مراجعة" });
-  const [catalog] = await rows(tx, sql`SELECT id,nameAr,nameEn,unit FROM catalog_items WHERE id=${Number(line.catalogItemId)} AND isActive=1`);
+  const [catalog] = line.inventoryId ? [{nameAr:line.itemName,nameEn:line.itemName,unit:line.unit}] : await rows(tx, sql`SELECT id,nameAr,nameEn,unit FROM catalog_items WHERE id=${Number(line.catalogItemId)} AND isActive=1`);
   if (!catalog) throw new TRPCError({ code: "BAD_REQUEST", message: "صنف الكتالوج غير نشط أو غير موجود" });
   const [section] = await rows(tx, sql`SELECT s.id FROM sections s INNER JOIN sites t ON t.id=s.siteId WHERE s.id=${Number(order.sectionId)} AND t.id=${Number(order.siteId)}`);
   if (!section) throw new TRPCError({ code: "BAD_REQUEST", message: "تحقق من موقع وقسم أمر الصرف قبل إنشاء الشراء" });
@@ -139,9 +154,9 @@ export async function addOperationalPurchaseDraft(tx: any, ports: OperationalPur
       sectionId: Number(order.sectionId), assetId: null, categoryId: null, notes: `مرجع الصرف التشغيلي: ${order.orderNumber}\n${order.reason}` });
     if (!purchaseOrderId) throw new Error("تعذر حفظ مسودة الشراء");
   }
-  await ports.createItems(tx, [{ purchaseOrderId, catalogItemId: Number(line.catalogItemId), itemName: catalog.nameAr || catalog.nameEn || line.itemName,
+  await ports.createItems(tx, [{ purchaseOrderId, catalogItemId: line.inventoryId ? null : Number(line.catalogItemId), itemName: catalog.nameAr || catalog.nameEn || line.itemName,
     quantity: shortage, unit: line.unit, status: "pending", deliveryLeadDays: DEFAULT_PURCHASE_DELIVERY_DAYS, requiredDate: null, notes: reference }]);
-  const [poItem] = await rows(tx, sql`SELECT id FROM purchase_order_items WHERE purchaseOrderId=${purchaseOrderId} AND catalogItemId=${Number(line.catalogItemId)} ORDER BY id DESC LIMIT 1`);
+  const [poItem] = await rows(tx, sql`SELECT id FROM purchase_order_items WHERE purchaseOrderId=${purchaseOrderId} AND ${line.inventoryId ? sql`catalogItemId IS NULL AND notes=${reference}` : sql`catalogItemId=${Number(line.catalogItemId)}`} ORDER BY id DESC LIMIT 1`);
   if (!poItem) throw new Error("تعذر ربط صنف مسودة الشراء");
   await tx.execute(sql`INSERT INTO operational_issue_purchase_links (orderItemId,purchaseOrderId,purchaseOrderItemId,quantity,unit,createdById)
     VALUES (${itemId},${purchaseOrderId},${Number(poItem.id)},${shortage},${line.unit},${actor.id})

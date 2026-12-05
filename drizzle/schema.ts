@@ -1489,6 +1489,8 @@ export const inventoryCountItems = mysqlTable("inventory_count_items", {
 	inventoryId: int().notNull(),
 	// 2B-8: الجرد الدوري يصبح على مستوى الدفعة/QR، لا Inventory المجمع فقط.
 	lotId: int(),
+	manualOpeningKey: varchar({ length: 64 }),
+	manualOpeningFingerprint: varchar({ length: 64 }),
 	systemQuantity: decimal({ precision: 12, scale: 3 }).notNull(),
 	unitSnapshot: varchar({ length: 50 }),
 	countedQuantity: decimal({ precision: 12, scale: 3 }),
@@ -1503,6 +1505,7 @@ export const inventoryCountItems = mysqlTable("inventory_count_items", {
 },
 (table) => [
 	index("inventory_count_items_operation_idx").on(table.operationId),
+	uniqueIndex("uq_count_manual_opening_key").on(table.operationId, table.manualOpeningKey),
 	index("inventory_count_items_inventory_idx").on(table.inventoryId),
 	index("idx_inventory_count_items_lotId").on(table.lotId),
 	index("inventory_count_items_countedby_idx").on(table.countedById),
@@ -3095,7 +3098,7 @@ export const pmv2MaterialUsages = mysqlTable("pmv2_material_usages", {
 	visitId: int().notNull().references(() => pmv2Visits.id, { onDelete: "restrict", onUpdate: "restrict" }),
 	materialRequestItemId: int().references(() => pmv2MaterialRequestItems.id, { onDelete: "restrict", onUpdate: "restrict" }),
 	warehouseId: int().notNull(),
-	catalogItemId: int().notNull(),
+	catalogItemId: int(),
 	inventoryTransactionId: int(),
 	inventoryLotId: int(),
 	deliveryDocumentId: int(),

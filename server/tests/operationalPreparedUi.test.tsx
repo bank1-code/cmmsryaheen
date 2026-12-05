@@ -7,6 +7,7 @@ import en from "../../client/src/i18n/en";
 import ur from "../../client/src/i18n/ur";
 const state = vi.hoisted(() => ({
   language: "ar",
+  catalogEnabled: true,
   role: "warehouse",
   hookMode: false,
   cursor: 0,
@@ -21,6 +22,7 @@ vi.mock("react", async () => {
   const actual = await vi.importActual<any>("react");
   return {
     ...actual,
+    useEffect: (...args: any[]) => state.hookMode ? undefined : actual.useEffect(...args),
     useState: (initial: any) => {
       if (!state.hookMode) return actual.useState(initial);
       const index = state.cursor++;
@@ -42,6 +44,7 @@ vi.mock("react", async () => {
     },
   };
 });
+vi.mock("../../client/src/hooks/useCatalogMode", () => ({ useCatalogMode: () => ({catalogEnabled:state.catalogEnabled,isLoading:false}) }));
 vi.mock("../../client/src/_core/hooks/useAuth", () => ({
   useAuth: () => ({ user: { id: 20, role: state.role, isActive: 1 } }),
 }));
@@ -63,7 +66,7 @@ vi.mock("../../client/src/lib/trpc", () => {
       get(_target, key) {
         if (key === "useUtils") return () => proxy("utils");
         if (key === "invalidate") return vi.fn(async () => {});
-        if (key === "query" && path.endsWith("operationalIssues.preparedSelection")) return async (input: any) => input.catalogItemIds.map((id: number) => ({ itemId: id, linkedWork: state.linkedWork }));
+        if (key === "query" && path.endsWith("operationalIssues.preparedSelection")) return async (input: any) => (input.catalogItemIds?.length ? input.catalogItemIds : input.inventoryIds || []).map((id: number) => ({ itemId: id, linkedWork: state.linkedWork }));
         if (key === "useMutation")
           return () => ({
             isPending: false,
@@ -93,7 +96,7 @@ vi.mock("../../client/src/lib/trpc", () => {
                     ],
                   }
                 : path.endsWith("preparedSelection")
-                  ? (input.catalogItemIds || []).map((id: number) => ({
+                  ? (input.catalogItemIds?.length ? input.catalogItemIds : input.inventoryIds || []).map((id: number) => ({
                       itemId: id,
                       unit: "حبة",
                       totalQuantity: 10,
@@ -192,6 +195,7 @@ beforeEach(() => {
   state.language = "ar";
   state.role = "warehouse";
   state.ready = true;
+  state.catalogEnabled = true;
   state.linkedWork = [];
   state.hookMode = false;
   state.cursor = 0;
@@ -297,7 +301,7 @@ describe("Operational UI", () => {
       "سبب",
       [
         {
-          catalogItemId: 5,
+          selectionId: 5,
           name: "صنف",
           quantity: 2,
           siteId: "1",
@@ -342,7 +346,7 @@ describe("Operational UI", () => {
       "1",
       "سبب",
       Array.from({ length: 20 }, (_, i) => ({
-        catalogItemId: i + 1,
+        selectionId: i + 1,
         name: `Item${i}`,
         quantity: 1,
         siteId: "1",
@@ -382,4 +386,16 @@ it("does not add linked stock and shows its maintenance reference", async () => 
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(state.states[2]).toEqual([]);
   expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("MT-TEST-01"));
+});
+
+
+it("hides Catalog for owner and sends the actual inventory reference when Catalog is off",async()=>{
+  state.catalogEnabled=false;state.role="owner";state.hookMode=true;
+  state.states=["1","سبب",[{selectionId:7,inventoryId:7,name:"مادة",quantity:2,siteId:"1",sectionId:"2",collectorId:"101",source:"inventory"}],true,false,false];
+  const node=render(PreparedIssueForm);
+  expect(find(node,e=>e.props.children===operationalDispatchText.ar.catalog)).toBeFalsy();
+  const save=find(node,e=>e.props.children===operationalDispatchText.ar.save);
+  expect(save.props.disabled).toBe(false);await save.props.onClick();
+  expect(state.calls[0].input.items[0]).toMatchObject({inventoryId:7,quantity:2,source:"inventory"});
+  expect(state.calls[0].input.items[0].catalogItemId).toBeUndefined();
 });

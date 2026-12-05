@@ -1,4 +1,6 @@
 import { activeBookStockUnit } from "../inventory-book-policy";
+import { isCatalogEnabled } from "../catalog-mode";
+import { randomUUID } from "node:crypto";
 // ============================================================
 // db/warehouses.ts — إدارة المخازن (رئيسي/فرعي) + التحويل الفعلي بينها
 // البند 7 من العصف الذهني (2026-08-05). راجع docs/CHANGELOG_TECHNICAL.md
@@ -65,6 +67,7 @@ export async function getWarehouseById(id: number, tx?: any) {
 // تصنيفات المستوى الأول (level = 1) بالكتالوج التي لا يوجد أي مخزن فرعي
 // مرتبط بها بعد — هذه فقط ما يجب أن تظهر بالقائمة المنسدلة عند إنشاء مخزن جديد.
 export async function getAvailableLevel1CatalogNodes() {
+  if (!isCatalogEnabled()) return [];
   const db = await getDb();
   if (!db) return [];
 
@@ -92,11 +95,21 @@ export async function createSubWarehouse(data: {
   nameAr: string;
   nameEn?: string;
   description?: string;
-  catalogNodeId: number;
+  catalogNodeId?: number;
 }) {
   const db = await getDb();
   if (!db) throw new Error("تعذر الاتصال بقاعدة البيانات");
 
+  if (!isCatalogEnabled()) {
+    if (data.catalogNodeId != null) throw new Error("اختيار تصنيف الكتالوج غير متاح حاليًا");
+    const result = await db.insert(warehouses).values({
+      code: `SUB-${randomUUID().replace(/-/g, "").slice(0, 16)}`,
+      nameAr: data.nameAr, nameEn: data.nameEn, description: data.description,
+      type: "branch", catalogNodeId: null, isActive: 1,
+    } as any);
+    return (result[0] as any).insertId as number;
+  }
+  if (!data.catalogNodeId) throw new Error("الربط بتصنيف من المستوى الأول إلزامي");
   const nodeRows = await db
     .select()
     .from(catalogNodes)
@@ -225,7 +238,7 @@ export async function createWarehouseTransfer(params: {
 
     // ── تحديد تصنيف الصنف (عبر الكتالوج) ومقارنته بتصنيف المخزن الهدف ──
     let categoryMismatch = false;
-    if (source.linkedItemId && toWh.catalogNodeId) {
+    if (isCatalogEnabled() && source.linkedItemId && toWh.catalogNodeId) {
       const catItemRows = await tx
         .select()
         .from(catalogItems)
@@ -253,10 +266,12 @@ export async function createWarehouseTransfer(params: {
       destRows = await tx
         .select()
         .from(inventory)
-        .where(and(eq(inventory.warehouseId, params.toWarehouseId), eq(inventory.internalCode, source.internalCode)))
-        .limit(1);
+        .where(and(eq(inventory.warehouseId, params.toWarehouseId), eq(inventory.internalCode, source.internalCode),
+          !isCatalogEnabled() ? activeBookStockUnit(String(source.issueUnit || source.unit || "")) : undefined))
+        .limit(isCatalogEnabled() ? 1 : 2);
+      if (!isCatalogEnabled() && destRows.length > 1) throw new Error("هوية المادة في المستودع الهدف غير محسومة؛ راجع سجلات المخزون قبل التحويل");
     }
-    if (destRows.length === 0 && (!lotsEnabled || !source.linkedItemId)) {
+    if (isCatalogEnabled() && destRows.length === 0 && (!lotsEnabled || !source.linkedItemId)) {
       destRows = await tx
         .select()
         .from(inventory)

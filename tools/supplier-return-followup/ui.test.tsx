@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { it, expect, vi } from "vitest";
 const data = vi.hoisted(() => ({ enabled: true, role: "delegate", stage: "awaiting_delegate", resolution: null as string | null,refund:false }));
+vi.mock("../../client/src/hooks/useCatalogMode", () => ({ useCatalogMode: () => ({ catalogEnabled: true, isLoading: false, error: null }) }));
 vi.mock("../../client/src/_core/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 10, role: data.role } }) }));
 vi.mock("../../client/src/lib/trpc", () => ({ trpc: { supplierReturns: {
   status: { useQuery: () => ({ data: { enabled: data.enabled } }) },

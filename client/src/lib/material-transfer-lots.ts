@@ -7,7 +7,7 @@ import { buildPmv2TransferCart } from "./pmv2-transfer-plan";
 
 export type MaterialTransferAllocation = {
   sourceInventoryId: number;
-  catalogItemId: number;
+  catalogItemId: number | null;
   materialName: string;
   quantity: number;
   unit: string;
@@ -56,7 +56,7 @@ export function materialTransferLotOptions(
   return raw
     .filter(
       lot =>
-        Number(lot.catalogItemId) === group.catalogItemId &&
+        (lot.catalogItemId == null ? null : Number(lot.catalogItemId)) === group.catalogItemId &&
         String(lot.issueUnit || group.unit).trim() === group.unit.trim() &&
         (!group.allowedLotIds ||
           group.allowedLotIds.includes(Number(lot.lotId))) &&

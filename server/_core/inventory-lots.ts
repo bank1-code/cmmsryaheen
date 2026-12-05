@@ -232,7 +232,7 @@ export async function createReceiptInventoryLot(params: {
 
 export async function createOpeningBalanceInventoryLot(params: {
   tx: any;
-  catalogItemId: number;
+  catalogItemId: number | null;
   inventoryId: number;
   sourceCountOperationId: number;
   sourceSettlementId: number;

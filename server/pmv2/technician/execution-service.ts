@@ -55,7 +55,7 @@ type SubmitBasicResultInput = {
   taskItemId: number;
   result: BasicResult;
   note?: string;
-  materialUsages?: Array<{ catalogItemId: number; usedQuantity: number; physicalUsages?:Array<{deliveryDocumentId:number;usedQuantity:number}> }>;
+  materialUsages?: Array<{ catalogItemId?: number | null; routeDecisionActionId?: number; usedQuantity: number; physicalUsages?:Array<{deliveryDocumentId:number;usedQuantity:number}> }>;
 };
 
 type SubmitDependencyResultInput = {

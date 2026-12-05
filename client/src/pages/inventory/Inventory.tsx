@@ -4,6 +4,7 @@ import { InventoryIssueUnitDialog, type InventoryIssueUnitItem } from "@/compone
 import { planBookFifo } from "@shared/inventory-book";
 import { isOwnerOrAdminRole } from "@shared/restricted-module-policy";
 import { trpc } from "@/lib/trpc";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useLocation } from "wouter";
 import { InventoryItemCard } from "@/components/inventory/InventoryItemCard";
 import {
@@ -296,6 +297,7 @@ function InventoryCatalogTreePicker({
 }
 
 export default function Inventory() {
+  const { catalogEnabled } = useCatalogMode();
   const [, navigate] = useLocation();
   const { user, authenticatedUser } = useAuth();
   const [printBarcode, setPrintBarcode] = useState<any>(null);
@@ -322,8 +324,8 @@ export default function Inventory() {
   const { t, language } = useTranslation();
 
   const { data: items, isLoading, refetch } = trpc.inventory.list.useQuery();
-  const { data: inventoryTaxonomy = [] } = trpc.inventory.taxonomy.useQuery();
-  const { data: inventoryCatalogNodes = [] } = trpc.catalog.nodes.list.useQuery({ isActive: true });
+  const { data: inventoryTaxonomy = [] } = trpc.inventory.taxonomy.useQuery(undefined, { enabled: catalogEnabled });
+  const { data: inventoryCatalogNodes = [] } = trpc.catalog.nodes.list.useQuery({ isActive: true }, { enabled: catalogEnabled });
   const taxonomyByInventoryId = new Map(
     (inventoryTaxonomy as any[]).map((row: any) => [Number(row.inventoryId), row]),
   );
@@ -349,6 +351,7 @@ export default function Inventory() {
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>("");
   // 2B-9 — فلتر التصنيف يستهلك Catalog taxonomy فقط؛ لا توجد تصنيفات خاصة بالمخزن.
   const [selectedCatalogNodeId, setSelectedCatalogNodeId] = useState<string>("all");
+  useEffect(() => { if (!catalogEnabled) setSelectedCatalogNodeId("all"); }, [catalogEnabled]);
 
   // اختيار المخزن الرئيسي تلقائيًا أول مرة تُحمَّل فيها القائمة (بدل ترك الصفحة فارغة بانتظار اختيار يدوي)
   useEffect(() => {
@@ -519,7 +522,7 @@ export default function Inventory() {
   const renderIssueUnitActions = (item: InventoryIssueUnitItem) => {
     if (!canManageIssueUnit || Number(item.isFrozen) || item.issueUnitApprovedAt === undefined) return null;
     const issueUnit = item.issueUnit?.trim() || item.unit?.trim();
-    const canMatch = !!item.linkedItemId && item.catalogUnit !== undefined && !!issueUnit && item.catalogUnit?.trim() !== issueUnit;
+    const canMatch = catalogEnabled && !!item.linkedItemId && item.catalogUnit !== undefined && !!issueUnit && item.catalogUnit?.trim() !== issueUnit;
     if (item.issueUnitApprovedAt && !canMatch) return null;
     return (
       <div className="flex flex-wrap gap-1">
@@ -555,7 +558,7 @@ export default function Inventory() {
   }
 
   // ── بحث تزايدي: يطابق أي حقل ظاهر في صف الصنف ──
-  const filteredItems = categoryFilteredWarehouseItems.filter((item: any) => !lotsEnabled || !item.linkedItemId || !item.warehouseId)
+  const filteredItems = categoryFilteredWarehouseItems.filter((item: any) => !catalogEnabled || !lotsEnabled || !item.linkedItemId || !item.warehouseId)
     .filter((item: any) => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.trim().toLowerCase();
@@ -644,7 +647,7 @@ export default function Inventory() {
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs">التصنيف — من الكتالوج</Label>
+          {catalogEnabled && <><Label className="text-xs">التصنيف — من الكتالوج</Label>
           <InventoryCatalogTreePicker
             nodes={(inventoryCatalogNodes as InventoryCatalogNode[]) || []}
             value={selectedCatalogNodeId}
@@ -661,6 +664,7 @@ export default function Inventory() {
               التصنيف الرئيسي للمخزن: <span className="font-medium text-foreground">{selectedWarehouse.catalogNodeNameAr}</span> — لا يمنع وجود أصناف من تصنيفات أخرى.
             </p>
           )}
+          </>}
         </div>
       </div>
 
@@ -788,7 +792,7 @@ export default function Inventory() {
         </div>
       </div>
 
-      {selectedWarehouseId && lotsEnabled && <InventoryBooks layout="table" showLinkedWork warehouseId={selectedWarehouseId === "all" ? undefined : Number(selectedWarehouseId)} groupByWarehouse={selectedWarehouseId === "all"} search={searchQuery} includeZero={!hideZeroStock} sort={sortBy} dateFrom={dateFrom} dateTo={dateTo}
+      {catalogEnabled && selectedWarehouseId && lotsEnabled && <InventoryBooks layout="table" showLinkedWork warehouseId={selectedWarehouseId === "all" ? undefined : Number(selectedWarehouseId)} groupByWarehouse={selectedWarehouseId === "all"} search={searchQuery} includeZero={!hideZeroStock} sort={sortBy} dateFrom={dateFrom} dateTo={dateTo}
         nodeIds={bookNodeIds}
         onPrintLot={({ lot, page }) => setPrintLotQr({
           lotId: Number(lot.lotId),

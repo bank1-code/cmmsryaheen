@@ -97,7 +97,7 @@ const warehouseQueries = [
   ...paths("purchaseOrders", "pendingDeliveryItems inventoryReadyForDelivery pendingPurchaseItems pendingWarehouseItems searchItemNames trackItem"),
   ...paths("operationalIssues", "status list detail availability itemUnits choices preparationOptions stockChoices preparedSelection"),
   ...paths("ticketTeamAssignments", "queue list warehouseRequests"),
-  ...paths("ticketTeamExecution", "details balances searchMaterialIdentityCandidates preview catalog warehouseTicket"),
+  ...paths("ticketTeamExecution", "details balances materialStockChoices searchMaterialIdentityCandidates preview catalog warehouseTicket"),
   ...paths("pmv2.warehouse", "waitingMaterialQueue searchMaterialIdentityCandidates readyToIssueQueue pendingReturns"),
   ...paths("pscmFulfillment", "ready recipients"),
   "materialCosts.issueTargets",
@@ -196,6 +196,7 @@ export const BUSINESS_ROLE_CAPABILITIES: Record<BusinessRole, { query: readonly 
 };
 
 export function businessRpcAllowed(user: BusinessIdentity | null | undefined, type: string, path: string): boolean {
+  if (type === "query" && path === "system.catalogMode") return true; // public, no account/business data
   if ((EXTERNAL_FOLLOWUP_QUERIES as readonly string[]).includes(path)) return externalFollowupRpcAllowed(user, type, path);
   if (!isBusinessGuardedRole(user?.role)) return true;
   if (path === "construction" || path.startsWith("construction.") || path === "preventive" || path.startsWith("preventive.")) return false;

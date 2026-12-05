@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useYourWorkReturn } from "@/hooks/useYourWorkReturn";
 import { isDelegateRole } from "@shared/roles";
 import { ExternalWorkshopPricingFields, externalWorkshopForm, externalWorkshopIssue, externalWorkshopPayload, type ExternalWorkshopForm } from "@/components/purchase/ExternalWorkshopPricingFields";
@@ -98,7 +99,8 @@ export default function PurchaseBatchDetail() {
 
   const packageId = Number(params?.id);
   const utils = trpc.useUtils();
-  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery();
+  const { catalogEnabled } = useCatalogMode();
+  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery(undefined, { enabled: catalogEnabled });
   const displayUnit = (value: string | null | undefined) =>
     getLocalizedCatalogUnitName(value, catalogUnits as any[], language);
   const displayItemName = (item: any) => getLocalizedItemField(item, "itemName", language) || getLocalizedItemField(item, "description", language) || t.workflow.purchase.itemFallback.replace("{id}", String(item?.id ?? ""));
@@ -929,7 +931,8 @@ export function PackageSubmissions({
   const { t, language } = useTranslation();
   const locale = language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-US";
   const currency = t?.common?.currency || "SAR";
-  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery();
+  const { catalogEnabled } = useCatalogMode();
+  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery(undefined, { enabled: catalogEnabled });
   const displayUnit = (value: string | null | undefined) =>
     getLocalizedCatalogUnitName(value, catalogUnits as any[], language);
   const displayItemName = (item: any) =>

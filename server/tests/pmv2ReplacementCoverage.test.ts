@@ -80,6 +80,16 @@ describe("PMV2 replacement physical/original allocation",()=>{
     const tx:any={execute:async()=>[[row,{...row,inventoryId:11}]]};
     await expect(loadPmv2ReplacementStock(tx,[replacement],[20])).rejects.toThrow("غير فريدة");
   });
+  it("loads exact plan lots with nullable Catalog IDs and tolerates coherent later publication", async () => {
+    const manual = { ...replacement, plan: { ...plan, catalogItemId: null, sourceCatalogItemId: null } };
+    const row = { lotId: 7, inventoryId: 10, warehouseId: 20, catalogItemId: 55, unit: "حبة", quantity: "4", lotCode: "LOT", trackingToken: "TOKEN" };
+    const tx: any = { execute: async () => [[row]] };
+    const stock = await loadPmv2ReplacementStock(tx, [manual], [20]);
+    expect(stock.get("20:7")).toMatchObject({ lotId: 7, inventoryId: 10, catalogItemId: null, quantity: 4 });
+    expect(replacementForPhysicalLot([manual], { lotId: 7, catalogItemId: 55, unit: "حبة", quantity: 2 }).originalQuantity).toBe(1);
+    await expect(loadPmv2ReplacementStock({ execute: async () => [[{ ...row, catalogItemId: 999 }]] } as any, [replacement], [20])).rejects.toThrow("هوية");
+    expect(() => replacementForPhysicalLot([manual], { lotId: 999, catalogItemId: null, unit: "حبة", quantity: 2 })).toThrow();
+  });
   it("blocks duplicate ordinary procurement while an existing compensation is pending",async()=>{
     const tx:any={execute:async(query:any)=>{
       const {sql:statement}=new MySqlDialect().sqlToQuery(query);

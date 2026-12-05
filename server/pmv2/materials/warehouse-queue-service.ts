@@ -11,6 +11,7 @@ import {
   users,
 } from "../../../drizzle/schema";
 import { getDb } from "../../_core/db/client";
+import { isCatalogEnabled } from "../../_core/catalog-mode";
 import {
   currentCatalogAdapter,
   currentInventoryAdapter,
@@ -34,6 +35,7 @@ type MaterialRouteDecisionSnapshot = {
   requestedQuantity: number;
   availableQuantity: number | null;
   shortageQuantity: number;
+  catalogOptional?: boolean;
 };
 
 function parseMaterialRequestRouteDecision(note: string | null | undefined): MaterialRouteDecisionSnapshot | null {
@@ -55,6 +57,7 @@ function parseMaterialRequestRouteDecision(note: string | null | undefined): Mat
       requestedQuantity,
       availableQuantity,
       shortageQuantity,
+      catalogOptional: parsed.catalogOptional === true,
     };
   } catch {
     return null;
@@ -289,6 +292,7 @@ export class Pmv2WarehouseQueueService {
       return {
         ...row,
         requestedQuantity,
+        allowsPhysicalInventory: routeDecision?.catalogOptional === true,
         taskNeedQuantity: routeDecision?.requestedQuantity ?? null,
         teamAvailableAtRequest: routeDecision?.availableQuantity ?? null,
         receivedWarehouseQuantity: Number(row.receivedWarehouseQuantity || 0),
@@ -321,7 +325,9 @@ export class Pmv2WarehouseQueueService {
         purchaseLinks,
         pendingPurchaseCoverageQuantity,
         purchaseNeededQuantity:
-          row.catalogItemId == null || availableQuantity == null
+          (!isCatalogEnabled() || routeDecision?.catalogOptional === true) && row.catalogItemId == null
+            ? Number(Math.max(0, remainingQuantity - pendingPurchaseCoverageQuantity).toFixed(3))
+            : row.catalogItemId == null || availableQuantity == null
             ? null
             : Number(Math.max(0, remainingQuantity - availableQuantity - pendingPurchaseCoverageQuantity).toFixed(3)),
       };

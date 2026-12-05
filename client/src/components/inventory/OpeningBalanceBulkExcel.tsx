@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,7 @@ export default function OpeningBalanceBulkExcel({
   canImport: boolean;
   onImported: () => void;
 }) {
+  const {catalogEnabled,isLoading:modeLoading,error:modeError}=useCatalogMode();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [fileBase64, setFileBase64] = useState("");
@@ -77,7 +79,7 @@ export default function OpeningBalanceBulkExcel({
   const commitMutation = trpc.inventoryCount.openingBalanceImportCommit.useMutation();
   const exportMutation = trpc.inventoryCount.openingBalanceExport.useMutation();
 
-  const busy = templateMutation.isPending || previewMutation.isPending || commitMutation.isPending || exportMutation.isPending;
+  const busy = modeLoading || Boolean(modeError) || templateMutation.isPending || previewMutation.isPending || commitMutation.isPending || exportMutation.isPending;
 
   async function handleTemplate() {
     try {
@@ -194,7 +196,7 @@ export default function OpeningBalanceBulkExcel({
           {previewMutation.isPending && !preview ? (
             <div className="py-12 flex flex-col items-center gap-3 text-muted-foreground">
               <Loader2 className="w-8 h-8 animate-spin" />
-              <p>جاري فحص الملف ومطابقته مع الكتالوج والمستودع...</p>
+              <p>{catalogEnabled ? "جاري فحص الملف ومطابقته مع الكتالوج والمستودع..." : "جاري فحص أسماء المواد ووحداتها وكمياتها وتكاليفها..."}</p>
             </div>
           ) : preview ? (
             <div className="space-y-4 min-h-0 overflow-y-auto pl-1">

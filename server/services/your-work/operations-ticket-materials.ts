@@ -114,7 +114,7 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
     if (num(source.purchaseTicketId) !== num(header.ticketId) || num(source.purchaseTicketItemId) !== num(header.ticketItemId))
       throw Error("مرجع شراء مواد الفريق غير مطابق للبلاغ");
     const plans = limitReplacementSourceCoverage(replacements.get(num(source.sourceId)) || [], String(source.linkedQuantity));
-    for (const plan of plans) if (plan.sourceCatalogItemId !== need.catalogItemId || plan.originalUnit !== need.unit
+    for (const plan of plans) if ((plan.sourceCatalogItemId != null && need.catalogItemId != null && plan.sourceCatalogItemId !== need.catalogItemId) || plan.originalUnit !== need.unit
       || plan.sourceTicketId !== num(header.ticketId) || plan.sourceTicketItemId !== num(header.ticketItemId)) throw Error("تعويض المورد لا يطابق احتياج الفريق");
     plansByNeed.set(need.id, [...(plansByNeed.get(need.id) || []), ...plans]);
   }
@@ -131,10 +131,26 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
     FROM inventory v INNER JOIN warehouses w ON w.id=v.warehouseId AND w.isActive=1 INNER JOIN catalog_items c ON c.id=v.linkedItemId
     LEFT JOIN inventory_lot_balances b ON b.inventoryId=v.id AND b.quantity>0 LEFT JOIN inventory_lots l ON l.id=b.lotId AND l.catalogItemId=v.linkedItemId
     WHERE (${sql.join(pairs.slice(start, start + 500).map(pair => sql`(v.warehouseId=${pair.warehouseId} AND v.linkedItemId=${pair.catalogItemId})`), sql` OR `)})`));
+  const physicalPlanLotIds = Array.from(new Set(Array.from(plansByNeed.values()).flatMap(plans => plans.filter(plan => plan.catalogItemId == null).flatMap(plan => plan.lots.map(lot => lot.lotId)))));
+  const scopedWarehouses = Array.from(new Set([...Array.from(needMap.values()).map(need => need.warehouseId), ...mainWarehouses.map(row => num(row.id))]));
+  const physicalStocks: any[] = [];
+  for (let start = 0; start < physicalPlanLotIds.length; start += 500) for (let offset = 0; offset < scopedWarehouses.length; offset += 500)
+    physicalStocks.push(...await operationRows(db, sql`/* your-work:ticket-material-plan-lots */
+      SELECT v.id AS inventoryId,v.warehouseId,v.linkedItemId AS catalogItemId,v.quantity AS aggregateQuantity,v.isFrozen,
+        COALESCE(NULLIF(v.issueUnit,''),v.unit) AS unit,l.id AS lotId,l.purchaseOrderItemId,l.specificationStatus,b.quantity,
+        COALESCE(NULLIF(l.issueUnit,''),NULLIF(v.issueUnit,''),v.unit) AS lotUnit
+      FROM inventory_lot_balances b INNER JOIN inventory_lots l ON l.id=b.lotId
+      INNER JOIN inventory v ON v.id=b.inventoryId INNER JOIN warehouses w ON w.id=v.warehouseId AND w.isActive=1
+      WHERE b.quantity>0 AND b.lotId IN (${operationIds(physicalPlanLotIds.slice(start,start+500))})
+        AND v.warehouseId IN (${operationIds(scopedWarehouses.slice(offset,offset+500))})
+        AND (l.catalogItemId IS NULL OR v.linkedItemId IS NULL OR l.catalogItemId=v.linkedItemId)`));
   const lots = stocks.filter(row => num(row.lotId) > 0), eligible = lots.length ? await support.filterLots(db, lots) : [];
+  const eligiblePhysical = physicalStocks.length ? await support.filterLots(db, physicalStocks) : [];
+  const physicalByLot = new Map<string, any[]>();
+  for (const row of eligiblePhysical) { const id = `${num(row.warehouseId)}:${num(row.lotId)}`, rows = physicalByLot.get(id) || []; rows.push(row); physicalByLot.set(id, rows); }
   const groupStock = (rows: any[]) => {
     const result = new Map<string, any[]>();
-    for (const row of rows) { const id = key(num(row.warehouseId), num(row.catalogItemId)), list = result.get(id) || []; list.push(row); result.set(id, list); }
+    for (const row of rows) { if (row.catalogItemId == null) continue; const id = key(num(row.warehouseId), num(row.catalogItemId)), list = result.get(id) || []; list.push(row); result.set(id, list); }
     return result;
   };
   const stockHeads = groupStock(stocks), stockLots = groupStock(eligible);
@@ -144,6 +160,14 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
       return { available: 0, lots: [] as any[] };
     const rows = (stockLots.get(k) || []).filter(row => row.lotUnit === unit);
     return { available: Math.max(0, Math.min(Math.floor(num(first.aggregateQuantity)), rows.reduce((sum, lot) => sum + Math.floor(num(lot.quantity)), 0))), lots: rows };
+  }
+  function planStock(warehouseId: number, plan: ReplacementFulfillment) {
+    if (plan.catalogItemId != null) return stock(warehouseId, plan.catalogItemId, plan.lots[0]?.unit || plan.replacementUnit);
+    const rows = plan.lots.flatMap(lot => physicalByLot.get(`${warehouseId}:${lot.lotId}`) || [])
+      .filter(row => !num(row.isFrozen) && plan.lots.some(lot => lot.lotId === num(row.lotId) && lot.unit === row.lotUnit));
+    // Match the writer's explicit ambiguity refusal for one manual plan/warehouse.
+    if (new Set(rows.map(row => num(row.inventoryId))).size !== 1) return { available: 0, lots: [] as any[] };
+    return { available: Math.min(Math.floor(num(rows[0].aggregateQuantity)), rows.reduce((sum, row) => sum + Math.floor(num(row.quantity)), 0)), lots: rows };
   }
   const deliveries: DeliveryLink[] = deliveryRows.map(row => {
     const need = needMap.get(num(row.needId))!, approval = materialStockUnitApproval(actions, need);
@@ -171,7 +195,7 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
         const sourceQuantity = mainId == null ? 0 : eligible.filter(lot => num(lot.purchaseOrderItemId) === num(row.sourceId) && num(lot.warehouseId) === mainId).reduce((sum, lot) => sum + num(lot.quantity), 0);
         const factor = approval && approval.fromUnit === row.purchaseUnit ? approval.factor : 1;
         status = row.receivedAt != null && num(row.receivedQuantity) * factor >= num(row.linkedQuantity) && sourceQuantity >= num(row.linkedQuantity)
-          && num(row.purchaseCatalogItemId) === need.catalogItemId && (row.purchaseUnit === need.unit || approval?.fromUnit === row.purchaseUnit)
+          && (need.catalogItemId == null || row.purchaseCatalogItemId == null || num(row.purchaseCatalogItemId) === need.catalogItemId) && (row.purchaseUnit === need.unit || approval?.fromUnit === row.purchaseUnit)
           && (emergency ? emergency.approved && !["draft", "revision_needed", "rejected"].includes(row.orderStatus)
             : ["approved", "partial_purchase", "purchased", "received", "closed"].includes(row.orderStatus)) ? "received" : "pending";
       }
@@ -189,11 +213,11 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
     catalog: rawNeeds.filter(row => row.catalogItemId != null).map(row => ({ id: num(row.catalogItemId), unit: row.catalogUnit, name: row.nameAr, active: num(row.catalogActive) === 1 && !num(row.inactiveUnit) })) } as Snapshot;
   function coverage(need: MaterialNeed, warehouseId: number, required: number) {
     const plans = plansByNeed.get(need.id) || [], reserved = new Set(plans.flatMap(plan => plan.lots.map(lot => lot.lotId)));
-    const original = stock(warehouseId, need.catalogItemId!, need.unit);
+    const original = need.catalogItemId == null ? { available: 0, lots: [] as any[] } : stock(warehouseId, need.catalogItemId, need.unit);
     const originalAvailable = Math.min(original.available, original.lots.filter(lot => !reserved.has(num(lot.lotId))).reduce((sum, lot) => sum + Math.floor(num(lot.quantity)), 0));
     const candidates: Array<{ maximum: string; quantum: string }> = [];
     for (const plan of plans) {
-      const physical = stock(warehouseId, plan.catalogItemId, plan.lots[0]?.unit || plan.replacementUnit);
+      const physical = planStock(warehouseId, plan);
       const prior = deliveries.filter(row => row.needId === need.id && plan.lots.some(lot => lot.lotId === row.lotId)).reduce((sum, row) => sum + (row.originalEquivalent ?? row.quantity), 0);
       const allowance = Math.min(required, Math.max(0, num(plan.maximumOriginalQuantity) - prior));
       if (allowance <= 0) continue;
@@ -226,11 +250,16 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
       if (header.stage !== "waiting_material" || need.round !== num(header.materialRound) || left <= 0 || num(header.warehouseActive) !== 1 || closed(header)) continue;
       const historyExists = need.used != null || deliveries.some(link => link.needId === need.id) || supplies.some(source => source.needId === need.id);
       if (need.catalogItemId == null || materialUnitMismatch(state, need)) {
-        if (canResolve && !historyExists && (need.catalogItemId == null || num(row.catalogActive) === 1 && !num(row.inactiveUnit))) action = "material_resolve";
+        if (need.catalogItemId == null && (plansByNeed.get(need.id) || []).some(plan => planStock(need.warehouseId, plan).available > 0)) {
+          // Selection of the original/manual stock leaf remains explicit in its
+          // dedicated panel; this notification never pretends an issue is preauthorized.
+          if (canProvide) action = "material_provide";
+          else if (canResolve) action = "material_resolve";
+        } else if (canResolve && !historyExists && (need.catalogItemId == null || num(row.catalogActive) === 1 && !num(row.inactiveUnit))) action = "material_resolve";
       } else if (num(row.catalogActive) === 1 && !num(row.inactiveUnit) && process.env.INVENTORY_LOTS_ENABLED === "true") {
         // The live gateway refuses ambiguous inventory identities before allowing
         // either procurement or movement; zero stock must not conceal that error.
-        const relevantCatalogs = [need.catalogItemId!, ...(plansByNeed.get(need.id) || []).map(plan => plan.catalogItemId)];
+        const relevantCatalogs = [need.catalogItemId!, ...(plansByNeed.get(need.id) || []).flatMap(plan => plan.catalogItemId == null ? [] : [plan.catalogItemId])];
         const ambiguous = [need.warehouseId, ...(mainId == null ? [] : [mainId])].some(warehouseId => relevantCatalogs.some(catalogItemId =>
           new Set((stockHeads.get(key(warehouseId, catalogItemId)) || []).map(stock => num(stock.inventoryId))).size > 1));
         if (ambiguous) continue;

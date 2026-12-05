@@ -24,6 +24,8 @@ files.push("server/tests/pmv2CompletionFixture.test.ts");
 files.push("server/tests/teamCompensationFixture.test.ts");
 files.push("server/tests/supplierReturnCompletion.test.ts", "server/tests/supplierReturnStandalone.test.ts",
   "server/tests/supplierReturnFollowupList.test.ts", "server/tests/supplierReturnFollowupUi.test.tsx");
+files.push("server/tests/supplierReturnManualReplacementUi.test.tsx");
+files.push("server/tests/supplierReturnManualReceiptSql.test.ts");
 const config = { ...base, test: { ...base.test, include: files } };
 const runner = await startVitest("test", files, { config: false, watch: false }, config);
 if (!runner) process.exitCode = 1;

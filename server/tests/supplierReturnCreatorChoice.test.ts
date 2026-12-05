@@ -11,7 +11,7 @@ import { runTrialCreatorCancellation, runTrialCreatorReplacement } from "../supp
 const actor = { id: 12, role: "operator" };
 const choice = { caseId: 1, expectedRevision: 3, catalogItemId: 44, quantity: 2, operationKey: "creator-choice-001" };
 
-function fixture(currentUser = { ...actor, isActive: 1 }) {
+function fixture(currentUser = { ...actor, isActive: 1 }, sourcePatch: Record<string, unknown> = {}) {
   let state: any = {
     record: { id: 1, returnId: 2, inventoryId: 3, purchaseOrderId: 4, purchaseOrderItemId: 5,
       creatorId: 12, delegateId: 10, returnedQuantity: "1.000", revision: 3,
@@ -31,13 +31,13 @@ function fixture(currentUser = { ...actor, isActive: 1 }) {
         if (text.startsWith("SELECT id,role,isActive FROM users")) return [[currentUser]];
         if (text.startsWith("SELECT * FROM supplier_return_cases")) return [[next.record]];
         if (text.startsWith("SELECT r.id,r.inventoryId")) return [[{ id: 2, inventoryId: 3, purchaseOrderId: 4,
-          purchaseOrderItemId: 5, requestedById: 12, originalCatalogItemId: 33, sourceDeliveryDocumentId: null }]];
+          purchaseOrderItemId: 5, requestedById: 12, originalCatalogItemId: 33, sourceDeliveryDocumentId: null, ...sourcePatch }]];
         if (text.startsWith("SELECT actorId,requestHash")) return [next.events.filter((event: any) => event.key === params[1])];
         if (text.startsWith("SELECT id,nameAr,unit,isActive FROM catalog_items")) return [[{ id: params[0], nameAr: "مصباح بديل", unit: "قطعة", isActive: 1 }]];
         if (text.startsWith("SELECT id FROM supplier_return_settlements")) return [next.refundConfirmed ? [{id:77}] : []];
         if (text.startsWith("SELECT id FROM supplier_return_replacement_plans")) return [next.plans];
         if (text.startsWith("INSERT INTO supplier_return_replacement_plans")) {
-          writes.push(text); next.plans.push({ id: 100, caseId: params[0], catalogItemId: params[1], quantity: params[3] });
+          writes.push(text); next.plans.push({ id: 100, caseId: params[0], catalogItemId: params[1], itemName: params[2], quantity: params[3], unit: params[4] });
           return [{ insertId: 100 }];
         }
         if (text.startsWith("UPDATE supplier_return_cases")) {
@@ -46,7 +46,7 @@ function fixture(currentUser = { ...actor, isActive: 1 }) {
         }
         if (text.startsWith("INSERT INTO supplier_return_events")) {
           if (failEvent) throw Error("event failure");
-          writes.push(text); next.events.push({ actorId: params[1], key: params[2], requestHash: params[3], result: params[8] });
+          writes.push(text); next.events.push({ actorId: params[1], key: params[2], requestHash: params[3], after: JSON.parse(String(params[7])), result: params[8] });
           return [{ affectedRows: 1 }];
         }
         throw Error(`Unexpected query: ${text}`);
@@ -112,6 +112,62 @@ describe("supplier return creator replacement (isolated transaction)", () => {
     await expect(runTrialCreatorReplacement(actor, choice, f.port)).rejects.toThrow("event failure");
     expect(f.state().plans).toHaveLength(0);
     expect(f.state().record.creatorDecision).toBe("pending");
+  });
+});
+
+describe("manual different-material replacement without catalog", () => {
+  const manual = { caseId: 1, expectedRevision: 3, catalogItemId: null, itemName: "مصباح LED طراز X بقوة 20 واط", unit: "علبة", quantity: 2, operationKey: "manual-replacement-001" };
+  it("stores an explicit nullable identity and ratio snapshot, then replays after reactivation", async () => {
+    vi.stubEnv("CATALOG_ENABLED", "false");
+    try {
+      const f = fixture();
+      const first = await runTrialCreatorReplacement(actor, manual, f.port);
+      expect(f.state().plans).toEqual([{ id: 100, caseId: 1, catalogItemId: null, itemName: manual.itemName, quantity: 2, unit: "علبة" }]);
+      expect(f.state().events[0].after.replacement).toEqual({ catalogItemId: null, itemName: manual.itemName, unit: "علبة", quantity: 2, originalQuantityCovered: "1.000" });
+      vi.stubEnv("CATALOG_ENABLED", "true");
+      expect(await runTrialCreatorReplacement(actor, manual, f.port)).toEqual(first);
+      await expect(runTrialCreatorReplacement(actor, { ...manual, unit: "قطعة" }, f.port)).rejects.toThrow("مفتاح العملية");
+      expect(f.state().plans).toHaveLength(1);
+      expect(f.writes.some(text => /inventory_transactions|UPDATE inventory|INSERT INTO catalog/.test(text))).toBe(false);
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("denies a new manual selection while enabled and a new catalog selection while hidden", async () => {
+    try {
+      vi.stubEnv("CATALOG_ENABLED", "true");
+      const f = fixture();
+      await expect(runTrialCreatorReplacement(actor, manual, f.port)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      vi.stubEnv("CATALOG_ENABLED", "false");
+      await expect(runTrialCreatorReplacement(actor, choice, f.port)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(f.state().plans).toHaveLength(0);
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it.each([{ itemName: " " }, { unit: " " }, { itemName: "x".repeat(301) }, { unit: "u".repeat(51) }, { quantity: 0 }, { quantity: 1.5 }])("rejects incomplete or invalid manual input before writes: %j", async patch => {
+    vi.stubEnv("CATALOG_ENABLED", "false");
+    try {
+      const f = fixture();
+      await expect(runTrialCreatorReplacement(actor, { ...manual, ...patch }, f.port)).rejects.toThrow();
+      expect(f.writes).toHaveLength(0);
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("rejects mixed identities, changed source and another creator without catalog guessing", async () => {
+    vi.stubEnv("CATALOG_ENABLED", "false");
+    try {
+      const f = fixture();
+      await expect(runTrialCreatorReplacement(actor, { ...manual, catalogItemId: 44 }, f.port)).rejects.toThrow();
+      const foreignSource = fixture(undefined, { inventoryId: 99 });
+      await expect(runTrialCreatorReplacement(actor, manual, foreignSource.port)).rejects.toThrow("مصدر المرتجع");
+      await expect(runTrialCreatorReplacement({ ...actor, id: 13 }, manual, f.port)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(f.state().plans).toHaveLength(0);
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("rolls back the manual plan if audit persistence fails", async () => {
+    vi.stubEnv("CATALOG_ENABLED", "false");
+    try {
+      const f = fixture(); f.failEvent();
+      await expect(runTrialCreatorReplacement(actor, manual, f.port)).rejects.toThrow("event failure");
+      expect(f.state().plans).toHaveLength(0);
+      expect(f.state().record.creatorDecision).toBe("pending");
+    } finally { vi.unstubAllEnvs(); }
   });
 });
 

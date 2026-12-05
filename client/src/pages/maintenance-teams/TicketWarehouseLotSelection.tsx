@@ -4,6 +4,7 @@ import type { WarehouseLotSelection as Selection } from "@shared/warehouse-lot-s
 export function TicketWarehouseLotSelection({
   assignmentId,
   needId,
+  inventoryId,
   required,
   unit,
   value,
@@ -14,6 +15,7 @@ export function TicketWarehouseLotSelection({
 }: {
   assignmentId: number;
   needId: number;
+  inventoryId?: number;
   required: number;
   unit: string;
   value: Selection;
@@ -24,7 +26,7 @@ export function TicketWarehouseLotSelection({
 }) {
   // Only the explicitly opened need loads its options. No per-card background lot reads.
   const query = trpc.ticketTeamExecution.balances.useQuery(
-    { assignmentId, issueNeedId: needId },
+    { assignmentId, issueNeedId: needId, inventoryId },
     { enabled: value.mode === "manual", retry: false }
   );
   return (

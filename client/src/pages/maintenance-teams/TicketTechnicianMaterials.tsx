@@ -23,7 +23,7 @@ export function TicketTechnicianMaterials({ state, assignment: a, balances, busy
       const balance = differentUnit ? undefined : balances.find(b => b.needId === n.id);
       const supplyRemaining = materialSupplyRemaining(state, n);
       const canReceive = a.stage === "waiting_material" && n.round === a.materialRound && n.catalogItemId != null && left > 0 && !!balance && balance.branch >= left && (supplyRemaining ?? 0) === 0;
-      const waitingIdentity = n.catalogItemId == null;
+      const waitingIdentity = n.catalogItemId == null && left > 0;
       const waitingSupply = state.supplies.some(s => s.needId === n.id && s.status === "pending");
       const returnLeft = Math.max(0, remainingReturn(state, n.id));
       return <div key={n.id} className={`space-y-1.5 rounded-md border p-2 text-xs ${canReceive ? "border-emerald-200 bg-emerald-50/70" : ""}`}>

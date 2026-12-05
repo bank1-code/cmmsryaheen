@@ -1,3 +1,4 @@
+import { isCatalogEnabled } from "../../_core/catalog-mode";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { warehouseProcedure, adminOwnerProcedure, inventoryReadProcedure, settlementReviewReadProcedure, settlementReviewProcedure, router } from "../_shared/procedures";
@@ -69,6 +70,7 @@ export const inventoryCountRouter = router({
       allowEmpty: z.boolean().default(false),   // true = وضع يدوي/باركود (يبدأ فاضي)
     }))
     .mutation(async ({ input, ctx }) => {
+      if (!isCatalogEnabled() && input.catalogNodeId) throw new TRPCError({code:"BAD_REQUEST",message:"الجرد حسب الكتالوج غير متاح حاليًا"});
       if (input.countType === "periodic" && input.scope === "partial" && !input.catalogNodeId && !input.allowEmpty && (!input.itemIds || input.itemIds.length === 0)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "الجرد الجزئي يتطلب تحديد أصناف" });
       }
@@ -127,6 +129,7 @@ export const inventoryCountRouter = router({
       limit: z.number().int().min(1).max(50).default(20),
     }))
     .query(async ({ input }) => {
+      if (!isCatalogEnabled() && input.catalogNodeId) throw new TRPCError({code:"BAD_REQUEST",message:"فلتر الكتالوج غير متاح حاليًا"});
       return db.searchInventoryCountCandidates({
         operationId: input.operationId,
         search: input.search,
@@ -192,13 +195,14 @@ export const inventoryCountRouter = router({
     .input(z.object({
       operationId: z.number(),
       catalogItemId: z.number().optional(),
+      operationKey: z.string().min(1).max(120).optional(),
       itemName: z.string().trim().optional(),
       unit: z.string().trim().optional(),
       quantity: z.number().min(0.001, "الكمية يجب أن تكون أكبر من صفر"),
       cost: z.number().min(0).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      if (input.unit) {
+      if (isCatalogEnabled() && input.unit) {
         const inactiveUnits = await findKnownInactiveCatalogUnitNames([input.unit]);
         if (inactiveUnits.length > 0) {
           throw new TRPCError({
@@ -210,6 +214,7 @@ export const inventoryCountRouter = router({
       return db.addNewItemDuringCount({
         operationId: input.operationId,
         catalogItemId: input.catalogItemId,
+        operationKey: input.operationKey,
         itemName: input.itemName,
         unit: input.unit,
         quantity: input.quantity,

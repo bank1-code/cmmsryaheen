@@ -1,3 +1,5 @@
+import { isCatalogEnabled } from "../../_core/catalog-mode";
+import { createInventoryOperational, inventoryOperationalChoices, assertInventoryOperationalUnreserved } from "./inventory-identity";
 import { sql } from "drizzle-orm";
 import { assertNoLinkedWork, loadLinkedWork } from "../inventory/linked-work";
 import { applyOperationalReplacementStock, loadOperationalReplacements, replacementStockLines } from "./replacement";
@@ -88,6 +90,7 @@ export async function preparedStockChoices(
   input: { warehouseId: number; search: string; afterId: number }
 ) {
   preparedActor(actor, "create");
+  if (!isCatalogEnabled()) return inventoryOperationalChoices(ports,input);
   const db = await ports.database();
   const term = `%${input.search.trim().replace(/[\\%_]/g, "\\$&")}%`;
   const found = await rows(
@@ -162,6 +165,11 @@ export async function createPrepared(
 ) {
   const input = preparedCreateSchema.parse(raw);
   preparedActor(actor, "create");
+  if (input.items.some(item => item.inventoryId)) {
+    if (input.items.some(item => item.catalogItemId)) invalid("لا تخلط مراجع المخزون والكتالوج في طلب واحد");
+    return createInventoryOperational(ports,actor,input);
+  }
+  if (!isCatalogEnabled()) invalid("اختيار الكتالوج غير متاح حاليًا؛ اختر من المخزون");
   if (
     new Set(input.items.map(i => i.catalogItemId)).size !== input.items.length
   )
@@ -203,7 +211,7 @@ export async function createPrepared(
     );
     const catalog = await rows(
       tx,
-      sql`SELECT id,nameAr,nameEn,unit FROM catalog_items WHERE id IN (${idsSql(input.items.map(i => i.catalogItemId))}) AND isActive=1`
+      sql`SELECT id,nameAr,nameEn,unit FROM catalog_items WHERE id IN (${idsSql(input.items.map(i => i.catalogItemId!))}) AND isActive=1`
     );
     const stock = await loadOperationalStock(
       tx,
@@ -218,7 +226,7 @@ export async function createPrepared(
       false,
       input.warehouseId
     );
-    await assertNoLinkedWork(tx, input.items.map(item => item.catalogItemId));
+    await assertNoLinkedWork(tx, input.items.map(item => item.catalogItemId!));
     const prepared = input.items.map(item => {
       const section = sections.find(
         s => Number(s.id) === item.sectionId && Number(s.siteId) === item.siteId
@@ -362,6 +370,7 @@ export async function issuePrepared(
       )
     )
       invalid("المستلم الفعلي يجب أن يكون فنيًا نشطًا");
+    await assertInventoryOperationalUnreserved(tx,lines.flatMap(line => line.inventoryId ? [Number(line.inventoryId)] : []));
     // Lock inventory in ID order before any stock mutation. The canonical writer rechecks each physical lot.
     const replacements = await loadOperationalReplacements(tx, lines);
     const substituteLines = replacementStockLines(replacements);

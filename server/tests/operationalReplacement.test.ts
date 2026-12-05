@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
-import { loadOperationalReplacements, applyOperationalReplacementStock, assertOperationalReplacementIdentity, assignableOperationalReplacement } from "../services/operational-issues/replacement";
+import { loadOperationalReplacements, applyOperationalReplacementStock, assertOperationalReplacementIdentity, assignableOperationalReplacement, replacementStockLines } from "../services/operational-issues/replacement";
 import { recordOperationalDelivery } from "../services/operational-issues/issue-reference";
 import { allocateOperationalFifo, preparedCreateSchema } from "../../shared/operational-dispatch";
 import type { ReplacementFulfillment } from "../supplier-return-followup/fulfillment";
-import type { OperationalLine, OperationalStock } from "../../shared/operational-issues";
+import { operationalNetCost, type OperationalLine, type OperationalStock } from "../../shared/operational-issues";
 
 const mock = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("../supplier-return-followup/fulfillment", async importOriginal => ({
@@ -18,7 +18,7 @@ const makePlan = (): ReplacementFulfillment => ({ planId: 20, caseId: 21, source
   replacementQuantity: "1", orderQuantity: "1", lots: [{ lotId: 90, trackingToken: "approved-lot", unit: "set", issueUnit: "set", quantity: "6", originalQuantity: "6" }] });
 function fixture() {
   const plan = makePlan(); mock.load.mockImplementation(async () => new Map([[501, [plan]]]));
-  const state = { ready: true, database: "copycmms2", scopeExists: true, lines: [{ ...line }], deliveries: [] as any[], writes: [] as any[], queries: [] as string[],
+  const state = { balances:[{inventoryId:900,lotId:90,trackingToken:"approved-lot"}] as any[], ready: true, database: "copycmms2", scopeExists: true, lines: [{ ...line }], deliveries: [] as any[], writes: [] as any[], queries: [] as string[],
     link: { orderItemId: 11, purchaseOrderId: 500, purchaseOrderItemId: 501, quantity: 5, unit: "piece", operationalOrderId: 1,
       operationalOrderExists: 1, operationalSiteId: 1, operationalSectionId: 2, sourceItemExists: 501, sourceOrderExists: 500,
       sourceTicketId: null as number | null, sourceTicketItemId: null as number | null, sourceSiteId: 1, sourceSectionId: 2, hasReplacement: 1 } };
@@ -26,7 +26,9 @@ function fixture() {
     const { sql: q, params: p } = new MySqlDialect().sqlToQuery(query); state.queries.push(q);
     if (q.includes("information_schema.TABLES")) return [state.ready ? ["supplier_return_cases", "supplier_return_replacement_plans", "supplier_return_replacement_links", "operational_issue_purchase_links"].map(TABLE_NAME => ({ TABLE_NAME })) : []];
     if (q.startsWith("SELECT DATABASE()")) return [[{ databaseName: state.database }]];
+    if(q.startsWith("SELECT k.orderItemId FROM operational_issue_purchase_links")) return [[]];
     if (q.includes("FROM operational_issue_purchase_links k")) return [[state.link]];
+    if(q.startsWith("SELECT b.inventoryId FROM inventory_lot_balances")) return [state.balances.filter(row=>row.lotId===Number(p[0])&&row.inventoryId===Number(p[1])&&row.trackingToken===p[2])];
     if (q.includes("FROM sections s")) return [state.scopeExists ? [{ id: 2, siteId: 1 }] : []];
     if (q.includes("FROM operational_issue_deliveries x")) return [structuredClone(state.deliveries.filter(row => p.includes(row.orderItemId)))];
     if (q.startsWith("INSERT INTO operational_issue_deliveries")) {
@@ -207,5 +209,57 @@ describe("operational need replacement fulfillment", () => {
     await recordOperationalDelivery(f.tx, { orderId: 1, itemId: 12, orderNumber: "OPR-TEST", siteId: 1, sectionId: 2, replacementAware: false },
       { deliveryDocumentId: 201, inventoryTransactionId: 202, quantity: 1, lotUnitCost: 8, cost: 8, operationKey: "ordinary", requestFingerprint: "hash", actorId: 20 });
     expect(f.state.writes.at(-1).p[0]).toBe("approved");
+  });
+});
+
+
+describe("operational replacement physical identities without Catalog",()=>{
+  const optionalLine=()=>({...line,catalogItemId:null,inventoryId:700});
+  it.each(["false","true"])("supports coherent physical-only plan and exact original/physical quantities with Catalog enabled=%s",async(mode)=>{
+    vi.stubEnv("CATALOG_ENABLED",mode);
+    const f=fixture(),need=optionalLine();f.plan.sourceCatalogItemId=null;f.plan.catalogItemId=null;
+    f.state.deliveries.push({orderItemId:11,quantity:2,lotId:70,inventoryId:700,unit:"piece",catalogItemId:null},{orderItemId:11,quantity:6,lotId:90,inventoryId:900,unit:"set",catalogItemId:null});
+    const result=await loadOperationalReplacements(f.tx,[need]);expect(result.get(11)?.issued).toBe(5);expect(result.get(11)?.originalIssued).toBe(2);
+    expect(replacementStockLines(result)[0]).toMatchObject({inventoryId:undefined,stockLotIds:[90],catalogItemId:null});
+  });
+  it("does not require a catalogue link to remain null after reactivation when exact procurement provenance is unchanged",async()=>{
+    const f=fixture(),need=optionalLine();f.plan.sourceCatalogItemId=55;f.plan.catalogItemId=77;
+    expect((await loadOperationalReplacements(f.tx,[need])).has(11)).toBe(true);
+    await expect(assertOperationalReplacementIdentity(f.tx,need,{inventoryId:900,catalogItemId:77,lotTrackingToken:"approved-lot",unit:"set",quantity:6})).resolves.not.toBeNull();
+  });
+  it("uses exact plan lot plus current inventory, not an unrelated same-unit record or a fabricated Catalog zero",async()=>{
+    const f=fixture(),need=optionalLine();f.plan.sourceCatalogItemId=null;f.plan.catalogItemId=null;
+    const input={inventoryId:900,catalogItemId:null,lotTrackingToken:"approved-lot",unit:"set",quantity:6};
+    await expect(assertOperationalReplacementIdentity(f.tx,need,input)).resolves.not.toBeNull();
+    await expect(assertOperationalReplacementIdentity(f.tx,need,{...input,inventoryId:901})).rejects.toThrow("دفعة البديل");
+    await expect(assertOperationalReplacementIdentity(f.tx,need,{...input,inventoryId:undefined})).rejects.toThrow("مرجع مخزون البديل");
+    await expect(assertOperationalReplacementIdentity(f.tx,need,{...input,lotTrackingToken:"unrelated"})).rejects.toThrow();
+    expect(f.state.queries.some(q=>q.includes("b.inventoryId=?")&&q.includes("b.lotId=?"))).toBe(true);
+  });
+  it("retains exact original-need ratio and allocation without consuming a same-unit unrelated lot",async()=>{
+    const f=fixture(),need=optionalLine();f.plan.sourceCatalogItemId=null;f.plan.catalogItemId=null;
+    const contexts=await loadOperationalReplacements(f.tx,[need]);
+    const physical=stock(-20,900,10,90,"set");physical.lots[0].quantity=6;physical.lots.push({...physical.lots[0],lotId:99,trackingToken:"unrelated",quantity:4});
+    const [result]=applyOperationalReplacementStock([stock(11,700,2,70,"piece")],[physical],contexts);
+    expect(allocateOperationalFifo(result,5).map(l=>[l.lotId,l.quantity,l.unit])).toEqual([[90,6,"set"],[70,2,"piece"]]);
+    expect(result.totalQuantity).toBe(5);expect(physical.lots[1].quantity).toBe(4);
+    await expect(assertOperationalReplacementIdentity(f.tx,need,{inventoryId:900,catalogItemId:null,lotTrackingToken:"approved-lot",unit:"set",quantity:7})).rejects.toThrow();
+  });
+  it("posts physical cost and completion in original equivalents, and values partial returns from the same physical delivery",async()=>{
+    const f=fixture(),need=optionalLine();f.plan.sourceCatalogItemId=null;f.plan.catalogItemId=null;f.state.lines=[need];
+    f.state.deliveries.push({orderItemId:11,quantity:2,lotId:70,inventoryId:700,unit:"piece",catalogItemId:null});
+    await recordOperationalDelivery(f.tx,{orderId:1,itemId:11,orderNumber:"OPR-TEST",siteId:1,sectionId:2,replacementAware:true},
+      {deliveryDocumentId:101,inventoryTransactionId:102,quantity:6,lotUnitCost:10,cost:60,operationKey:"physical-null-plan",requestFingerprint:"hash",actorId:20});
+    expect(f.state.writes[0].p.slice(3,6)).toEqual([6,10,60]);expect(f.state.writes.at(-1).p[0]).toBe("completed");
+    expect(operationalNetCost([{id:1,orderItemId:11,deliveryDocumentId:101,deliveryNumber:"DLV-101",quantity:6,lotUnitCost:10,cost:60,returnedQuantity:2,lotCode:"LOT-90",createdAt:"2026-12-05"}])).toEqual({issued:60,returned:20,net:40});
+  });
+  it("rejects changed exact source purchase item even though both Catalog identities are null",async()=>{
+    const f=fixture();f.plan.sourceCatalogItemId=null;f.plan.catalogItemId=null;f.plan.sourceItemId=999;
+    await expect(loadOperationalReplacements(f.tx,[optionalLine()])).rejects.toThrow("لا يطابق الاحتياج الأصلي");
+  });
+  it("rejects historical original deliveries from an unrelated inventory/source before computing replacement progress",async()=>{
+    const f=fixture();f.plan.sourceCatalogItemId=null;f.plan.catalogItemId=null;
+    f.state.deliveries.push({orderItemId:11,quantity:2,lotId:70,inventoryId:999,unit:"piece",catalogItemId:null});
+    await expect(loadOperationalReplacements(f.tx,[optionalLine()])).rejects.toThrow("سند صرف غير مرتبط");
   });
 });

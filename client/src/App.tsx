@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import AppUpdateBanner from "@/components/system/AppUpdateBanner";
 import NotFound from "@/pages/NotFound";
 import CatalogDashboard from "@/pages/catalog/CatalogDashboard";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
 import { ThemeProvider } from "@/contexts/ThemeContext";
@@ -92,6 +93,13 @@ import ProjectDetail from "@/pages/construction/ProjectDetail";
 import ProjectForm from "@/pages/construction/ProjectForm";
 import ConstructionReports from "@/pages/construction/ConstructionReports";
 import ConstructionTickets from "@/pages/construction/ConstructionTickets";
+
+function CatalogRoute() {
+  const { catalogEnabled, isLoading } = useCatalogMode();
+  if (isLoading) return <div role="status">جارِ التحميل…</div>;
+  if (!catalogEnabled) return <NotFound />;
+  return <CatalogDashboard />;
+}
 
 function Router() {
   return (
@@ -190,7 +198,7 @@ function Router() {
             <Route path="/warehouse-returns-followup" component={WarehouseReturnFollowup} />
             <Route path="/returns-center" component={ReturnsCenter} />
             <Route path="/inspection-dashboard" component={Dashboard} />
-            <Route path="/catalog" component={CatalogDashboard} />
+            <Route path="/catalog" component={CatalogRoute} />
             {/* Construction Module */}
             <Route path="/construction/tickets" component={ConstructionTickets} />
             <Route path="/construction" component={ConstructionDashboard} />

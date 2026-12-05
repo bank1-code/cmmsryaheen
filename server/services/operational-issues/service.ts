@@ -288,7 +288,7 @@ export class OperationalIssueService {
       if (line?.dispatchContext != null) throw new TRPCError({ code: "BAD_REQUEST", message: "يلزم تأكيد صرف الطلب بالكامل" });
       if (!line || order.status !== "approved") throw new TRPCError({ code: "BAD_REQUEST", message: "الصنف لا ينتمي إلى أمر معتمد" });
       const lot = await this.ports.resolveLot({ warehouseId: input.warehouseId, identifier: lotTrackingToken });
-      const replacement = await assertOperationalReplacementIdentity(tx, line, { catalogItemId: Number(lot.linkedItemId), lotTrackingToken: lot.trackingToken, unit: String(lot.unit || ""), quantity: input.quantity });
+      const replacement = await assertOperationalReplacementIdentity(tx, line, { inventoryId: Number(lot.inventoryId), catalogItemId: lot.linkedItemId == null ? null : Number(lot.linkedItemId), lotTrackingToken: lot.trackingToken, unit: String(lot.unit || ""), quantity: input.quantity });
       const replacementPlan = replacement?.plans.find(plan => plan.lots.some(allowed => allowed.trackingToken === lot.trackingToken));
       const [issued] = await rows(tx, sql`SELECT COALESCE(SUM(quantity),0) AS issued FROM operational_issue_deliveries WHERE orderItemId=${input.itemId}`);
       const remaining = Number(line.quantity) - (replacement?.issued ?? Number(issued?.issued || 0));

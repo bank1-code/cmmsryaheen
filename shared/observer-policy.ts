@@ -8,6 +8,7 @@ export function observerRpcAllowed(
   type: string,
   path: string
 ): boolean {
+  if (type === "query" && path === "system.catalogMode") return true;
   if (!isObserver(role)) return true;
   return (
     (type === "query" &&

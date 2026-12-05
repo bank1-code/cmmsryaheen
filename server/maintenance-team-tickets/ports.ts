@@ -17,7 +17,7 @@ export interface PhysicalDelivery {
   deliveryNumber: string;
   lotId: number;
   inventoryTransactionId: number;
-  catalogItemId: number;
+  catalogItemId: number | null;
   warehouseId: number;
   quantity: number;
   unit: string;
@@ -41,7 +41,8 @@ export interface SupplyResult {
  * do not establish live database atomicity.
  */
 export interface MaterialGateway {
-  issueLots?(needId: number, warehouseId: number): Promise<WarehouseLotOption[]>;
+  issueLots?(needId: number, warehouseId: number, inventoryId?: number): Promise<WarehouseLotOption[]>;
+  stockChoices?(warehouseId: number, unit: string, search: string, needId?: number): Promise<Array<{ inventoryId: number; name: string; code: string; unit: string; available: number }>>;
   replacementContext?(needId: number): Promise<boolean>;
   issueNeed?(needId: number, input: Parameters<MaterialGateway["issue"]>[0]): Promise<PhysicalDelivery[]>;
   transferNeed?(needId: number, input: Parameters<MaterialGateway["transfer"]>[0]): Promise<SupplyResult[]>;
@@ -76,7 +77,7 @@ export interface MaterialGateway {
     ticketPurchaseQuantity: number;
     warehouseExtraQuantity: number;
     purchaseTotalQuantity: number;
-    catalogItemId: number;
+    catalogItemId: number | null;
     unit: string;
     approvedStockUnit?: true;
     location: LocationRef;
@@ -90,7 +91,8 @@ export interface MaterialGateway {
     ticketId: number;
     ticketNumber: string;
     warehouseId: number;
-    catalogItemId: number;
+    catalogItemId: number | null;
+    inventoryId?: number;
     quantity: number;
     unit: string;
     receiverId: number;
@@ -101,7 +103,8 @@ export interface MaterialGateway {
   transfer(input: {
     operationKey: string;
     destinationWarehouseId: number;
-    catalogItemId: number;
+    catalogItemId: number | null;
+    inventoryId?: number;
     quantity: number;
     unit: string;
     lotIds?: number[];
@@ -109,7 +112,8 @@ export interface MaterialGateway {
   purchase(input: {
     operationKey: string;
     destinationWarehouseId: number;
-    catalogItemId: number;
+    catalogItemId: number | null;
+    inventoryId?: number;
     quantity: number;
     unit: string;
     location: LocationRef;

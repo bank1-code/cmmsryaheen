@@ -36,7 +36,7 @@ export async function createTicketMaterialPurchase(
             input.items.length !== 1 ||
             Number(input.ticketId) !== handoff.ticketId ||
             Number(input.ticketItemId) !== handoff.ticketItemId ||
-            Number(item.catalogItemId) !== handoff.catalogItemId ||
+            (item.catalogItemId == null ? null : Number(item.catalogItemId)) !== handoff.catalogItemId ||
             item.unit !== handoff.unit ||
             Number(item.quantity) !== handoff.purchaseTotalQuantity ||
             Number(input.siteId) !== handoff.location.siteId ||

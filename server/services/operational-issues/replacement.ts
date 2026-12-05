@@ -13,6 +13,7 @@ async function rows(tx: any, query: any): Promise<any[]> {
 
 type LineReplacement = { line: OperationalLine; plans: ReplacementFulfillment[]; issued: number; originalIssued: number; physicalIssued: Map<number, number> };
 export type OperationalReplacements = Map<number, LineReplacement>;
+const catalogIdentity = (value: unknown): number|null => value==null ? null : Number(value);
 const precision = (n: number) => Math.round(n * 1000);
 const fail = (message: string): never => { throw new Error(`تعويض الصرف التشغيلي: ${message}`); };
 const identifiers = (ids: number[]) => sql.join(ids.map(id => sql`${id}`), sql`,`);
@@ -71,15 +72,15 @@ export async function loadOperationalReplacements(tx: any, lines: OperationalLin
       if (link && Number(link.hasReplacement) === 1) fail("خطة تعويض الاحتياج أو روابط استلامها غير متاحة");
       continue;
     }
-    if (replacements.some(plan => plan.sourceCatalogItemId !== Number(line.catalogItemId)
-      || plan.sourcePurchaseOrderId !== Number(link.purchaseOrderId) || plan.sourceUnit.trim() !== line.unit.trim())
+    if (replacements.some(plan => (!line.inventoryId && plan.sourceCatalogItemId !== catalogIdentity(line.catalogItemId))
+      || plan.sourcePurchaseOrderId !== Number(link.purchaseOrderId) || plan.sourceItemId !== Number(link.purchaseOrderItemId) || plan.sourceUnit.trim() !== line.unit.trim())
       || String(link.unit).trim() !== line.unit.trim()
       || replacements.reduce((sum, plan) => sum + precision(Number(plan.quantityCovered)), 0) > precision(Math.min(Number(line.quantity), Number(link.quantity)))) fail("رابط البديل أو وحدته لا يطابق الاحتياج الأصلي");
     result.set(Number(line.id), { line, plans: replacements, issued: 0, originalIssued: 0, physicalIssued: new Map() });
   }
   if (!result.size) return result;
   const deliveryRows: any[] = [], involved = Array.from(result.keys());
-  for (let offset = 0; offset < involved.length; offset += 500) deliveryRows.push(...await rows(tx, sql`SELECT x.orderItemId,x.quantity,d.lotId,d.unit,COALESCE(l.catalogItemId,i.linkedItemId) AS catalogItemId
+  for (let offset = 0; offset < involved.length; offset += 500) deliveryRows.push(...await rows(tx, sql`SELECT x.orderItemId,x.quantity,d.lotId,d.inventoryId,d.unit,l.purchaseOrderItemId,l.purchaseOrderId,COALESCE(l.catalogItemId,i.linkedItemId) AS catalogItemId
     FROM operational_issue_deliveries x INNER JOIN delivery_documents d ON d.id=x.deliveryDocumentId
     LEFT JOIN inventory_lots l ON l.id=d.lotId LEFT JOIN inventory i ON i.id=d.inventoryId
     WHERE x.orderItemId IN (${identifiers(involved.slice(offset, offset + 500))}) ORDER BY x.id`));
@@ -90,11 +91,13 @@ export async function loadOperationalReplacements(tx: any, lines: OperationalLin
     if (!Number.isFinite(physical) || physical <= 0) fail("كمية سند الصرف غير صالحة");
     if (plan) {
       const lot = plan.lots.find(lot => lot.lotId === Number(delivery.lotId))!;
-      if (String(delivery.unit).trim() !== lot.unit || Number(delivery.catalogItemId) !== plan.catalogItemId) fail("هوية سند البديل لا تطابق اللوت المعتمد");
+      if (String(delivery.unit).trim() !== lot.unit || (!target.line.inventoryId && plan.catalogItemId!=null && catalogIdentity(delivery.catalogItemId) !== plan.catalogItemId)) fail("هوية سند البديل لا تطابق اللوت المعتمد");
       target.physicalIssued.set(plan.planId, (target.physicalIssued.get(plan.planId) || 0) + physical);
       target.issued += Number(replacementPhysicalToOriginal(plan, String(physical)));
     } else {
-      if (String(delivery.unit).trim() !== target.line.unit.trim() || Number(delivery.catalogItemId) !== Number(target.line.catalogItemId)) fail("سند صرف غير مرتبط بالاحتياج أو البديل المعتمد");
+      const link=links.find(source=>Number(source.orderItemId)===Number(target.line.id));
+      const originalIdentity=target.line.inventoryId ? (Number(delivery.inventoryId)===Number(target.line.inventoryId) || (Number(delivery.purchaseOrderItemId)===Number(link?.purchaseOrderItemId) && Number(delivery.purchaseOrderId)===Number(link?.purchaseOrderId))) : catalogIdentity(delivery.catalogItemId)===catalogIdentity(target.line.catalogItemId);
+      if (String(delivery.unit).trim() !== target.line.unit.trim() || !originalIdentity) fail("سند صرف غير مرتبط بالاحتياج أو البديل المعتمد");
       target.originalIssued += physical; target.issued += physical;
     }
   }
@@ -117,7 +120,7 @@ export function assignableOperationalReplacement(plan: ReplacementFulfillment, u
 
 export function replacementStockLines(replacements: OperationalReplacements): OperationalLine[] {
   return Array.from(replacements.values()).flatMap(target => target.plans.map(plan => ({ ...target.line,
-    id: -plan.planId, catalogItemId: plan.catalogItemId, itemName: plan.itemName,
+    id: -plan.planId, inventoryId: undefined, stockLotIds:plan.lots.map(lot=>lot.lotId), catalogItemId: plan.catalogItemId, itemName: plan.itemName,
     quantity: totalPhysical(plan), unit: plan.lots[0].unit, issuedQuantity: target.physicalIssued.get(plan.planId) || 0 })));
 }
 
@@ -194,11 +197,28 @@ export function applyOperationalReplacementStock(stocks: OperationalStock[], phy
   });
 }
 
-export async function assertOperationalReplacementIdentity(tx: any, line: OperationalLine, input: { catalogItemId: number | null; lotTrackingToken?: string; unit?: string; quantity: number }) {
+/** Exact stock leaf or a receipt of this line's explicit purchase source only. */
+export async function assertOperationalInventoryIdentity(tx: any,line: OperationalLine,input:{inventoryId?:number;lotTrackingToken?:string}) {
+  if (!line.inventoryId) return;
+  if (Number(line.inventoryId)===Number(input.inventoryId)) return;
+  if (!input.inventoryId || !input.lotTrackingToken) fail("مرجع مخزون الصرف غير صالح");
+  const [source] = await rows(tx,sql`SELECT k.orderItemId FROM operational_issue_purchase_links k
+    INNER JOIN purchase_order_items j ON j.id=k.purchaseOrderItemId AND j.purchaseOrderId=k.purchaseOrderId
+    INNER JOIN purchase_orders p ON p.id=j.purchaseOrderId
+    INNER JOIN inventory_lots l ON l.purchaseOrderItemId=j.id AND l.purchaseOrderId=p.id
+    INNER JOIN inventory_lot_balances b ON b.lotId=l.id AND b.inventoryId=${input.inventoryId}
+    WHERE k.orderItemId=${line.id} AND l.trackingToken=${input.lotTrackingToken} AND b.quantity>0
+      AND p.ticketId IS NULL AND p.ticketItemId IS NULL AND p.status<>'rejected'
+      AND j.status NOT IN ('cancelled','rejected','purchase_cancelled') AND j.unit=${line.unit} AND j.itemName=${line.itemName}`);
+  if (!source) fail("اللوت لا يتبع سجل المخزون أو شراء هذا الاحتياج");
+}
+
+export async function assertOperationalReplacementIdentity(tx: any, line: OperationalLine, input: { inventoryId?: number; catalogItemId: number | null; lotTrackingToken?: string; unit?: string; quantity: number }) {
   const targets = await loadOperationalReplacements(tx, [line]);
   const target = targets.get(Number(line.id));
   if (!target) {
-    if (Number(line.catalogItemId) !== input.catalogItemId) fail("اللوت لا يطابق صنف أمر الصرف");
+    if (line.inventoryId) await assertOperationalInventoryIdentity(tx,line,input);
+    else if (Number(line.catalogItemId) !== input.catalogItemId) fail("اللوت لا يطابق صنف أمر الصرف");
     if (input.unit && input.unit.trim() !== line.unit.trim()) fail("وحدة اللوت لا تطابق وحدة أمر الصرف؛ لا يتم تحويل الكمية تلقائيًا");
     return null;
   }
@@ -206,12 +226,18 @@ export async function assertOperationalReplacementIdentity(tx: any, line: Operat
   const remaining = Number(line.quantity) - target.issued;
   if (plan) {
     const lot = plan.lots.find(lot => lot.trackingToken === input.lotTrackingToken)!;
-    if (plan.catalogItemId !== input.catalogItemId || (input.unit && input.unit.trim() !== lot.unit)) fail("الصنف أو الوحدة لا يطابقان البديل المعتمد");
+    if(line.inventoryId || plan.catalogItemId==null) {
+      if(!input.inventoryId) fail("مرجع مخزون البديل مطلوب");
+      const [balance]=await rows(tx,sql`SELECT b.inventoryId FROM inventory_lot_balances b INNER JOIN inventory_lots l ON l.id=b.lotId WHERE b.lotId=${lot.lotId} AND b.inventoryId=${input.inventoryId} AND l.trackingToken=${input.lotTrackingToken} AND b.quantity>0 FOR UPDATE`);
+      if(!balance) fail("دفعة البديل لا تتبع سجل المخزون المحدد");
+    }
+    if ((!line.inventoryId && plan.catalogItemId!=null && plan.catalogItemId !== input.catalogItemId) || (input.unit && input.unit.trim() !== lot.unit)) fail("الصنف أو الوحدة لا يطابقان البديل المعتمد");
     if (precision((target.physicalIssued.get(plan.planId) || 0) + input.quantity) > precision(totalPhysical(plan))
       || precision(Number(replacementPhysicalToOriginal(plan, String(input.quantity)))) > precision(remaining)) fail("الكمية تتجاوز المتبقي من البديل المعتمد");
   } else {
-    if (Number(line.catalogItemId) !== input.catalogItemId || (input.unit && input.unit.trim() !== line.unit.trim())
-      || precision(input.quantity) > precision(remaining)) fail("اللوت أو الكمية لا يطابقان الجزء الأصلي المتبقي من الاحتياج");
+    if(line.inventoryId) await assertOperationalInventoryIdentity(tx,line,input);
+    else if(catalogIdentity(line.catalogItemId)!==input.catalogItemId) fail("اللوت لا يطابق الجزء الأصلي من الاحتياج");
+    if ((input.unit && input.unit.trim() !== line.unit.trim()) || precision(input.quantity)>precision(remaining)) fail("اللوت أو الكمية لا يطابقان الجزء الأصلي المتبقي من الاحتياج");
   }
   return target;
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useExecutionDraftDirty } from "./ExecutionLeaveGuard";
 import { TicketMaterialCatalogPicker, type TicketCatalogCandidate } from "./TicketMaterialCatalogPicker";
 import { PackageSearch, Plus } from "lucide-react";
@@ -140,7 +141,10 @@ export function TicketMaterialNeedPanel({
   const l = (a: string, e: string, u: string) =>
     language === "ar" ? a : language === "ur" ? u : e;
   const [formOpen, setFormOpen] = useState(currentNeeds.length === 0);
-  const [mode, setMode] = useState<"catalog" | "unlisted">("catalog");
+  const { catalogEnabled } = useCatalogMode();
+  const [preferredMode, setMode] = useState<"catalog" | "unlisted">("catalog");
+  const mode = catalogEnabled ? preferredMode : "unlisted";
+  const [textUnit, setTextUnit] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<TicketCatalogCandidate | null>(null);
   const [name, setName] = useState("");
@@ -149,10 +153,10 @@ export function TicketMaterialNeedPanel({
   useExecutionDraftDirty(Boolean(selected || name.trim() || quantity.trim()));
   const catalog = trpc.ticketTeamExecution.catalog.useQuery(
     { assignmentId, search },
-    { enabled: formOpen && mode === "catalog", retry: false }
+    { enabled: catalogEnabled && formOpen && mode === "catalog", retry: false }
   );
   const parsedQuantity = Number(quantity);
-  const unit = mode === "catalog" ? selected?.unit ?? "" : "";
+  const unit = mode === "catalog" ? selected?.unit ?? "" : catalogEnabled ? "" : textUnit.trim();
   const validQuantity =
     quantity.trim() !== "" &&
     Number.isSafeInteger(parsedQuantity) &&
@@ -167,14 +171,14 @@ export function TicketMaterialNeedPanel({
   const input: NeedInput = {
     ...(mode === "catalog" && selected ? { catalogItemId: selected.id } : {}),
     name: mode === "catalog" ? selected?.name : name.trim(),
-    ...(mode === "catalog" ? { unit } : {}),
+    ...(mode === "catalog" || !catalogEnabled ? { unit } : {}),
     quantity: validQuantity ? parsedQuantity : 1,
   };
   const canRegister =
     validQuantity &&
     !duplicate &&
     currentNeeds.length < 20 &&
-    (mode === "catalog" ? !!selected && !!unit.trim() : !!name.trim());
+    (mode === "catalog" ? !!selected && !!unit.trim() : !!name.trim() && (catalogEnabled || !!unit));
   const preview = trpc.ticketTeamExecution.preview.useQuery(
     { assignmentId, needs: [input] },
     {
@@ -194,6 +198,7 @@ export function TicketMaterialNeedPanel({
     setName("");
     setQuantity("");
     setSearch("");
+    setTextUnit("");
     setConfirmation(null);
   };
   const save = async (need: NeedInput, confirm: boolean) => {
@@ -268,12 +273,12 @@ export function TicketMaterialNeedPanel({
           />
           <p className="text-xs text-muted-foreground">
             {l(
-              "يُرسل الوصف والكمية للمستودع لتحديد الصنف واعتماد الكمية بوحدة الكتالوج.",
+              catalogEnabled ? "يُرسل الوصف والكمية للمستودع لتحديد الصنف واعتماد الكمية بوحدة الكتالوج." : "يُرسل الوصف والوحدة المطلوبة للمستودع لتحديد المخزون الفعلي واعتماد الكمية ووحدة الصرف.",
               "The warehouse identifies the item and approves the quantity in its catalog unit.",
               "گودام صنف کی شناخت کرکے کیٹلاگ کی اکائی میں مقدار منظور کرے گا۔"
             )}
           </p>
-          <Button
+          {catalogEnabled && <Button
             variant="link"
             size="sm"
             disabled={busy}
@@ -283,7 +288,7 @@ export function TicketMaterialNeedPanel({
             }}
           >
             {t.backToCatalog}
-          </Button>
+          </Button>}
         </>
       )}
       <div className="grid grid-cols-2 gap-2">
@@ -297,7 +302,7 @@ export function TicketMaterialNeedPanel({
           disabled={busy}
           onChange={e => setQuantity(e.target.value)}
         />
-        {mode === "catalog" && <Input
+        {!catalogEnabled ? <Input value={textUnit} maxLength={50} disabled={busy} onChange={event => setTextUnit(event.target.value)} aria-label={t.unitPlaceholder} placeholder={t.unitPlaceholder} /> : mode === "catalog" && <Input
           aria-label={t.unitPlaceholder}
           placeholder={t.unitPlaceholder}
           value={unit}

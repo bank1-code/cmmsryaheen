@@ -156,6 +156,25 @@ describe("Received successive replacements keep exact original-need coverage", (
     expect(f.queries.filter(query => query.sql.includes("AS sourceItemId"))).toHaveLength(6);
   });
 
+  it("loads a fully unlisted replacement using real PO/receipt/lot joins and retains exact coverage", async () => {
+    const source = seedRoot(); const replacement = seedRound(1, 1, 6, 4);
+    f.memory.prepare("UPDATE purchase_order_items SET catalogItemId=NULL WHERE id IN (?,?)").run(source.item, replacement.item);
+    f.memory.prepare("UPDATE supplier_return_replacement_plans SET catalogItemId=NULL WHERE id=?").run(replacement.plan);
+    f.memory.prepare("UPDATE inventory_lots SET catalogItemId=NULL WHERE id=?").run(replacement.lot);
+    f.memory.prepare("UPDATE warehouse_receipt_items SET catalogItemId=NULL WHERE id=?").run(replacement.line);
+    const plans = (await loadReplacementFulfillments(f.db, [source.item])).get(source.item)!;
+    expect(plans).toHaveLength(1); expect(plans[0].catalogItemId).toBeNull();
+    expect(plans[0].sourceCatalogItemId).toBeNull();
+    expect(replacementPhysicalToOriginal(plans[0], "3")).toBe("2.000");
+    // Optional later catalog publication must not invalidate the immutable source chain.
+    f.memory.prepare("UPDATE purchase_order_items SET catalogItemId=77 WHERE id=?").run(replacement.item);
+    f.memory.prepare("UPDATE inventory_lots SET catalogItemId=77 WHERE id=?").run(replacement.lot);
+    f.memory.prepare("UPDATE warehouse_receipt_items SET catalogItemId=77 WHERE id=?").run(replacement.line);
+    expect((await loadReplacementFulfillments(f.db, [source.item])).get(source.item)).toHaveLength(1);
+    f.memory.prepare("UPDATE inventory_lots SET catalogItemId=78 WHERE id=?").run(replacement.lot);
+    await expect(loadReplacementFulfillments(f.db, [source.item])).rejects.toThrow("غير متطابقة");
+  });
+
   it("uses the composed-ratio display helper for PMV2 lot options", () => {
     const source = fs.readFileSync(path.resolve("server/pmv2/materials/team-issue-handoff-service.ts"), "utf8");
     expect(source).toMatch(/originalPerUnit:\s*replacementOriginalPerPhysical\(replacement\.plan\)/);

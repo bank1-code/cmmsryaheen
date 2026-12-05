@@ -1,4 +1,5 @@
 import { eq, or } from "drizzle-orm";
+import { isCatalogEnabled } from "./catalog-mode";
 import { catalogUnits } from "../../drizzle/schema";
 import { getDb } from "./db/client";
 
@@ -32,6 +33,10 @@ export async function getActiveCatalogUnitCanonicalName(
   value: string | null | undefined,
   database?: any,
 ): Promise<string | null> {
+  if (!isCatalogEnabled()) {
+    const name = normalizeUnitName(value);
+    return name && name.length <= 50 ? name : null;
+  }
   const unit = await findCatalogUnitByName(value, database);
   if (!unit || Number(unit.isActive) !== 1) return null;
   return String(unit.nameAr || "").trim() || null;
@@ -46,6 +51,7 @@ export async function findKnownInactiveCatalogUnitNames(
   values: Array<string | null | undefined>,
   database?: any,
 ): Promise<string[]> {
+  if (!isCatalogEnabled()) return [];
   const db = database || await getDb();
   if (!db) return [];
 

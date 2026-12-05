@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { SupplyWaitProvider, SupplyWaitExplanation } from "@/components/purchase/SupplyWaitExplanation";
 import { isDelegateRole } from "@shared/roles";
 import { ExternalWorkshopPricingFields, externalWorkshopForm, externalWorkshopIssue, externalWorkshopPayload, type ExternalWorkshopForm } from "@/components/purchase/ExternalWorkshopPricingFields";
@@ -115,7 +116,8 @@ function DeliveryDocumentsTab({ deliveryDocsQuery, returnDocsQuery, searchDocs, 
   const { t, language, dir } = useTranslation();
   const utils = trpc.useUtils();
   const locale = language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-US";
-  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery();
+  const { catalogEnabled } = useCatalogMode();
+  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery(undefined, { enabled: catalogEnabled });
   const displayUnit = (value: string | null | undefined) =>
     getLocalizedCatalogUnitName(value, catalogUnits as any[], language);
   const rawDeliveryDocs = deliveryDocsQuery.data ?? [];
@@ -508,7 +510,8 @@ export default function PurchaseCycle() {
   const locale = language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-US";
   const { user } = useAuth();
   const utils = trpc.useUtils();
-  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery();
+  const { catalogEnabled } = useCatalogMode();
+  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery(undefined, { enabled: catalogEnabled });
   const displayUnit = (value: string | null | undefined) =>
     getLocalizedCatalogUnitName(value, catalogUnits as any[], language);
   const displayItemName = (item: any) => getLocalizedItemField(item, "itemName", language) || item?.itemName || "";

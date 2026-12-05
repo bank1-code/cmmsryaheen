@@ -289,7 +289,8 @@ export const pmv2TechnicianRouter = router({
       result: z.enum(["ok", "fixed"]),
       note: z.string().trim().max(2000).optional(),
       materialUsages: z.array(z.object({
-        catalogItemId: z.number().int().positive(),
+        catalogItemId: z.number().int().positive().nullable().optional(),
+        routeDecisionActionId: z.number().int().positive().optional(),
         usedQuantity: z.number().min(0),
         physicalUsages: z.array(z.object({ deliveryDocumentId:z.number().int().positive(),usedQuantity:z.number().min(0) })).max(500).optional(),
       })).max(30).optional(),

@@ -1,9 +1,11 @@
 import { canUserExecuteAllPmv2Teams, pmv2ExecutionActor, pmv2ExecutionActorCondition, pmv2ExecutionTeamCondition } from "../security/execution-access";
 import { isPmv2SimplifiedEnabled } from "../simplified/feature";
+import { physicalInventoryAvailabilities, physicalInventoryAvailability } from "./physical-inventory";
+import { loadPhysicalPurchaseSources, restrictPhysicalStockToPurchase, assertPhysicalLotPurchaseSource } from "./physical-purchase-provenance";
 import { listPmv2Members } from "../security/team-membership-list";
 import { selectFullIssueLots, type WarehouseLotSelection, type WarehouseLotOption } from "../../../shared/warehouse-lot-selection";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { replacementOriginalPerPhysical } from "../../supplier-return-followup/fulfillment";
+import { replacementOriginalPerPhysical, replacementPhysicalToOriginal } from "../../supplier-return-followup/fulfillment";
 import {
   pmv2ItemActions,
   pmv2MaterialRequestItems,
@@ -57,6 +59,7 @@ type MaterialRouteDecisionSnapshot = {
   unit: string;
   teamWarehouseId: number;
   inventoryId: number | null;
+  physicalRequestItemId?: number;
   availableQuantity: number | null;
   shortageQuantity: number;
   lotsRequired: boolean;
@@ -93,7 +96,7 @@ type IssueActionNote = {
   lotCode: string | null;
   inventoryId: number;
   warehouseId: number;
-  catalogItemId: number;
+  catalogItemId: number | null;
   quantity: number;
   generalStockQuantity: number;
   materialRequestQuantity: number;
@@ -121,7 +124,8 @@ type PendingIssueLinkNote = {
 type ConsumptionDeclarationNote = {
   version: 1;
   routeDecisionActionId: number;
-  catalogItemId: number;
+  catalogItemId: number | null;
+  itemNameSnapshot?: string;
   materialRequestItemId: number | null;
   requiredQuantity: number;
   issuedQuantity: number;
@@ -189,6 +193,7 @@ function parseMaterialRouteDecision(note: string | null | undefined): MaterialRo
     unit: String(parsed.unit || ""),
     teamWarehouseId,
     inventoryId: parsed.inventoryId == null ? null : Number(parsed.inventoryId),
+    ...(parsed.physicalRequestItemId ? { physicalRequestItemId: Number(parsed.physicalRequestItemId) } : {}),
     availableQuantity: parsed.availableQuantity == null ? null : Number(parsed.availableQuantity),
     shortageQuantity: roundQuantity(Number(parsed.shortageQuantity || 0)),
     lotsRequired: Boolean(parsed.lotsRequired),
@@ -199,7 +204,7 @@ function parseMaterialRouteDecision(note: string | null | undefined): MaterialRo
 
 function parseIssueNote(note: string | null | undefined): IssueActionNote | null {
   const parsed = parseJson<Partial<IssueActionNote>>(note);
-  if (!parsed || parsed.version !== 2 || !parsed.deliveryDocumentId || !parsed.routeDecisionActionId || !parsed.catalogItemId) return null;
+  if (!parsed || parsed.version !== 2 || !parsed.deliveryDocumentId || !parsed.routeDecisionActionId || (parsed.catalogItemId == null && !parsed.inventoryId)) return null;
   return parsed as IssueActionNote;
 }
 
@@ -211,7 +216,7 @@ function parsePendingIssueLinkNote(note: string | null | undefined): PendingIssu
 
 function parseDeclarationNote(note: string | null | undefined): ConsumptionDeclarationNote | null {
   const parsed = parseJson<Partial<ConsumptionDeclarationNote>>(note);
-  if (!parsed || parsed.version !== 1 || !parsed.routeDecisionActionId || !parsed.catalogItemId) return null;
+  if (!parsed || parsed.version !== 1 || !parsed.routeDecisionActionId || (parsed.catalogItemId == null && !parsed.physicalMode)) return null;
   return parsed as ConsumptionDeclarationNote;
 }
 
@@ -294,18 +299,19 @@ async function loadLatestRequirementsForTaskItem(db: any, taskItemId: number) {
     .from(pmv2ItemActions)
     .where(and(eq(pmv2ItemActions.taskItemId, taskItemId), eq(pmv2ItemActions.action, MATERIAL_ROUTE_DECISION_ACTION)))
     .orderBy(desc(pmv2ItemActions.id));
-  const latest = new Map<number, { id: number; snapshot: MaterialRouteDecisionSnapshot }>();
+  const latest = new Map<string, { id: number; snapshot: MaterialRouteDecisionSnapshot }>();
   let hasUnlisted = false;
   const unlistedRequestItemIds = new Set<number>();
   for (const row of rows) {
     const snapshot = parseMaterialRouteDecision(row.note);
     if (!snapshot) continue;
-    if (snapshot.catalogItemId == null) {
+    if (snapshot.catalogItemId == null && !snapshot.inventoryId) {
       if (snapshot.materialRequestItemId) unlistedRequestItemIds.add(Number(snapshot.materialRequestItemId));
       else hasUnlisted = true;
       continue;
     }
-    if (!latest.has(snapshot.catalogItemId)) latest.set(snapshot.catalogItemId, { id: Number(row.id), snapshot });
+    const identity = snapshot.catalogItemId == null ? `request:${snapshot.physicalRequestItemId ?? row.id}` : `catalog:${snapshot.catalogItemId}`;
+    if (!latest.has(identity)) latest.set(identity, { id: Number(row.id), snapshot });
   }
 
   // Historical free-text route decisions must stop blocking completion after the
@@ -612,8 +618,8 @@ export class Pmv2TeamIssueHandoffService {
     const latest = new Map<string, RequirementContext>();
     for (const row of routeRows) {
       const snapshot = parseMaterialRouteDecision(row.note);
-      if (!snapshot?.catalogItemId || snapshot.teamWarehouseId !== Number(row.teamWarehouseId)) continue;
-      const key = `${row.taskItemId}:${snapshot.catalogItemId}`;
+      if (!snapshot || (snapshot.catalogItemId == null && !snapshot.inventoryId) || snapshot.teamWarehouseId !== Number(row.teamWarehouseId)) continue;
+      const key = `${row.taskItemId}:${snapshot.catalogItemId == null ? `request:${snapshot.physicalRequestItemId ?? row.actionId}` : `catalog:${snapshot.catalogItemId}`}`;
       if (latest.has(key)) continue;
       latest.set(key, {
         requestCreatedAt: row.requestCreatedAt, requestCreatorName: row.requestCreatorName,
@@ -625,8 +631,8 @@ export class Pmv2TeamIssueHandoffService {
     }
     if (!latest.size) return [];
 
-    const materialRequestItemIds = [...new Set([...latest.values()]
-      .map((item) => Number(item.materialRequestItemId || 0))
+    const materialRequestItemIds = [...new Set(Array.from(latest.values())
+      .map((item) => Number(item.materialRequestItemId || item.physicalRequestItemId || 0))
       .filter((id) => id > 0))];
     const materialRequestRows = materialRequestItemIds.length
       ? await db
@@ -654,15 +660,17 @@ export class Pmv2TeamIssueHandoffService {
       .where(and(inArray(users.id, requesterIds), eq(users.isActive, 1), inArray(users.role, [...PMV2_ALL_TEAM_EXECUTION_ROLES]))) : [];
     const globalRequesterById = new Map<number, { id: number; name: string }>(globalRequesters.map(row => [Number(row.id), { id: Number(row.id), name: String(row.name || "فني") }]));
 
-    const techRows = await listActiveTeamTechnicians(db, [...new Set([...latest.values()].map((item) => item.teamId))]);
+    const techRows = await listActiveTeamTechnicians(db, [...new Set(Array.from(latest.values()).map((item) => item.teamId))]);
     const techByTeam = new Map<number, Array<{ id: number; name: string }>>();
     for (const row of techRows as any[]) {
       const list = techByTeam.get(Number(row.teamId)) || [];
       list.push({ id: Number(row.userId), name: String(row.userName || "فني") });
       techByTeam.set(Number(row.teamId), list);
     }
-    const catalogRefs = await currentCatalogAdapter.getItemsByIds([...new Set([...latest.values()].map((item) => Number(item.catalogItemId)))]);
+    const catalogRefs = await currentCatalogAdapter.getItemsByIds(Array.from(new Set(Array.from(latest.values()).flatMap(item => item.catalogItemId == null ? [] : [item.catalogItemId]))));
     const catalogById = new Map(catalogRefs.map((item) => [item.id, item]));
+    const physicalStockById = await physicalInventoryAvailabilities(db, Array.from(latest.values()).flatMap(item => item.catalogItemId == null && item.inventoryId ? [item.inventoryId] : []));
+    const physicalPurchaseSources = await loadPhysicalPurchaseSources(db, Array.from(latest.values()).flatMap(item => item.catalogItemId == null && item.physicalRequestItemId ? [item.physicalRequestItemId] : []));
 
     const result: any[] = [];
     for (const requirement of latest.values()) {
@@ -684,21 +692,25 @@ export class Pmv2TeamIssueHandoffService {
       if (remainingQuantity <= 0) continue;
       const pendingLinks = await listUnlinkedPhysicalIssues(db, requirement.taskItemId, requirement.routeDecisionActionId);
       const pendingRelink = pendingLinks[0] || null;
-      const availability = await currentInventoryAdapter.getCatalogAvailability(Number(requirement.catalogItemId), requirement.teamWarehouseId);
+      const unrestrictedStock = requirement.inventoryId ? physicalStockById.get(requirement.inventoryId) : null;
+      const physicalStock = unrestrictedStock ? restrictPhysicalStockToPurchase(unrestrictedStock, physicalPurchaseSources.get(requirement.physicalRequestItemId!) ?? []) : null;
+      const availability = requirement.catalogItemId == null && requirement.inventoryId
+        ? (physicalStock?.warehouseId === requirement.teamWarehouseId ? physicalStock : null) ?? { inventoryId: null, availableQuantity: 0, unit: requirement.unit, ambiguous: false, lotsRequired: true, lots: [] }
+        : await currentInventoryAdapter.getCatalogAvailability(Number(requirement.catalogItemId), requirement.teamWarehouseId);
       const target = await resolveTarget(requirement.programTargetId);
       const technicians = [...(techByTeam.get(requirement.teamId) || [])];
       const globalRequester = globalRequesterById.get(requirement.requesterUserId);
       if (globalRequester && !technicians.some(item => item.id === globalRequester.id)) technicians.push(globalRequester);
       const requester = technicians.find((item) => item.id === requirement.requesterUserId) || null;
       const inventoryId = availability.ambiguous ? null : availability.inventoryId;
-      const originalActive=catalogById.get(Number(requirement.catalogItemId))?.isActive===true;
-      const lots = inventoryId && originalActive ? await currentInventoryAdapter.listAvailableLots(inventoryId) : [];
-      const replacements=replacementsByRequest.get(Number(requirement.materialRequestItemId))??[];
+      const originalActive=requirement.catalogItemId == null ? !!requirement.inventoryId : catalogById.get(requirement.catalogItemId)?.isActive===true;
+      const lots = requirement.catalogItemId == null ? inventoryId ? physicalStock?.lots ?? [] : [] : inventoryId && originalActive ? await currentInventoryAdapter.listAvailableLots(inventoryId) : [];
+      const replacements=replacementsByRequest.get(Number(requirement.materialRequestItemId || requirement.physicalRequestItemId))??[];
       const replacementLotIds=new Set(replacements.flatMap(({plan})=>plan.lots.map(lot=>lot.lotId)));
-      const fulfillment=planPmv2Fulfillment({requiredOriginal:remainingQuantity,originalUnit:requirement.unit,originalStock:lots.filter(lot=>!replacementLotIds.has(lot.id)).map(lot=>({lotId:lot.id,inventoryId:inventoryId!,warehouseId:requirement.teamWarehouseId,catalogItemId:Number(requirement.catalogItemId),unit:availability.unit||requirement.unit,quantity:lot.quantity,lotCode:lot.lotCode,trackingToken:lot.trackingToken})),replacements:replacements.map(replacement=>({replacement,stock:replacement.plan.lots.map(lot=>replacementStock.get(`${requirement.teamWarehouseId}:${lot.lotId}`)).filter((lot):lot is NonNullable<typeof lot>=>!!lot),alreadyAllocated:previousIssues.filter((row:any)=>row.note.replacementPlanId===replacement.plan.planId).reduce((sum:number,row:any)=>sum+originalEquivalent(row.note),0)}))});
+      const fulfillment=planPmv2Fulfillment({requiredOriginal:remainingQuantity,originalUnit:requirement.unit,originalStock:lots.filter(lot=>!replacementLotIds.has(lot.id)).map(lot=>({lotId:lot.id,inventoryId:inventoryId!,warehouseId:requirement.teamWarehouseId,catalogItemId:requirement.catalogItemId,unit:availability.unit||requirement.unit,quantity:lot.quantity,lotCode:lot.lotCode,trackingToken:lot.trackingToken})),replacements:replacements.map(replacement=>({replacement,stock:replacement.plan.lots.map(lot=>replacementStock.get(`${requirement.teamWarehouseId}:${lot.lotId}`)).filter((lot):lot is NonNullable<typeof lot>=>!!lot),alreadyAllocated:previousIssues.filter((row:any)=>row.note.replacementPlanId===replacement.plan.planId).reduce((sum:number,row:any)=>sum+originalEquivalent(row.note),0)}))});
       const fulfillmentAllocations=fulfillment.allocations;
-      const availableLotOptions: Array<WarehouseLotOption & {catalogItemId:number;trackingToken:string;inventoryId:number}> = lots.filter(lot => !replacementLotIds.has(lot.id)).map(lot => ({
-        lotId:lot.id, lotCode:lot.lotCode, inventoryId:inventoryId!, catalogItemId:Number(requirement.catalogItemId), trackingToken:lot.trackingToken,
+      const availableLotOptions: Array<WarehouseLotOption & {catalogItemId:number|null;trackingToken:string;inventoryId:number}> = lots.filter(lot => !replacementLotIds.has(lot.id)).map(lot => ({
+        lotId:lot.id, lotCode:lot.lotCode, inventoryId:inventoryId!, catalogItemId:requirement.catalogItemId, trackingToken:lot.trackingToken,
         quantity:lot.quantity, unit:availability.unit||requirement.unit, createdAt:lot.createdAt,
       }));
       for (const replacement of replacements) {
@@ -802,7 +814,7 @@ export class Pmv2TeamIssueHandoffService {
     }
     const technicianSelfService = actorUserId === deliveredToId;
 
-    if(input.selection || !technicianSelfService) return this.issueSelectedRequirement(db, actorUserId, input.selection ?? {mode:"fifo"}, candidate, deliveredToId, auditContext);
+    if(input.selection || !technicianSelfService || candidate.catalogItemId == null) return this.issueSelectedRequirement(db, actorUserId, input.selection ?? {mode:"fifo"}, candidate, deliveredToId, auditContext);
 
     const requirement = await loadRequirementByRouteAction(db, candidate.routeDecisionActionId);
     if (!requirement) throw new Pmv2TeamIssueHandoffError("تعذر استعادة احتياج المادة");
@@ -810,8 +822,8 @@ export class Pmv2TeamIssueHandoffService {
     if (!target.costTarget) throw new Pmv2TeamIssueHandoffError(target.blocker || "تعذر تحديد جهة تحميل تكلفة الصرف");
     const allocations=candidate.fulfillmentAllocations as Array<{inventoryId:number;quantity:number;unit:string;trackingToken:string}>;
     if (!allocations?.length) throw new Pmv2TeamIssueHandoffError("أرصدة الـLots تغيرت ولا تغطي كامل الكمية؛ حدّث الشاشة");
-    const activeCatalogs=await currentCatalogAdapter.getItemsByIds(candidate.fulfillmentAllocations.map((part:any)=>Number(part.catalogItemId)));
-    if(candidate.fulfillmentAllocations.some((part:any)=>!activeCatalogs.some(item=>item.id===Number(part.catalogItemId)&&item.isActive))) throw new Pmv2TeamIssueHandoffError("صنف الصرف أو البديل غير نشط حاليًا");
+    const activeCatalogs=await currentCatalogAdapter.getItemsByIds(candidate.fulfillmentAllocations.flatMap((part:any)=>part.catalogItemId == null ? [] : [Number(part.catalogItemId)]));
+    if(candidate.fulfillmentAllocations.some((part:any)=>part.catalogItemId != null && !activeCatalogs.some(item=>item.id===Number(part.catalogItemId)&&item.isActive))) throw new Pmv2TeamIssueHandoffError("صنف الصرف أو البديل غير نشط حاليًا");
 
     const posted: any[] = [];
     for (const allocation of allocations) {
@@ -879,7 +891,7 @@ export class Pmv2TeamIssueHandoffService {
       if (
         !actor ||
         Number(actor.isActive) !== 1 ||
-        !["warehouse", "admin", "owner"].includes(actor.role)
+        (!["warehouse", "admin", "owner"].includes(actor.role) && actorUserId !== deliveredToId)
       )
         throw new Pmv2TeamIssueHandoffError("الصرف المختار متاح للمستودع فقط");
       const requirement = await loadRequirementByRouteAction(
@@ -892,9 +904,15 @@ export class Pmv2TeamIssueHandoffService {
         requirement.itemResult !== "needs_material" ||
         ["cancelled", "completed"].includes(requirement.taskStatus) ||
         requirement.teamWarehouseId !== candidate.warehouseId ||
-        requirement.catalogItemId !== candidate.catalogItemId
+        requirement.catalogItemId !== candidate.catalogItemId ||
+        (requirement.catalogItemId == null && requirement.inventoryId !== candidate.inventoryId) || requirement.unit !== candidate.unit
       )
         throw new Pmv2TeamIssueHandoffError("تغير احتياج المهمة؛ حدّث الشاشة");
+      if (!["warehouse", "admin", "owner"].includes(actor.role)) {
+        const [executor] = await tx.select({ id: pmv2ExecutionActor.id }).from(pmv2ExecutionActor)
+          .where(pmv2ExecutionTeamCondition(actorUserId, requirement.teamId)).limit(1);
+        if (!executor || actorUserId !== deliveredToId) throw new Pmv2TeamIssueHandoffError("الاستلام الذاتي للمهمة المسندة إليك فقط");
+      }
       const remaining = roundQuantity(
         requirement.requestedQuantity -
           (await sumIssuedForRoute(
@@ -924,7 +942,7 @@ export class Pmv2TeamIssueHandoffService {
         throw new Pmv2TeamIssueHandoffError("يلزم تغطية كامل الاحتياج");
       const catalogIds = Array.from(
         new Set<number>(
-          allocations.map((lot: any) => Number(lot.catalogItemId)),
+          allocations.flatMap((lot: any) => lot.catalogItemId == null ? [] : [Number(lot.catalogItemId)]),
         ),
       );
       const catalogs = await tx
@@ -945,6 +963,29 @@ export class Pmv2TeamIssueHandoffService {
           sql`,`,
         )}) ORDER BY id FOR UPDATE`,
       );
+      if (requirement.catalogItemId == null && requirement.inventoryId) {
+        if (!requirement.physicalRequestItemId) throw new Pmv2TeamIssueHandoffError("مرجع احتياج المخزون الفعلي غير موجود");
+        await tx.execute(sql`SELECT id FROM pmv2_material_request_items WHERE id=${requirement.physicalRequestItemId} FOR UPDATE`);
+        const sources = (await loadPhysicalPurchaseSources(tx, [requirement.physicalRequestItemId])).get(requirement.physicalRequestItemId) ?? [];
+        const freshStock = restrictPhysicalStockToPurchase(await physicalInventoryAvailability(tx, requirement.inventoryId, requirement.teamWarehouseId), sources);
+        const plans = (await loadPmv2Replacements(tx, [requirement.physicalRequestItemId])).get(requirement.physicalRequestItemId) ?? [];
+        const planStock = await loadPmv2ReplacementStock(tx, plans, [requirement.teamWarehouseId]);
+        const previous = await listIssueActions(tx, requirement.taskItemId);
+        const allocated = new Map<number, number>();
+        for (const allocation of allocations as any[]) {
+          const approved = plans.find(({ plan }) => plan.lots.some(lot => lot.lotId === allocation.lotId));
+          if (approved) {
+            const actual = planStock.get(`${requirement.teamWarehouseId}:${allocation.lotId}`);
+            const original = Number(replacementPhysicalToOriginal(approved.plan, String(allocation.quantity)));
+            const prior = previous.filter((issue: any) => issue.note.replacementPlanId === approved.plan.planId).reduce((sum: number, issue: any) => sum + originalEquivalent(issue.note), 0);
+            const total = (allocated.get(approved.plan.planId) ?? 0) + original;
+            if (!actual || actual.inventoryId !== allocation.inventoryId || actual.unit !== allocation.unit || actual.quantity + 0.0005 < allocation.quantity || prior + total > approved.maximumOriginalQuantity + 0.0005)
+              throw new Pmv2TeamIssueHandoffError("تغير مصدر لوت البديل أو كمية تعويضه المعتمدة");
+            allocated.set(approved.plan.planId, total);
+          } else if (allocation.inventoryId !== requirement.inventoryId || freshStock.unit !== requirement.unit || !freshStock.lots.some(lot => lot.id === allocation.lotId && lot.quantity + 0.0005 >= allocation.quantity))
+            throw new Pmv2TeamIssueHandoffError("تغير مصدر دفعات الاحتياج أو رصيدها؛ لا يجوز صرف دفعات غير مرتبطة بشرائه");
+        }
+      }
       const target = await resolveTarget(requirement.programTargetId);
       if (!target.costTarget)
         throw new Pmv2TeamIssueHandoffError(
@@ -992,9 +1033,9 @@ export class Pmv2TeamIssueHandoffService {
     const deliveryNumber = String(input.deliveryNumber || "").trim();
     const db = existingTx || await requireDb();
     const requirement = await loadRequirementByRouteAction(db, routeDecisionActionId);
-    if (!requirement?.catalogItemId) throw new Pmv2TeamIssueHandoffError("احتياج PM V2 غير صالح للربط");
+    if (!requirement || (requirement.catalogItemId == null && !requirement.inventoryId)) throw new Pmv2TeamIssueHandoffError("احتياج PM V2 غير صالح للربط");
     const delivery = await currentDeliveryAdapter.getDeliveryByNumber(deliveryNumber,existingTx);
-    if (!delivery || !delivery.id || delivery.catalogItemId == null || delivery.warehouseId == null) throw new Pmv2TeamIssueHandoffError("سند الصرف المؤكد غير موجود أو غير مكتمل");
+    if (!delivery || !delivery.id || delivery.warehouseId == null) throw new Pmv2TeamIssueHandoffError("سند الصرف المؤكد غير موجود أو غير مكتمل");
     if (delivery.executionSource && (delivery.executionSource !== "pmv2" || delivery.executionId !== requirement.taskId || delivery.executionItemId !== requirement.taskItemId)) {
       throw new Pmv2TeamIssueHandoffError("سند الصرف مسجل على مرجع تكلفة آخر؛ لا يمكن احتسابه مرة أخرى على مهمة PMV2. استخدم الصرف من احتياج المهمة.");
     }
@@ -1010,9 +1051,16 @@ export class Pmv2TeamIssueHandoffService {
       }
       if (requirement.itemStatus !== "waiting_material" || requirement.itemResult !== "needs_material") throw new Pmv2TeamIssueHandoffError("بند المهمة لم يعد بانتظار المواد");
       if (delivery.warehouseId !== requirement.teamWarehouseId) throw new Pmv2TeamIssueHandoffError("سند الصرف لا يطابق مخزن احتياج PM V2");
-      const replacements = requirement.materialRequestItemId ? (await loadPmv2Replacements(tx,[requirement.materialRequestItemId])).get(requirement.materialRequestItemId) ?? [] : [];
+      const replacements = (requirement.materialRequestItemId || requirement.physicalRequestItemId) ? (await loadPmv2Replacements(tx,[Number(requirement.materialRequestItemId || requirement.physicalRequestItemId)])).get(Number(requirement.materialRequestItemId || requirement.physicalRequestItemId)) ?? [] : [];
+      const isApprovedReplacement = replacements.some(({ plan }) => plan.lots.some(lot => lot.lotId === delivery.inventoryLotId));
+      if (requirement.catalogItemId == null && !isApprovedReplacement) {
+        if (delivery.inventoryId !== requirement.inventoryId || normalizeUnit(delivery.unit) !== normalizeUnit(requirement.unit)) throw new Pmv2TeamIssueHandoffError("سند الصرف لا يطابق سجل المخزون والوحدة اللذين اعتمدهما المستودع");
+        if (!requirement.physicalRequestItemId) throw new Pmv2TeamIssueHandoffError("مرجع احتياج المخزون غير موجود");
+        await tx.execute(sql`SELECT id FROM pmv2_material_request_items WHERE id=${requirement.physicalRequestItemId} FOR UPDATE`);
+        await assertPhysicalLotPurchaseSource(tx, requirement.physicalRequestItemId, Number(delivery.inventoryLotId));
+      }
       let replacementCoverage: { originalQuantity:number; replacementPlanId:number;replacementItemName:string } | undefined;
-      if (replacements.some(({plan})=>plan.lots.some(lot=>lot.lotId===delivery.inventoryLotId)) || delivery.catalogItemId!==requirement.catalogItemId || (normalizeUnit(delivery.unit) && normalizeUnit(delivery.unit)!==normalizeUnit(requirement.unit))) {
+      if (isApprovedReplacement || (requirement.catalogItemId != null && (delivery.catalogItemId!==requirement.catalogItemId || (normalizeUnit(delivery.unit) && normalizeUnit(delivery.unit)!==normalizeUnit(requirement.unit))))) {
         const coverage=replacementForPhysicalLot(replacements,{lotId:delivery.inventoryLotId,catalogItemId:delivery.catalogItemId,unit:delivery.unit,quantity:delivery.quantity});
         const previous=issueRows.filter((row:any)=>row.note.replacementPlanId===coverage.replacement.plan.planId).reduce((sum:number,row:any)=>sum+originalEquivalent(row.note),0);
         if (previous+coverage.originalQuantity>coverage.replacement.maximumOriginalQuantity+0.0005) throw new Pmv2TeamIssueHandoffError("سبق تخصيص كمية هذا البديل لاحتياج PMV2");
@@ -1048,7 +1096,7 @@ export class Pmv2TeamIssueHandoffService {
       const insert = await tx.insert(pmv2ItemActions).values({
         taskItemId: requirement.taskItemId, visitId: requirement.visitId, action: MATERIAL_ISSUE_LINK_ACTION, result: null,
         note: JSON.stringify({
-          version: 2, routeDecisionActionId, materialRequestItemId: requirement.materialRequestItemId,
+          version: 2, routeDecisionActionId, materialRequestItemId: requirement.materialRequestItemId ?? requirement.physicalRequestItemId ?? null,
           deliveryDocumentId: delivery.id, deliveryNumber, inventoryTransactionId: delivery.inventoryTransactionId,
           inventoryLotId: delivery.inventoryLotId, lotCode: delivery.lotCode, inventoryId: delivery.inventoryId, warehouseId: delivery.warehouseId,
           catalogItemId: delivery.catalogItemId!, quantity: physicalQuantity, generalStockQuantity, materialRequestQuantity: requestLinkedQuantity,
@@ -1078,26 +1126,27 @@ export class Pmv2TeamIssueHandoffService {
       .where(and(pmv2ExecutionTeamCondition(userId, pmv2Tasks.teamId), eq(pmv2Tasks.id, taskId), eq(pmv2TaskItems.id, taskItemId))).limit(1);
     if (!allowed[0]) throw new Pmv2TeamIssueHandoffError("المهمة غير موجودة ضمن مهامك");
     const { latest } = await loadLatestRequirementsForTaskItem(db, taskItemId);
-    const catalogs = await currentCatalogAdapter.getItemsByIds([...latest.keys()]);
+    const catalogs = await currentCatalogAdapter.getItemsByIds(Array.from(latest.values()).flatMap(row => row.snapshot.catalogItemId == null ? [] : [row.snapshot.catalogItemId]));
     const byId = new Map(catalogs.map((item) => [item.id, item]));
     const result = [];
     const issues=await listIssueActions(db,taskItemId);
-    for (const [catalogItemId, row] of latest) {
+    for (const row of Array.from(latest.values())) {
+      const catalogItemId = row.snapshot.catalogItemId;
       const issuedQuantity = await sumIssuedForRoute(db, taskItemId, row.id);
       const parts=issues.filter((issue:any)=>issue.note.routeDecisionActionId===row.id);
-      result.push({ routeDecisionActionId: row.id, catalogItemId, itemName: byId.get(catalogItemId)?.nameAr || row.snapshot.itemNameSnapshot,
-        itemCode: byId.get(catalogItemId)?.code || null, unit: row.snapshot.unit, requiredQuantity: row.snapshot.requestedQuantity, issuedQuantity,
+      result.push({ routeDecisionActionId: row.id, catalogItemId, itemName: byId.get(catalogItemId ?? -1)?.nameAr || row.snapshot.itemNameSnapshot,
+        itemCode: byId.get(catalogItemId ?? -1)?.code || null, unit: row.snapshot.unit, requiredQuantity: row.snapshot.requestedQuantity, issuedQuantity,
         defaultUsedQuantity: issuedQuantity,
-        physicalParts:parts.some((issue:any)=>issue.note.replacementPlanId) ? parts.map((issue:any)=>({deliveryDocumentId:issue.note.deliveryDocumentId,lotCode:issue.note.lotCode,itemName:issue.note.replacementItemName||byId.get(catalogItemId)?.nameAr||row.snapshot.itemNameSnapshot,catalogItemId:issue.note.catalogItemId,quantity:issue.note.quantity,unit:issue.note.unit,originalQuantity:originalEquivalent(issue.note),replacementPlanId:issue.note.replacementPlanId??null})) : [] });
+        physicalParts:catalogItemId == null || parts.some((issue:any)=>issue.note.replacementPlanId) ? parts.map((issue:any)=>({deliveryDocumentId:issue.note.deliveryDocumentId,lotCode:issue.note.lotCode,itemName:issue.note.replacementItemName||byId.get(catalogItemId ?? -1)?.nameAr||row.snapshot.itemNameSnapshot,catalogItemId:issue.note.catalogItemId,quantity:issue.note.quantity,unit:issue.note.unit,originalQuantity:originalEquivalent(issue.note),replacementPlanId:issue.note.replacementPlanId??null})) : [] });
     }
     return result;
   }
 
-  async declareConsumptionWithDb(tx: any, userId: number, taskId: number, taskItemId: number, visitId: number, materialUsages: Array<{ catalogItemId: number; usedQuantity: number;physicalUsages?:Array<{deliveryDocumentId:number;usedQuantity:number}> }>) {
+  async declareConsumptionWithDb(tx: any, userId: number, taskId: number, taskItemId: number, visitId: number, materialUsages: Array<{ catalogItemId?: number | null; routeDecisionActionId?: number; usedQuantity: number;physicalUsages?:Array<{deliveryDocumentId:number;usedQuantity:number}> }>) {
     const { latest, hasUnlisted } = await loadLatestRequirementsForTaskItem(tx, taskItemId);
     if (hasUnlisted) throw new Pmv2TeamIssueHandoffError("يوجد احتياج مادة غير مدرج لا يمكن تسوية استهلاكه تلقائيًا");
     if (latest.size === 0) return { pendingReturnQuantity: 0, hasPhysicalReturns:false,declarations: [] as any[] };
-    const inputByCatalog = new Map(materialUsages.map((item) => [Number(item.catalogItemId), item]));
+    const inputByCatalog = new Map(materialUsages.map(item => [item.catalogItemId == null ? `route:${item.routeDecisionActionId}` : `catalog:${item.catalogItemId}`, item]));
     if (inputByCatalog.size !== latest.size) throw new Pmv2TeamIssueHandoffError("أدخل الكمية المستخدمة لكل مادة مصروفة للمهمة");
 
     if (!Number.isInteger(visitId) || visitId <= 0) throw new Pmv2TeamIssueHandoffError("تعذر تحديد زيارة المهمة لتسجيل استهلاك المادة");
@@ -1105,17 +1154,19 @@ export class Pmv2TeamIssueHandoffService {
     const declarations: any[] = [];
     let pendingReturnQuantity = 0;
     let hasPhysicalReturns=false;
-    for (const [catalogItemId, requirement] of latest) {
-      if (!inputByCatalog.has(catalogItemId)) throw new Pmv2TeamIssueHandoffError("الكمية المستخدمة لمادة مطلوبة غير مدخلة");
+    for (const [identity, requirement] of Array.from(latest.entries())) {
+      const catalogItemId = requirement.snapshot.catalogItemId;
+      const inputKey = catalogItemId == null ? `route:${requirement.id}` : identity;
+      if (!inputByCatalog.has(inputKey)) throw new Pmv2TeamIssueHandoffError("الكمية المستخدمة لمادة مطلوبة غير مدخلة");
       const issuedQuantity = await sumIssuedForRoute(tx, taskItemId, requirement.id);
-      const input=inputByCatalog.get(catalogItemId)!;
+      const input=inputByCatalog.get(inputKey)!;
       const issues=(await listIssueActions(tx,taskItemId)).filter((row:any)=>row.note.routeDecisionActionId===requirement.id);
-      if(issues.some((row:any)=>row.note.replacementPlanId) && !input.physicalUsages) throw new Pmv2TeamIssueHandoffError("أدخل الاستخدام الفعلي لكل صنف ولوت بديل");
+      if((catalogItemId == null || issues.some((row:any)=>row.note.replacementPlanId)) && !input.physicalUsages) throw new Pmv2TeamIssueHandoffError("أدخل الاستخدام الفعلي لكل صنف ولوت بديل");
       if(input.physicalUsages) {
         let hasReturns=false;
         try { hasReturns=validatePmv2PhysicalUsage(issues.map((issue:any)=>issue.note),input.physicalUsages).hasReturns; }
         catch(error) {throw new Pmv2TeamIssueHandoffError(error instanceof Error?error.message:"استخدام المواد الفعلي غير صالح");}
-        const note:ConsumptionDeclarationNote={version:1,routeDecisionActionId:requirement.id,catalogItemId,materialRequestItemId:requirement.snapshot.materialRequestItemId,requiredQuantity:requirement.snapshot.requestedQuantity,issuedQuantity,usedQuantity:null,toReturnQuantity:null,unit:requirement.snapshot.unit,declaredById:userId,physicalMode:true,physicalUsages:input.physicalUsages};
+        const note:ConsumptionDeclarationNote={version:1,routeDecisionActionId:requirement.id,catalogItemId,itemNameSnapshot:requirement.snapshot.itemNameSnapshot,materialRequestItemId:requirement.snapshot.materialRequestItemId,requiredQuantity:requirement.snapshot.requestedQuantity,issuedQuantity,usedQuantity:null,toReturnQuantity:null,unit:requirement.snapshot.unit,declaredById:userId,physicalMode:true,physicalUsages:input.physicalUsages};
         const insert=await tx.insert(pmv2ItemActions).values({taskItemId,visitId,action:MATERIAL_CONSUMPTION_DECLARED_ACTION,note:JSON.stringify(note),performedById:userId});
         const declarationActionId=Number(insert[0]?.insertId||0);declarations.push({declarationActionId,...note});
         if(hasReturns) hasPhysicalReturns=true;
@@ -1180,11 +1231,11 @@ export class Pmv2TeamIssueHandoffService {
         entry.physicalReturnableQuantity=roundQuantity(entry.physicalReturnableQuantity+physicalReturnable);
         lots.set(lotId, entry);
       }
-      const catalog = (await currentCatalogAdapter.getItemsByIds([declaration.catalogItemId]))[0];
+      const catalog = declaration.catalogItemId == null ? null : (await currentCatalogAdapter.getItemsByIds([declaration.catalogItemId]))[0];
       const recipientId = issues[0]?.note.recipientUserId || null;
       const recipientRows = recipientId ? await db.select({ name: users.name }).from(users).where(eq(users.id, recipientId)).limit(1) : [];
       result.push({ declarationActionId: Number(row.id), taskNumber: row.taskNumber, taskItemTitle: row.taskItemTitle,
-        catalogItemId: declaration.catalogItemId, itemName: catalog?.nameAr || `#${declaration.catalogItemId}`, itemCode: catalog?.code || null, unit: declaration.unit,
+        catalogItemId: declaration.catalogItemId, itemName: declaration.itemNameSnapshot || catalog?.nameAr || `#${declaration.catalogItemId}`, itemCode: catalog?.code || null, unit: declaration.unit,
         issuedQuantity: declaration.issuedQuantity, usedQuantity: declaration.usedQuantity, toReturnQuantity: declaration.toReturnQuantity,physicalMode:!!declaration.physicalMode,
         physicalUsages:declaration.physicalMode ? issues.map((issue:any)=>({deliveryDocumentId:issue.note.deliveryDocumentId,itemName:issue.note.replacementItemName||catalog?.nameAr,lotCode:issue.note.lotCode,unit:issue.note.unit,usedQuantity:Number(declaredPhysical?.get(issue.note.deliveryDocumentId)||0)})) : [],
         returnedQuantity, remainingReturnQuantity, previousRecipientUserId: recipientId, previousRecipientName: recipientRows[0]?.name || null,

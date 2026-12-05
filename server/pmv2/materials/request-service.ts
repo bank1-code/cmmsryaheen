@@ -11,6 +11,8 @@ import {
 } from "../../../drizzle/schema";
 import { getDb } from "../../_core/db/client";
 import { pmv2ApprovedMaterialQuantity, pmv2CatalogBaseUnit } from "./catalog-unit-policy";
+import { isCatalogEnabled } from "../../_core/catalog-mode";
+import { textMaterialUnit } from "./text-material-policy";
 import {
   currentCatalogAdapter,
   currentInventoryAdapter,
@@ -175,6 +177,7 @@ export class Pmv2MaterialRequestService {
     taskItemId: number,
     query?: string,
   ) {
+    if (!isCatalogEnabled()) return [];
     const db = await requireDb();
     const allowed = await db
       .select({
@@ -504,6 +507,13 @@ export class Pmv2MaterialRequestService {
     let unit = "";
 
     const catalogItemId = input.catalogItemId == null ? null : Number(input.catalogItemId);
+    if (!isCatalogEnabled() && catalogItemId !== null) {
+      throw new Pmv2MaterialFlowError("اختيار مواد الكتالوج متوقف مؤقتًا؛ اكتب وصف المادة ووحدتها");
+    }
+    if (!isCatalogEnabled() && catalogItemId === null) {
+      try { unit = textMaterialUnit(input.unit); }
+      catch (error) { throw new Pmv2MaterialFlowError((error as Error).message); }
+    }
     if (catalogItemId !== null && (!Number.isInteger(catalogItemId) || catalogItemId <= 0)) {
       throw new Pmv2MaterialFlowError("معرّف مادة الدليل غير صالح");
     }
@@ -593,7 +603,7 @@ export class Pmv2MaterialRequestService {
           visitId: needAction.visitId,
           action: MATERIAL_ROUTE_DECISION_ACTION,
           result: null,
-          note: JSON.stringify(snapshot),
+          note: JSON.stringify({ ...snapshot, ...(!isCatalogEnabled() ? { catalogOptional: true } : {}) }),
           performedById: userId,
         });
         const actionId = Number(insert[0]?.insertId || 0);

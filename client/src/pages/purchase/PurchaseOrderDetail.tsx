@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import SeniorLinkedPurchaseOrder from "@/components/purchase/SeniorLinkedPurchaseOrder";
 import { SupplyWaitProvider, SupplyWaitExplanation } from "@/components/purchase/SupplyWaitExplanation";
 import { isDelegateRole } from "@shared/roles";
@@ -137,7 +138,8 @@ export default function PurchaseOrderDetail() {
     }
     return true;
   };
-  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery();
+  const { catalogEnabled } = useCatalogMode();
+  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery(undefined, { enabled: catalogEnabled });
   const displayUnit = (value: string | null | undefined) =>
     getLocalizedCatalogUnitName(value, catalogUnits as any[], language);
 

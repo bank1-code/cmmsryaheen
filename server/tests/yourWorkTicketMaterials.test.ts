@@ -189,6 +189,38 @@ describe("personal ticket material operations", () => {
     expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toMatchObject([{ action: "material_return", arrivedAt: Date.parse("2026-11-28T10:00:00Z") }]);
     f.memory.exec("UPDATE ticket_team_delivery_links SET returnedQuantity=1"); expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toEqual([]);
   });
+  it("routes a manual approved replacement to its physical material panel using exact current lot identity", async () => {
+    const f = fixture(); f.add(1, { catalog: null, quantity: 4 }); f.source(1, { itemStatus: "rejected", cancelAt: "2026-11-28 09:00:00" });
+    f.stock(2, 2, { catalog: 11, lot: 50 });
+    f.memory.exec("UPDATE inventory SET linkedItemId=NULL; UPDATE inventory_lots SET catalogItemId=NULL; UPDATE purchase_order_items SET catalogItemId=NULL");
+    f.replacements.set(1, [{ planId: 1, caseId: 1, sourceItemId: 1, sourcePurchaseOrderId: 1, sourceTicketId: 1, sourceTicketItemId: 1, sourceCatalogItemId: null,
+      sourceUnit: "قطعة", originalUnit: "قطعة", quantityCovered: "10", originalQuantityCovered: "10", replacementItemId: 9, replacementPurchaseOrderId: 9,
+      catalogItemId: null, itemName: "بديل نصي", replacementUnit: "علبة", orderUnit: "علبة", replacementQuantity: "5", orderQuantity: "5",
+      lots: [{ lotId: 50, trackingToken: "LOT-50", unit: "علبة", issueUnit: "علبة", quantity: "5", originalQuantity: "10" }] }]);
+    expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toMatchObject([{ action: "material_provide", reference: "MT-1", href: expect.stringContaining("workNeed=1") }]);
+    expect(f.queries.some(query => query.sql.includes("your-work:ticket-material-plan-lots"))).toBe(true);
+    // Same-name/same-unit foreign stock never creates a manual ready action.
+    f.memory.exec("UPDATE inventory_lot_balances SET lotId=999");
+    expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toEqual([]);
+  });
+  it("batch loads 1001 manual replacement lot sources without per-record hydration or a null catalog bucket", async () => {
+    const f = fixture();
+    for (let id = 1; id <= 1001; id++) {
+      f.add(id, { catalog: null, quantity: 4 }); f.source(id, { itemStatus: "rejected", cancelAt: "2026-11-28 09:00:00" });
+      f.stock(2, 2, { catalog: 11, id: 5000 + id, lot: 10000 + id });
+      f.replacements.set(id, [{ planId: id, caseId: id, sourceItemId: id, sourcePurchaseOrderId: id, sourceTicketId: id, sourceTicketItemId: id, sourceCatalogItemId: null,
+        sourceUnit: "قطعة", originalUnit: "قطعة", quantityCovered: "10", originalQuantityCovered: "10", replacementItemId: 20000 + id, replacementPurchaseOrderId: 20000 + id,
+        catalogItemId: null, itemName: "بديل نصي", replacementUnit: "علبة", orderUnit: "علبة", replacementQuantity: "5", orderQuantity: "5",
+        lots: [{ lotId: 10000 + id, trackingToken: `LOT-${id}`, unit: "علبة", issueUnit: "علبة", quantity: "5", originalQuantity: "10" }] }]);
+    }
+    f.memory.exec("UPDATE inventory SET linkedItemId=NULL; UPDATE inventory_lots SET catalogItemId=NULL; UPDATE purchase_order_items SET catalogItemId=NULL");
+    const items = await readTicketMaterialOperations(f.db, actor(), f.support);
+    expect(items).toHaveLength(1001); expect(items.every(item => item.action === "material_provide")).toBe(true);
+    expect(f.queries.filter(query => query.sql.includes("your-work:ticket-material-plan-lots"))).toHaveLength(3);
+    expect(f.queries.filter(query => query.sql.includes("your-work:ticket-material-heads"))).toHaveLength(1);
+    expect(f.queries.every(query => query.params.length <= 1000)).toBe(true); expect(f.queries.length).toBeLessThan(40);
+    expect(f.queries.some(query => /FOR UPDATE|INSERT|UPDATE |DELETE/i.test(query.sql))).toBe(false);
+  });
   it("propagates query failures rather than hiding/truncating this source", async () => {
     const f = fixture(); f.add(); f.memory.exec("DROP TABLE ticket_team_actions");
     await expect(readTicketMaterialOperations(f.db, actor(), f.support)).rejects.toThrow();

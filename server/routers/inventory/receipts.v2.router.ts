@@ -1,3 +1,5 @@
+import { isCatalogEnabled } from "../../_core/catalog-mode";
+import { optionalCatalogReference } from "../../_core/catalog-optional-references";
 // ============================================================
 // server/routers/inventory/receipts.v2.router.ts
 // راوتر استلام المستودع المطوّر - الإصدار الثاني
@@ -218,6 +220,13 @@ export const receiptsV2Router = router({
       items:            z.array(receivedItemSchema),
     }))
     .mutation(async ({ input, ctx }) => {
+      if (!isCatalogEnabled()) {
+        for (const item of input.items) {
+          try { item.linkedItemId = optionalCatalogReference(false, item.linkedItemId, null) ?? undefined; }
+          catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: (error as Error).message }); }
+          item.isNewCatalogItem = false;
+        }
+      }
       if (input.items.length === 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "لا توجد أصناف للاستلام" });
       }
@@ -338,7 +347,7 @@ export const receiptsV2Router = router({
 
           // 2B-5: "صنف جديد" لا ينتظر اعتماد Catalog Master. بعد دخول الكمية
           // للمخزون ننشئ مهمة Master Data مرتبطة بنفس inventoryId وسطر الاستلام.
-          if (item.isNewCatalogItem && receiptItemId) {
+          if (isCatalogEnabled() && item.isNewCatalogItem && receiptItemId) {
             const candidate = await ensurePendingCatalogItemCandidate(tx, {
               inventoryId: processed.inventoryId,
               sourceReceiptId: receiptId!,
@@ -476,10 +485,15 @@ export const receiptsV2Router = router({
         ((groupedContext as any)?.purchaseOrders || [po]).map((order: any) => [Number(order.id), order.poNumber]),
       );
 
+      if (!isCatalogEnabled()) {
+        if (input.catalogSupplierId) throw new TRPCError({ code: "BAD_REQUEST", message: "اختيار مورد الكتالوج غير متاح في وضع الإدخال اليدوي" });
+        input.isNewSupplier = false;
+        if (!input.vendorName?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "اسم المورد مطلوب" });
+      }
       if (input.catalogSupplierId && input.isNewSupplier) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "اختر مورداً موجوداً أو حدد مورد جديد، وليس الاثنين معاً" });
       }
-      if (!input.catalogSupplierId && !input.isNewSupplier) {
+      if (isCatalogEnabled() && !input.catalogSupplierId && !input.isNewSupplier) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "يجب تأكيد المورد الموجود أو تحديد أن المورد جديد" });
       }
       if (input.isNewSupplier && !input.vendorName?.trim()) {
@@ -526,7 +540,12 @@ export const receiptsV2Router = router({
         const poCatalogItemId = item.purchaseOrderItemId
           ? poCatalogByItemId.get(Number(item.purchaseOrderItemId))
           : null;
-        const decision = validateCatalogItemDecision(item, poCatalogItemId);
+        if (!isCatalogEnabled()) {
+          try { item.linkedItemId = optionalCatalogReference(false, item.linkedItemId, poCatalogItemId) ?? undefined; }
+          catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: (error as Error).message }); }
+          item.isNewCatalogItem = false;
+        }
+        const decision = validateCatalogItemDecision(item, poCatalogItemId, isCatalogEnabled());
         if (!decision.ok) {
           throw new TRPCError({ code: "BAD_REQUEST", message: decision.message || "قرار صنف الكتالوج غير صالح" });
         }
@@ -606,7 +625,7 @@ export const receiptsV2Router = router({
 
         let supplierCandidateId: number | undefined;
 
-        if (input.isNewSupplier) {
+        if (isCatalogEnabled() && input.isNewSupplier) {
           const candidateResult = await tx.insert(catalogSupplierCandidates).values({
             receiptId: receiptId!,
             purchaseOrderId: input.purchaseOrderId,
@@ -783,7 +802,7 @@ export const receiptsV2Router = router({
 
           // 2B-5: إنشاء/إعادة استخدام Catalog Item Candidate للصنف الجديد
           // داخل نفس transaction، بدون انتظار أي اعتماد من مسؤول الكتالوج.
-          if (item.isNewCatalogItem && receiptItemId) {
+          if (isCatalogEnabled() && item.isNewCatalogItem && receiptItemId) {
             const candidate = await ensurePendingCatalogItemCandidate(tx, {
               inventoryId: processed.inventoryId,
               sourceReceiptId: receiptId!,
@@ -807,7 +826,7 @@ export const receiptsV2Router = router({
 
           // 2B-3: بعد تأكيد المستخدم لـ Catalog Item نحفظ اسم/SKU المورد
           // كذاكرة تعلم مستقبلية. لا نغيّر السعر ولا ننشئ Catalog Item جديداً هنا.
-          if (selectedCatalogSupplier && item.linkedItemId) {
+          if (isCatalogEnabled() && selectedCatalogSupplier && item.linkedItemId) {
             const inheritedPoCatalogItemId = item.purchaseOrderItemId
               ? poCatalogByItemId.get(Number(item.purchaseOrderItemId))
               : null;
@@ -1156,9 +1175,12 @@ async function processReceiptItem(params: {
   const { item, receiptId, poNumber, receiptNumber, performedById, tx } = params;
   const sourceLabel = poNumber ? `طلب شراء ${poNumber}` : "استلام مستقل (بلا طلب شراء)";
   const receiptWarehouseId = await resolveReceiptWarehouseId(item, tx);
-  const [issueUnitRecord] = await tx.select({ id: catalogUnits.id }).from(catalogUnits)
-    .where(and(eq(catalogUnits.nameAr, item.issueUnit), eq(catalogUnits.isActive, 1))).limit(1);
-  if (!issueUnitRecord) throw new TRPCError({ code: "BAD_REQUEST", message: "اختر وحدة صرف فعالة من قائمة الوحدات" });
+  if (!item.issueUnit.trim() || item.issueUnit.length > 50) throw new TRPCError({ code: "BAD_REQUEST", message: "وحدة الصرف مطلوبة ولا تتجاوز 50 حرفًا" });
+  if (isCatalogEnabled()) {
+    const [issueUnitRecord] = await tx.select({ id: catalogUnits.id }).from(catalogUnits)
+      .where(and(eq(catalogUnits.nameAr, item.issueUnit), eq(catalogUnits.isActive, 1))).limit(1);
+    if (!issueUnitRecord) throw new TRPCError({ code: "BAD_REQUEST", message: "اختر وحدة صرف فعالة من قائمة الوحدات" });
+  }
   let inventoryId = item.inventoryId;
 
   // Phase 2 deferred identity decision — future-facing protection only:
@@ -1207,7 +1229,7 @@ async function processReceiptItem(params: {
       throw new TRPCError({ code: "CONFLICT", message: "سجل المخزون المحدد مرتبط بصنف آخر في الكتالوج" });
     }
     const storedIssueUnit = String((existing as any).issueUnit || existing.unit || "").trim();
-    const currentIssueUnit = (await getActiveCatalogUnitCanonicalName(storedIssueUnit, tx)) || storedIssueUnit;
+    const currentIssueUnit = isCatalogEnabled() ? (await getActiveCatalogUnitCanonicalName(storedIssueUnit, tx)) || storedIssueUnit : storedIssueUnit;
     if (currentIssueUnit && currentIssueUnit !== item.issueUnit) {
       throw new TRPCError({ code: "BAD_REQUEST", message: `وحدة صرف الصنف المخزنية هي «${currentIssueUnit}». لا يمكن دمج أرصدة بوحدات مختلفة أو تغيير الرصيد القديم أثناء الاستلام.` });
     }
@@ -1310,7 +1332,7 @@ async function enrichItemsWithInventoryData(items: any[] = []): Promise<any[]> {
       ...item,
       existsInSystem:  matched.length > 0,
       matchedItems:    matched,
-      suggestedItemId: matched[0]?.id ?? null,
+      suggestedItemId: isCatalogEnabled() ? matched[0]?.id ?? null : null,
     };
   }));
 }

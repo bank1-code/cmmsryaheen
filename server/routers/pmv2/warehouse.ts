@@ -1,4 +1,5 @@
 import { warehouseLotSelectionSchema } from "../../../shared/warehouse-lot-selection";
+import { isCatalogEnabled } from "../../_core/catalog-mode";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router } from "../_shared/procedures";
@@ -55,7 +56,9 @@ export const pmv2WarehouseRouter = router({
     }))
     .query(async ({ input }) => {
       try {
-        return await pmv2MaterialIdentityResolutionService.searchCandidates(input.requestItemId, input.search);
+        return !isCatalogEnabled() || await pmv2MaterialIdentityResolutionService.usesPhysicalInventory(input.requestItemId)
+          ? await pmv2MaterialIdentityResolutionService.searchInventory(input.requestItemId, input.search)
+          : await pmv2MaterialIdentityResolutionService.searchCandidates(input.requestItemId, input.search);
       } catch (error) {
         mapWarehouseQueueError(error);
       }
@@ -65,12 +68,14 @@ export const pmv2WarehouseRouter = router({
   resolveMaterialIdentity: pmv2WarehouseProcedure
     .input(z.object({
       requestItemId: z.number().int().positive(),
-      catalogItemId: z.number().int().positive(),
+      catalogItemId: z.number().int().positive().optional(),
+      inventoryId: z.number().int().positive().optional(),
       requestedQuantity: z.number().positive().optional(),
-    }))
+    }).refine(value => (value.catalogItemId != null) !== (value.inventoryId != null), "اختر هوية واحدة للمادة"))
     .mutation(async ({ ctx, input }) => {
       try {
-        return await pmv2MaterialIdentityResolutionService.resolveIdentity(ctx.user.id, input, {
+        if (input.inventoryId != null) return await pmv2MaterialIdentityResolutionService.resolveInventory(ctx.user.id, { requestItemId: input.requestItemId, inventoryId: input.inventoryId });
+        return await pmv2MaterialIdentityResolutionService.resolveIdentity(ctx.user.id, { ...input, catalogItemId: input.catalogItemId! }, {
           ipAddress: ctx.req.ip,
           userAgent: ctx.req.headers["user-agent"],
         });

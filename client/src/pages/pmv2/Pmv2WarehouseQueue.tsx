@@ -1,4 +1,5 @@
 import { WarehouseLotSelection } from "@/components/inventory/WarehouseLotSelection";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { selectFullIssueLots, type WarehouseLotSelection as LotSelection } from "@shared/warehouse-lot-selection";
 import { AlertTriangle, ArrowLeftRight, Boxes, ClipboardList, Link2, Loader2, PackageCheck, RefreshCw, RotateCcw, Send, ShoppingCart, Warehouse } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -6,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { MaterialIdentityDialog } from "@/components/catalog/MaterialIdentityDialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
@@ -55,6 +57,7 @@ export default function Pmv2WarehouseQueue({ section, embedded = false, search =
   section?: "returns"; embedded?: boolean; search?: string; readOnly?: boolean;
 } = {}) {
   const returnsOnly = embedded && section === "returns";
+  const { catalogEnabled } = useCatalogMode();
   const { t, language, dir } = useTranslation();
   const locale = language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-US";
   const STATUS_VIEW = buildStatusView(t);
@@ -181,6 +184,7 @@ export default function Pmv2WarehouseQueue({ section, embedded = false, search =
   });
 
   const data = queue.data;
+  const physicalResolution = !catalogEnabled || identityRequest?.allowsPhysicalInventory === true;
   const identityItems = identityCandidates.data?.items ?? [];
   const identityCatalogUnit = identityItems.find(item => Number(item.id) === selectedIdentityCatalogId)?.unit || "";
 
@@ -214,13 +218,13 @@ export default function Pmv2WarehouseQueue({ section, embedded = false, search =
         pmv2RequestItemId: String(handoff.requestItemId),
         pmv2RequestId: String(handoff.requestId),
         pmv2TaskNumber: handoff.taskNumber,
-        pmv2CatalogItemId: String(handoff.catalogItemId),
         pmv2ItemName: handoff.itemName,
         pmv2ItemCode: handoff.itemCode || "",
         pmv2Unit: handoff.unit || "",
         pmv2MinimumQuantity: String(handoff.purchaseMinimumQuantity),
         prefillNotes: note,
       });
+      if (handoff.catalogItemId != null) params.set("pmv2CatalogItemId", String(handoff.catalogItemId));
       if (Number.isFinite(Number(item.taskNeedQuantity))) params.set("pmv2TaskNeedQuantity", String(item.taskNeedQuantity));
       if (Number.isFinite(Number(item.teamAvailableAtRequest))) params.set("pmv2TeamAvailableAtRequest", String(item.teamAvailableAtRequest));
       if (handoff.unitId) params.set("pmv2UnitId", String(handoff.unitId));
@@ -502,10 +506,15 @@ export default function Pmv2WarehouseQueue({ section, embedded = false, search =
                         {(item.catalogItemId == null || (item.catalogItem?.unit && item.unitSnapshot !== item.catalogItem.unit)) && (
                           <Button className="w-full gap-2" onClick={() => openIdentityResolver(item)}>
                             <Link2 className="h-4 w-4" />
-                            {item.catalogItemId == null ? t.workflow.pmv2.identifyFromCatalog
+                            {(!catalogEnabled || item.allowsPhysicalInventory) ? (language === "ar" ? "اختيار المخزون الفعلي من مخزن الفريق" : "Choose physical team inventory") : item.catalogItemId == null ? t.workflow.pmv2.identifyFromCatalog
                               : language === "ar" ? "اعتماد وحدة وكمية الاحتياج" : language === "ur" ? "ضرورت کی اکائی اور مقدار کی تصدیق" : "Confirm requested unit and quantity"}
                           </Button>
                         )}
+
+                        {(!catalogEnabled || item.allowsPhysicalInventory) && item.catalogItemId == null && <div className="space-y-2 rounded border p-2 text-sm">
+                          <p>{language === "ar" ? "إذا لم تتوفر المادة في مخزن الفريق، حوّل سجل المخزون والدفعة المحددين من المستودع، ثم عد لاختيار سجل الفريق الناتج. لا تتم المطابقة بالاسم تلقائيًا." : "Transfer the exact inventory and lot to the team warehouse, then return and select its resulting stock record. Names are never matched automatically."}</p>
+                          <Button variant="outline" onClick={() => navigate("/warehouse/transfer")}>{language === "ar" ? "فتح تحويل المستودعات" : "Open warehouse transfer"}</Button>
+                        </div>}
 
                         {item.catalogItemId != null && item.availabilityStatus === "available" && item.remainingQuantity > 0 && (
                           <Button className="w-full gap-2" onClick={() => startWarehouseTransfer(item.requestItemId)} disabled={prepareTransfer.isPending}>
@@ -514,7 +523,7 @@ export default function Pmv2WarehouseQueue({ section, embedded = false, search =
                           </Button>
                         )}
 
-                        {item.catalogItemId != null && Number(item.purchaseNeededQuantity || 0) > 0 && !["ambiguous_inventory", "unit_mismatch", "catalog_unavailable"].includes(item.availabilityStatus) && (
+                        {(item.catalogItemId != null || !catalogEnabled || item.allowsPhysicalInventory) && Number(item.purchaseNeededQuantity || 0) > 0 && !["ambiguous_inventory", "unit_mismatch", "catalog_unavailable"].includes(item.availabilityStatus) && (
                           <Button variant="outline" className="w-full gap-2" onClick={() => startPurchaseRequest(item)} disabled={preparePurchase.isPending}>
                             {preparePurchase.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
                             {fmt(t.workflow.pmv2.createPurchaseShortage, { qty: qty(item.purchaseNeededQuantity, item.unitSnapshot) })}
@@ -742,7 +751,18 @@ export default function Pmv2WarehouseQueue({ section, embedded = false, search =
         </CardContent>
       </Card>
 
-      {!readOnly && <MaterialIdentityDialog
+      {!readOnly && physicalResolution && <Dialog open={Boolean(identityRequest)} onOpenChange={open => { if (!open && !resolveMaterialIdentity.isPending) setIdentityRequest(null); }}>
+        <DialogContent><DialogHeader><DialogTitle>{language === "ar" ? "تحديد المادة الفعلية" : "Choose physical material"}</DialogTitle></DialogHeader>
+          <p>{identityRequest?.itemNameSnapshot} — {identityRequest?.requestedQuantity} {identityRequest?.unitSnapshot}</p>
+          <Input value={identitySearch} onChange={event => { setIdentitySearch(event.target.value); setSelectedIdentityCatalogId(null); }} placeholder={language === "ar" ? "بحث في مخزون الفريق" : "Search team inventory"} />
+          <div className="max-h-72 space-y-2 overflow-auto">{((identityCandidates.data as any)?.inventoryChoices ?? []).map((stock: any) => <Button key={stock.id} variant={selectedIdentityCatalogId === Number(stock.id) ? "default" : "outline"} className="h-auto w-full justify-start whitespace-normal" onClick={() => setSelectedIdentityCatalogId(Number(stock.id))}>{stock.name} — {stock.code || `#${stock.id}`} — {stock.quantity} {stock.unit}</Button>)}</div>
+          {identityCandidates.error && <p role="alert">{identityCandidates.error.message}</p>}
+          <Button disabled={!selectedIdentityCatalogId || identityCandidates.isFetching || !!identityCandidates.error || resolveMaterialIdentity.isPending} onClick={() => {
+            if (identityRequest?.requestItemId && selectedIdentityCatalogId) resolveMaterialIdentity.mutate({ requestItemId: Number(identityRequest.requestItemId), inventoryId: selectedIdentityCatalogId });
+          }}>{language === "ar" ? "اعتماد سجل المخزون والوحدة" : "Confirm inventory and unit"}</Button>
+        </DialogContent>
+      </Dialog>}
+      {!readOnly && !physicalResolution && <MaterialIdentityDialog
         allowDifferentUnits
         lockCatalogSelection={identityRequest?.catalogItemId != null}
         quantityApproval={{ value: approvedIdentityQuantity, onChange: setApprovedIdentityQuantity,

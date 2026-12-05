@@ -165,8 +165,11 @@ export function createTicketTeamExecutionRouter(
           )
         )
       ),
+    materialStockChoices: protectedProcedure
+      .input(z.object({ assignmentId: id, needId: id, search: z.string().max(200).default("") }).strict())
+      .query(({ ctx, input }) => result(() => service(ctx, input).materialStockChoices(ctx.user.id, input.assignmentId, input.needId, input.search))),
     issue: protectedProcedure
-      .input(command.extend({ needId: id, recipientId: id, selection: warehouseLotSelectionSchema.optional() }).strict())
+      .input(command.extend({ needId: id, recipientId: id, inventoryId: id.optional(), selection: warehouseLotSelectionSchema.optional() }).strict())
       .mutation(({ ctx, input }) =>
         result(() =>
           service(ctx, input, {
@@ -176,7 +179,8 @@ export function createTicketTeamExecutionRouter(
             input,
             input.needId,
             input.recipientId,
-            input.selection
+            input.selection,
+            input.inventoryId
           )
         )
       ),
@@ -224,7 +228,7 @@ export function createTicketTeamExecutionRouter(
         result(async () => localizeActionSnapshot(await service(ctx, input).read(ctx.user.id), input.language))
       ),
     balances: protectedProcedure
-      .input(z.object({ assignmentId: id, issueNeedId: id.optional() }).strict())
+      .input(z.object({ assignmentId: id, issueNeedId: id.optional(), inventoryId: id.optional() }).strict())
       .query(({ ctx, input }) =>
         result(async () => {
           if (input.issueNeedId && !["warehouse", "owner", "admin"].includes((ctx.authenticatedUser ?? ctx.user).role)) throw new TeamTicketError("FORBIDDEN", "اختيار اللوتات للمستودع فقط");
@@ -239,7 +243,7 @@ export function createTicketTeamExecutionRouter(
             if (input.issueNeedId) {
               const need = s.needs.find(row => row.id === input.issueNeedId && row.assignmentId === a.id && row.round === a.materialRound);
               if (!need || a.stage !== "waiting_material" || !effects.issueLots) throw new TeamTicketError("CONFLICT", "الاحتياج غير متاح لاختيار اللوتات");
-              return [{ needId: need.id, branch: 0, main: 0, lots: await effects.issueLots(need.id, a.warehouseId) }];
+              return [{ needId: need.id, branch: 0, main: 0, lots: await effects.issueLots(need.id, a.warehouseId, input.inventoryId) }];
             }
             for (const n of s.needs.filter(n => n.round === a.materialRound))
               balances.push({

@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { InventoryBooks } from "@/components/inventory/InventoryBooks";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -421,6 +422,7 @@ function DisposalItemCard({ item, onRemove }: { item: any; onRemove: () => void 
 }
 
 export default function InventoryOperations() {
+  const { catalogEnabled, isLoading:catalogModeLoading, error:catalogModeError } = useCatalogMode();
   const { user, isReadOnly } = useAuth();
   const { t, language } = useTranslation();
   const isWarehouse = ["warehouse", "admin", "owner"].includes(user?.role || "");
@@ -470,7 +472,7 @@ export default function InventoryOperations() {
   // ── البحث عن صنف ──
   const { data: inventoryList } = trpc.inventory.list.useQuery();
   const { data: warehousesList } = trpc.warehouse.list.useQuery();
-  const { data: countCatalogNodes = [] } = trpc.catalog.nodes.list.useQuery({ isActive: true });
+  const { data: countCatalogNodes = [] } = trpc.catalog.nodes.list.useQuery({ isActive: true }, {enabled:catalogEnabled});
 
   // ══════════════════════════════════════════════════════════
   // وحدة الجرد وتسوية المخزون
@@ -602,10 +604,11 @@ export default function InventoryOperations() {
   const [newItemUnit, setNewItemUnit] = useState("");
   const [newItemQty, setNewItemQty] = useState("");
   const [newItemCost, setNewItemCost] = useState("");
+  const manualOpeningRequest = useRef<{body:string;key:string}|null>(null);
   const [openingCatalogSearch, setOpeningCatalogSearch] = useState("");
   const [openingCatalogNodeId, setOpeningCatalogNodeId] = useState("");
   const [selectedOpeningCatalogItem, setSelectedOpeningCatalogItem] = useState<any>(null);
-  const { data: catalogUnits } = trpc.catalog.units.list.useQuery();
+  const { data: catalogUnits } = trpc.catalog.units.list.useQuery(undefined,{enabled:catalogEnabled});
   const isOpeningBalanceCount = (countDetail?.operation as any)?.countType === "opening_balance";
   const isPeriodicLotCount = lotsEnabled && (countDetail?.operation as any)?.countType === "periodic";
 
@@ -662,7 +665,7 @@ export default function InventoryOperations() {
     {
       operationId: activeCountId || 0,
       search: periodicCountSearch.trim() || undefined,
-      catalogNodeId: periodicCountCatalogNodeId ? Number(periodicCountCatalogNodeId) : undefined,
+      catalogNodeId: catalogEnabled && periodicCountCatalogNodeId ? Number(periodicCountCatalogNodeId) : undefined,
       limit: 30,
     },
     {
@@ -680,7 +683,7 @@ export default function InventoryOperations() {
       catalogNodeId: openingCatalogNodeId ? Number(openingCatalogNodeId) : undefined,
       limit: 30,
     },
-    { enabled: !!activeCountId && showNewItem && isOpeningBalanceCount },
+    { enabled: catalogEnabled && !!activeCountId && showNewItem && isOpeningBalanceCount },
   );
   const addNewItemMut = trpc.inventoryCount.addNewItem.useMutation({
     onSuccess: (data: any) => {
@@ -711,7 +714,7 @@ export default function InventoryOperations() {
     if (!activeCountId) return;
     const quantity = parseFloat(newItemQty || "0");
     const cost = newItemCost.trim() !== "" ? parseFloat(newItemCost) : undefined;
-    if (isOpeningBalanceCount) {
+    if (isOpeningBalanceCount && catalogEnabled) {
       if (!selectedOpeningCatalogItem) { toast.error("اختر صنفاً من Master Catalog"); return; }
       addNewItemMut.mutate({
         operationId: activeCountId,
@@ -721,8 +724,11 @@ export default function InventoryOperations() {
       });
       return;
     }
+    const manualBody=JSON.stringify([activeCountId,newItemName.trim(),newItemUnit.trim(),quantity,cost]);
+    if(manualOpeningRequest.current?.body!==manualBody) manualOpeningRequest.current={body:manualBody,key:crypto.randomUUID()};
     addNewItemMut.mutate({
       operationId: activeCountId,
+      operationKey: isOpeningBalanceCount ? manualOpeningRequest.current.key : undefined,
       itemName: newItemName.trim(),
       unit: newItemUnit,
       quantity,
@@ -737,6 +743,7 @@ export default function InventoryOperations() {
   // 2B-9: في Lot mode نفصل بين كامل المخزن، Catalog subtree، والجرد اليدوي بالـQR.
   const [countLotScopeMode, setCountLotScopeMode] = useState<"full" | "category" | "manual">("full");
   const [countCatalogNodeId, setCountCatalogNodeId] = useState<string>("");
+  useEffect(()=>{if(!catalogEnabled){setCountLotScopeMode("full");setCountCatalogNodeId("");setPeriodicCountCatalogNodeId("");setOpeningCatalogNodeId("");setSelectedOpeningCatalogItem(null);}},[catalogEnabled]);
   const [countUiMode, setCountUiMode] = useState<"auto" | "manual">("auto"); // auto = تحميل كل الأصناف دفعة، manual = بالباركود/الرقم/الاختيار تباعاً
   const [countTitle, setCountTitle] = useState("");
 
@@ -1302,9 +1309,9 @@ export default function InventoryOperations() {
                         <BarcodeScanner onScan={handleScanResolved} placeholder="امسح QR الدفعة أو أدخل رقم اللوت LOT-..." />
 
                         <div className="border-t pt-3 mt-3 space-y-2">
-                          <details className="rounded border p-3"><summary className="cursor-pointer font-medium">دفاتر أصناف المستودع — الرصيد والحركات الحالية</summary>
+                          {catalogEnabled && <details className="rounded border p-3"><summary className="cursor-pointer font-medium">دفاتر أصناف المستودع — الرصيد والحركات الحالية</summary>
                             <InventoryBooks warehouseId={Number(countDetail.operation.warehouseId)} search={periodicCountSearch} includeZero />
-                          </details>
+                          </details>}
                           <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(260px,0.75fr)]">
                             <div className="relative">
                               <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -1316,14 +1323,14 @@ export default function InventoryOperations() {
                               />
                             </div>
                             <div className="flex gap-2">
-                              <div className="flex-1 min-w-0">
+                              {catalogEnabled && <div className="flex-1 min-w-0">
                                 <CountCatalogTreePicker
                                   nodes={periodicSearchCatalogNodes}
                                   value={periodicCountCatalogNodeId}
                                   onChange={setPeriodicCountCatalogNodeId}
                                   language={language}
                                 />
-                              </div>
+                              </div>}
                               {periodicCountCatalogNodeId && (
                                 <Button
                                   type="button" variant="outline" size="icon" title="مسح فلتر التصنيف"
@@ -1762,7 +1769,7 @@ export default function InventoryOperations() {
                 <p className="text-xs text-amber-700">الرصيد الافتتاحي بالـQR جاهز بالكود لكنه غير مفعّل تشغيلياً حتى اكتمال ربط كل حركات المخزون بالـLot.</p>
               )}
               {countType === "opening_balance" && (
-                <p className="text-xs text-blue-700">سيبدأ الرصيد فارغاً، وتختار الأصناف من Master Catalog. لا تتغير الكمية إلا عند تطبيق التسوية التي تنشئ Opening Balance Lot + QR.</p>
+                <p className="text-xs text-blue-700">{catalogEnabled ? "سيبدأ الرصيد فارغاً، وتختار الأصناف من Master Catalog. لا تتغير الكمية إلا عند تطبيق التسوية التي تنشئ Opening Balance Lot + QR." : "أدخل المواد ووحداتها يدويًا. لا تتغير الكمية إلا عند تطبيق التسوية التي تنشئ الدفعات ورموز QR."}</p>
               )}
             </div>
 
@@ -1813,12 +1820,12 @@ export default function InventoryOperations() {
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="full">كل المخزن — جميع الدفعات ذات الرصيد</SelectItem>
-                      <SelectItem value="category">تصنيف محدد — من Catalog وجميع فروعه</SelectItem>
+                      {catalogEnabled && <SelectItem value="category">تصنيف محدد — من Catalog وجميع فروعه</SelectItem>}
                       <SelectItem value="manual">جزئي يدوي — أضف الدفعات المطلوبة بمسح QR</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                {countLotScopeMode === "category" && (
+                {catalogEnabled && countLotScopeMode === "category" && (
                   <div className="space-y-1.5">
                     <Label className="text-xs">تصنيف الكتالوج *</Label>
                     <CountCatalogTreePicker
@@ -1927,7 +1934,7 @@ export default function InventoryOperations() {
                   : lotsEnabled && countType === "periodic"
                     ? (countLotScopeMode === "full" ? "full" : "partial")
                     : countScope,
-                catalogNodeId: lotsEnabled && countType === "periodic" && countLotScopeMode === "category"
+                catalogNodeId: catalogEnabled && lotsEnabled && countType === "periodic" && countLotScopeMode === "category"
                   ? Number(countCatalogNodeId)
                   : undefined,
                 warehouseId: Number(countWarehouseId),
@@ -2043,10 +2050,10 @@ export default function InventoryOperations() {
       }}>
         <DialogContent className="max-w-md" dir="rtl">
           <DialogHeader>
-            <DialogTitle>{isOpeningBalanceCount ? "إضافة رصيد افتتاحي من الكتالوج" : "إضافة صنف جديد للمخزون"}</DialogTitle>
+            <DialogTitle>{isOpeningBalanceCount ? (catalogEnabled ? "إضافة رصيد افتتاحي من الكتالوج" : "إضافة رصيد افتتاحي") : "إضافة صنف جديد للمخزون"}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            {isOpeningBalanceCount ? (
+            {isOpeningBalanceCount && catalogEnabled ? (
               <>
                 <p className="text-xs text-muted-foreground">
                   اختر Master Catalog Item. لن تدخل الكمية للمخزون الآن؛ تُنشأ الكمية وOpening Balance Lot والـQR معاً عند تطبيق التسوية.
@@ -2135,7 +2142,7 @@ export default function InventoryOperations() {
             ) : (
               <>
                 <p className="text-xs text-muted-foreground">
-                  يُستخدم فقط لصنف فعلي موجود بالمستودع وغير مسجّل بالنظام إطلاقاً. هذا هو مسار الجرد الدوري التاريخي.
+                  {isOpeningBalanceCount ? "أدخل اسم المادة ووحدة الصرف. يبقى الرصيد صفرًا حتى تطبيق التسوية وإنشاء الدفعة ورمز QR." : "يُستخدم فقط لصنف فعلي موجود بالمستودع وغير مسجّل بالنظام إطلاقاً. هذا هو مسار الجرد الدوري التاريخي."}
                 </p>
                 <div className="space-y-1.5">
                   <Label className="text-xs">اسم الصنف *</Label>
@@ -2143,14 +2150,14 @@ export default function InventoryOperations() {
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">الوحدة *</Label>
-                  <Select value={newItemUnit} onValueChange={setNewItemUnit}>
+                  {!catalogEnabled ? <Input value={newItemUnit} onChange={e=>setNewItemUnit(e.target.value)} maxLength={50}/> : <Select value={newItemUnit} onValueChange={setNewItemUnit}>
                     <SelectTrigger><SelectValue placeholder="اختر الوحدة..." /></SelectTrigger>
                     <SelectContent>
                       {((catalogUnits as any[]) || []).map((u: any) => (
                         <SelectItem key={u.id} value={u.nameAr}>{u.nameAr}</SelectItem>
                       ))}
                     </SelectContent>
-                  </Select>
+                  </Select>}
                 </div>
               </>
             )}
@@ -2170,7 +2177,7 @@ export default function InventoryOperations() {
             <Button
               className="gap-1.5"
               disabled={
-                (isOpeningBalanceCount ? !selectedOpeningCatalogItem : (!newItemName.trim() || !newItemUnit)) ||
+                catalogModeLoading || Boolean(catalogModeError) || (isOpeningBalanceCount && catalogEnabled ? !selectedOpeningCatalogItem : (!newItemName.trim() || !newItemUnit.trim())) ||
                 !newItemQty || parseFloat(newItemQty || "0") <= 0 || addNewItemMut.isPending
               }
               onClick={submitNewItem}

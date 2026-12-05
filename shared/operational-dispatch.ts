@@ -29,14 +29,15 @@ export const preparedCreateSchema = z.object({
   items: z
     .array(
       z.object({
-        catalogItemId: id,
+        catalogItemId: id.optional(),
+        inventoryId: id.optional(),
         quantity: z.number().int().positive().max(2147483647),
         unit: z.string().trim().min(1).max(50),
         siteId: id,
         sectionId: id,
         collectorId: id,
         source: z.enum(["inventory", "catalog"]),
-      })
+      }).refine(item => Boolean(item.catalogItemId) !== Boolean(item.inventoryId), "حدد مرجع مادة واحدًا")
     )
     .min(1)
     .max(20),

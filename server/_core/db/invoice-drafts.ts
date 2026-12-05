@@ -1,3 +1,5 @@
+import { isCatalogEnabled } from "../catalog-mode";
+import { stageManualOpeningBalance } from "../../services/inventory/manual-opening-balance";
 // ============================================================
 // db/invoice-drafts.ts — مسودات الفواتير واعتمادها
 // (مُقسَّم من db.ts الأصلي حسب المجال الوظيفي)
@@ -644,6 +646,7 @@ function assertCountIssueUnits(rows: Array<{ itemName: string; issueUnit: string
 }
 
 async function openCountOperation(db: CountWriter, params: CreateCountOperationInput) {
+  if(!isCatalogEnabled() && params.catalogNodeId) throw new Error("الجرد حسب الكتالوج غير متاح حاليًا");
   const countType = params.countType || "periodic";
   if (countType === "opening_balance") {
     if (!isInventoryLotsEnabled()) {
@@ -966,7 +969,7 @@ export async function scanCountItem(params: {
     diffQuantity: String(diff),
     expiryDate: openingSnapshot.expiryDate ?? null,
     countedById: params.countedById,
-    countedAt: new Date(),
+    countedAt: sql`CURRENT_TIMESTAMP`,
   });
   const countItemId = (result as any).insertId as number;
   return { countItemId, countedQuantity: increment, diffQuantity: diff, isNew: true };
@@ -1013,6 +1016,7 @@ export async function searchInventoryCountCandidates(params: {
   if ((operationScopeNodeId || requestedNodeId) && effectiveNodeIds?.length === 0) return [];
 
   if (op.countType === "opening_balance") {
+    if(!isCatalogEnabled()) return [];
     const barcodeCatalogItemIds = new Set<number>();
 
     if (term) {
@@ -1372,6 +1376,7 @@ export async function addItemToCount(params: {
 export async function addNewItemDuringCount(params: {
   operationId: number;
   catalogItemId?: number;
+  operationKey?: string;
   itemName?: string;
   unit?: string;
   quantity: number;
@@ -1399,6 +1404,10 @@ export async function addNewItemDuringCount(params: {
       throw new Error("الرصيد الافتتاحي بنظام الدفعات غير مفعّل بعد");
     }
     if (!op.warehouseId) throw new Error("عملية الرصيد الافتتاحي يجب أن تكون مرتبطة بمستودع");
+    if (!isCatalogEnabled()) {
+      if (params.catalogItemId) throw new Error("اختيار الكتالوج غير متاح حاليًا");
+      return stageManualOpeningBalance(db,{operationId:params.operationId,warehouseId:op.warehouseId,itemName:params.itemName||"",unit:params.unit||"",quantity,cost,createdById:params.createdById,operationKey:params.operationKey||""});
+    }
     if (!params.catalogItemId) throw new Error("اختيار صنف من الكتالوج إلزامي للرصد الافتتاحي");
 
     const catalogRows = await db.select().from(catalogItems)
@@ -1541,7 +1550,7 @@ export async function addNewItemDuringCount(params: {
     countedQuantity: String(quantity),
     diffQuantity:    "0",
     countedById:     params.createdById,
-    countedAt:       new Date(),
+    countedAt:       sql`CURRENT_TIMESTAMP`,
     notes:           "صنف جديد أُضيف أثناء الجرد",
   });
   const countItemId = (countItemResult as any).insertId as number;
@@ -2153,7 +2162,6 @@ export async function applySettlement(params: {
         const diff = normalizeInventoryQuantity(after - before);
 
         if (!params.sourceCountOperationId) throw new Error("الرصيد الافتتاحي يتطلب عملية جرد مصدر");
-        if (!inv.linkedItemId) throw new Error(`Inventory #${item.inventoryId} غير مربوط بصنف Catalog`);
         if (before !== 0) throw new Error(`Inventory #${item.inventoryId} ليس صفرياً؛ لا يمكن تأسيس رصيد افتتاحي فوق رصيد قائم`);
         if (!(after > 0)) throw new Error("كمية الرصيد الافتتاحي يجب أن تكون أكبر من صفر");
         if (sourceCountOperation?.warehouseId && inv.warehouseId !== sourceCountOperation.warehouseId) {
@@ -2168,6 +2176,12 @@ export async function applySettlement(params: {
           throw new Error(`يجب أن يوجد سطر رصيد افتتاحي واحد فقط للصنف Inventory #${item.inventoryId}`);
         }
         const countItem = countRows[0];
+        if (!inv.linkedItemId) {
+          const [manualRows] = await writer.execute(sql`SELECT manualOpeningKey FROM inventory_count_items WHERE id=${countItem.id} AND operationId=${params.sourceCountOperationId}`);
+          if(!(manualRows as any[])[0]?.manualOpeningKey) throw new Error("مرجع تأسيس الرصيد الافتتاحي اليدوي غير صالح");
+          assertCountIssueUnits([inv]);
+          if(String(countItem.unitSnapshot || "").trim()!==String(inv.issueUnit || "").trim()) throw new Error("تغيرت وحدة الرصيد الافتتاحي؛ راجع السطر قبل التسوية");
+        }
         if (countItem.lotId) throw new Error(`تم إنشاء Lot مسبقاً لسطر الرصيد الافتتاحي #${countItem.id}`);
 
         const openingBalanceAdjustmentValue = roundTo(diff * averageCost, 2);
@@ -2189,7 +2203,7 @@ export async function applySettlement(params: {
 
         const lot = await createOpeningBalanceInventoryLot({
           tx: writer,
-          catalogItemId: Number(inv.linkedItemId),
+          catalogItemId: inv.linkedItemId == null ? null : Number(inv.linkedItemId),
           inventoryId: item.inventoryId,
           sourceCountOperationId: Number(params.sourceCountOperationId),
           sourceSettlementId: settlementId,

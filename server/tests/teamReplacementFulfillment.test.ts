@@ -3,7 +3,7 @@ import { MySqlDialect } from "drizzle-orm/mysql-core";
 const facts = vi.hoisted(() => ({ rows: [] as any[], active: true, alternativeStock: 6, originalStock: 0, extraStock: 0, sameCatalog: false }));
 vi.mock("../supplier-return-followup/runtime", () => ({ trialEnabled: async () => true, readRows: async () => facts.rows }));
 import { ProductionMaterialGateway } from "../routers/maintenance-teams/execution.materials";
-import { issued, remainingReturn, type Snapshot } from "../../shared/maintenance-team-tickets/model";
+import { issued, remainingReturn, deliveryOriginalEquivalent, type Snapshot } from "../../shared/maintenance-team-tickets/model";
 import { createDemo } from "../maintenance-team-tickets/testing/fixture";
 import { MaintenanceTeamTicketService } from "../maintenance-team-tickets/service";
 const dialect = new MySqlDialect();
@@ -19,9 +19,11 @@ function fixture() {
     if (text.startsWith("SELECT id,specificationStatus,purchaseOrderItemId FROM inventory_lots")) return [params.map(id => ({ id, specificationStatus: null, purchaseOrderItemId: null }))];
     if (text.startsWith("SELECT c.id,c.isActive")) return [params.map(id => ({ id, isActive: facts.active ? 1 : 0, inactiveUnit: 0 }))];
     if (text.startsWith("SELECT id,isActive FROM warehouses")) return [[{ id: params[0], isActive: 1 }]];
-    if (text.startsWith("SELECT id,quantity,issueUnit")) return [[params[1] === 12
+    if (text.startsWith("SELECT DISTINCT i.id FROM inventory")) return [[{ id: 55 }]];
+    if (text.startsWith("SELECT l.id FROM inventory_lots")) return [params.includes(56) ? [{ id: 114 }] : []];
+    if (text.includes("FROM inventory WHERE warehouseId")) return [[(params[1] === 12 || params[1] === 55)
       ? { id: 55, quantity: facts.alternativeStock, issueUnit: "قطعة", unit: "قطعة", isFrozen: 0 }
-      : params[1] === 13 ? { id: 57, quantity: facts.extraStock, issueUnit: "قطعة", unit: "قطعة", isFrozen: 0 }
+      : (params[1] === 13 || params[1] === 57) ? { id: 57, quantity: facts.extraStock, issueUnit: "قطعة", unit: "قطعة", isFrozen: 0 }
       : { id: 56, quantity: facts.originalStock, issueUnit: "حبة", unit: "حبة", isFrozen: 0 }]];
     if (text.startsWith("SELECT b.lotId")) return [[params[0] === 55
       ? { lotId: 14, quantity: facts.alternativeStock, trackingToken: "LOT-TEST", issueUnit: "قطعة", catalogItemId: 12 }
@@ -45,6 +47,54 @@ beforeEach(() => { facts.active = true; facts.alternativeStock = 6; facts.origin
   receiptLinkId: 13, receivedQuantity: "2", receivedUnit: "علبة", compensatedOriginalQuantity: "4", originalUnit: "حبة",
   lotId: 14, trackingToken: "LOT-TEST", issueUnit: "قطعة", lotQuantity: "6" }]; });
 describe("team replacement physical fulfillment", () => {
+  it("mixes original2 with approved replacement6 covering3 from a separate inventory leaf without catalog", async () => {
+    facts.rows[0].sourceCatalogItemId = null; facts.rows[0].catalogItemId = null;
+    facts.rows[0].originalQuantityCovered = "3"; facts.rows[0].compensatedOriginalQuantity = "3"; facts.originalStock = 2;
+    const f = fixture(); f.state.needs[0].catalogItemId = null; f.state.needs[0].requested = 5;
+    const result = await f.gateway.issueNeed(20, { operationKey: "manual-mixed-null", ticketId: 100, ticketNumber: "MT-TEST", warehouseId: 22, catalogItemId: null, inventoryId: 56, quantity: 5, unit: "حبة", receiverId: 3, location: { siteId: 1, sectionId: 2 } });
+    expect(result.map(row => [row.quantity, row.originalEquivalent])).toEqual([[6, 3], [2, 2]]);
+    expect(f.writes.map(row => [row.inventoryId, row.quantity, row.unit])).toEqual([[55, 6, "قطعة"], [56, 2, "حبة"]]);
+  });
+  it("issues a different-unit replacement without either catalog ID using exact plan lot inventory", async () => {
+    facts.rows[0].sourceCatalogItemId = null; facts.rows[0].catalogItemId = null;
+    const f = fixture(); f.state.needs[0].catalogItemId = null;
+    const options = await f.gateway.issueLots(20, 22, 55);
+    expect(options[0]).toMatchObject({ lotId: 14, inventoryId: 55 });
+    expect(options[0].originalPerUnit).toBeCloseTo(2 / 3);
+    const result = await f.gateway.issueNeed(20, { operationKey: "no-catalog-replacement", ticketId: 100, ticketNumber: "MT-TEST", warehouseId: 22, catalogItemId: null, inventoryId: 55, quantity: 4, unit: "حبة", receiverId: 3, location: { siteId: 1, sectionId: 2 }, selection: { mode: "manual", lots: [{ lotId: 14, quantity: 6 }] } });
+    expect(result[0]).toMatchObject({ catalogItemId: null, replacementPlanId: 5, quantity: 6, unit: "قطعة", originalEquivalent: 4 });
+    expect(f.writes[0]).toMatchObject({ inventoryId: 55, quantity: 6, unit: "قطعة", lotTrackingToken: "LOT-TEST" });
+    expect(f.state.needs[0]).toMatchObject({ catalogItemId: null, requested: 4, unit: "حبة" });
+  });
+  it("declares usage and returns against the original physical delivery when the approved replacement has no catalog", async () => {
+    vi.stubEnv("CATALOG_ENABLED", "false");
+    try {
+      const demo = createDemo();
+      const a = await demo.service.assign(1, { ...(await demo.store.read()).tickets[0], teamId: 21 });
+      let returned = 0;
+      const command = async (operationKey?: string) => { const revision = (await demo.store.read()).assignments[0].revision; return { assignmentId: a.id, expectedRevision: revision, operationKey: operationKey ?? `op-${revision}` }; };
+      const service = new MaintenanceTeamTicketService({ read: () => demo.store.read(), transaction: work => demo.store.transaction((state, effects) => work(state, { ...effects,
+        issueNeed: async () => [{ deliveryId: 91, deliveryNumber: "DLV-MANUAL-ALT", lotId: 14, inventoryTransactionId: 92, catalogItemId: null, warehouseId: 20, quantity: 6, unit: "متر", receivedById: 3, originalEquivalent: 4, replacementPlanId: 5, replacementName: "بديل نصي معتمد" }],
+        returnToWarehouse: async input => { returned++; expect(input.sourceDeliveryId).toBe(91); expect(input.quantity).toBe(1); return { returnId: 901, returnNumber: "RTN-MANUAL-ALT", quantity: input.quantity }; },
+      })) });
+      await service.requestMaterials(3, await command(), [{ name: "طلب مادة نصي", unit: "حبة", quantity: 4 }]);
+      const need = (await demo.store.read()).needs[0];
+      await service.issueByWarehouse(2, await command(), need.id, 3, { mode: "fifo" }, 55);
+      vi.stubEnv("CATALOG_ENABLED", "true");
+      await service.submitOutcome(3, await command(), "fixed", { note: "تم الإصلاح", usages: [], physicalUsages: [{ deliveryId: 91, used: 5 }] });
+      const declared = await demo.store.read();
+      // One physical unit cannot be rounded into 0.667 original units. The
+      // return nevertheless uses its actual delivery unit, without projection.
+      expect(() => deliveryOriginalEquivalent(declared.deliveries[0], 1)).toThrow("دقيقة");
+      expect(deliveryOriginalEquivalent(declared.deliveries[0], 3)).toBe(2);
+      expect(remainingReturn(declared, need.id)).toBe(1);
+      await service.confirmReturn(2, await command(), need.id);
+      const state = await demo.store.read();
+      expect(returned).toBe(1); expect(state.deliveries[0]).toMatchObject({ used: 5, returned: 1, replacementPlanId: 5 });
+      expect(state.needs[0]).toMatchObject({ catalogItemId: null, requested: 4, unit: "حبة" });
+      expect(issued(state, need.id)).toBe(4); expect(remainingReturn(state, need.id)).toBe(0);
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("manually issues a valid three-piece alternative plus two original units without altering the need", async () => {
     const f=fixture(); facts.alternativeStock=5; facts.originalStock=2;
     const result=await f.gateway.issueNeed(20,{operationKey:"manual-mixed",ticketId:100,ticketNumber:"MT-TEST",warehouseId:22,catalogItemId:9,quantity:4,unit:"حبة",receiverId:3,location:{siteId:1,sectionId:2},selection:{mode:"manual",lots:[{lotId:14,quantity:3},{lotId:114,quantity:2}]}});

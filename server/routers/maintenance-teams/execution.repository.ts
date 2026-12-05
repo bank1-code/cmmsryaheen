@@ -179,7 +179,7 @@ export async function loadExecution(
   const replacementBySource = await loadReplacementFulfillments(tx,
     supplies.filter(s => s.sourceKind === "purchase").map(s => num(s.sourceId)));
   const equivalentByDelivery = new Map<number, number>();
-  const replacementDelivery = new Map<number, { replacementPlanId: number; replacementName: string; physicalUnit: string; physicalCatalogItemId: number }>();
+  const replacementDelivery = new Map<number, { replacementPlanId: number; replacementName: string; physicalUnit: string; physicalCatalogItemId: number | null }>();
   const equivalentBySupply = new Map<number, number>();
   const replacementSupply = new Map<number, { physicalUnit: string; replacementName: string }>();
   const transferIds = supplies.filter(s => s.sourceKind === "transfer").map(s => num(s.sourceId));
@@ -192,7 +192,7 @@ export async function loadExecution(
     for (const source of supplies.filter(s => s.sourceKind === "purchase")) {
       const need = needs.find(n => num(n.id) === num(source.needId));
       for (const plan of limitReplacementSourceCoverage(replacementBySource.get(num(source.sourceId)) ?? [], String(source.linkedQuantity))) {
-        if (!need || plan.sourceCatalogItemId !== num(need.catalogItemId) || plan.originalUnit !== need.unitSnapshot
+        if (!need || (plan.sourceCatalogItemId != null && need.catalogItemId != null && plan.sourceCatalogItemId !== num(need.catalogItemId)) || plan.originalUnit !== need.unitSnapshot
           || plan.sourceTicketId !== num(r.ticketId) || plan.sourceTicketItemId !== num(r.ticketItemId))
           throw new TeamTicketError("CONFLICT", "تعويض المورد لا يطابق احتياج الفريق");
         let deliveredCoverage = BigInt(0), transferredCoverage = BigInt(0);
@@ -243,7 +243,7 @@ export async function loadExecution(
       need &&
       p.receivedAt &&
       num(p.receivedQuantity) * receiptFactor >= num(s.linkedQuantity) &&
-      num(p.catalogItemId) === num(need.catalogItemId) &&
+      (p.catalogItemId == null || need.catalogItemId == null || num(p.catalogItemId) === num(need.catalogItemId)) &&
       (p.unit === need.unitSnapshot || approval?.fromUnit === p.unit) &&
       (emergency
         ? emergency.approved && !["draft", "revision_needed", "rejected"].includes(p.poStatus)

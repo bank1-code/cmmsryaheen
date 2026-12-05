@@ -13,7 +13,7 @@ import type {
 export interface SimulatedLot {
   id: number;
   warehouseId: number;
-  catalogItemId: number;
+  catalogItemId: number | null;
   quantity: number;
   originalCost: number;
 }
@@ -23,7 +23,7 @@ interface PhysicalState {
     PhysicalDelivery & { returned: number; originalCost: number }
   >;
   supplies: Array<
-    SupplyResult & { warehouseId: number; catalogItemId: number; unit: string }
+    SupplyResult & { warehouseId: number; catalogItemId: number | null; unit: string }
   >;
   receipts: Array<{
     returnId: number;
@@ -78,8 +78,8 @@ export class MemoryStore implements Store {
     return run;
   }
   private gateway(p: PhysicalState): MaterialGateway {
-    const availability = async (warehouseId: number, catalogItemId: number) =>
-      p.lots
+    const availability = async (warehouseId: number, catalogItemId: number | null) =>
+      catalogItemId == null ? 0 : p.lots
         .filter(
           l =>
             l.warehouseId === warehouseId && l.catalogItemId === catalogItemId
@@ -97,6 +97,7 @@ export class MemoryStore implements Store {
       availability,
       issue: input =>
         once(input.operationKey, async () => {
+          if (input.catalogItemId == null) throw new TeamTicketError("INVALID", "استخدم منفذ مخزون فعلي صريح في اختبار المواد النصية؛ المحاكي لا يجمع الدفعات بلا كتالوج");
           if (
             this.failNextIssue ||
             this.failIssueForCatalog === input.catalogItemId
@@ -145,6 +146,7 @@ export class MemoryStore implements Store {
         }),
       transfer: input =>
         once(input.operationKey, async () => {
+          if (input.catalogItemId == null) throw new TeamTicketError("INVALID", "المحاكي يتطلب مصدر مخزون صريحًا للمواد النصية");
           const sourceWarehouseId = 10;
           if (
             input.destinationWarehouseId === sourceWarehouseId ||

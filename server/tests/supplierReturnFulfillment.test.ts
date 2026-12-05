@@ -13,6 +13,22 @@ const row = () => ({ planId: 5, caseId: 6, sourceItemId: 7, sourcePurchaseOrderI
   lotId: 14, trackingToken: "LOT-TEST", issueUnit: "قطعة", lotQuantity: "6" });
 beforeEach(() => { state.rows = [row()]; state.enabled = true; state.calls = []; state.error = null; });
 describe("approved supplier replacement fulfillment provenance", () => {
+  it("retains a manual plan's nullable identity and uses the real lot ratio", async () => {
+    state.rows = [{ ...row(), sourceCatalogItemId: null, catalogItemId: null,
+      replacementCatalogItemId: null, lotCatalogItemId: null, receiptCatalogItemId: null }];
+    const plan = (await loadReplacementFulfillments({} as any, [7])).get(7)![0];
+    expect(plan.sourceCatalogItemId).toBeNull(); expect(plan.catalogItemId).toBeNull();
+    expect(plan.replacementItemId).toBe(10); expect(plan.lots[0].lotId).toBe(14);
+    expect(replacementPhysicalToOriginal(plan, "3")).toBe("2.000");
+  });
+  it("keeps manual provenance after later coherent catalog linking but rejects conflicting real identities", async () => {
+    state.rows = [{ ...row(), catalogItemId: null, replacementCatalogItemId: 55, lotCatalogItemId: 55, receiptCatalogItemId: 55 }];
+    expect((await loadReplacementFulfillments({} as any, [7])).get(7)![0].catalogItemId).toBeNull();
+    state.rows[0].lotCatalogItemId = 56;
+    await expect(loadReplacementFulfillments({} as any, [7])).rejects.toThrow("غير متطابقة");
+    state.rows = [{ ...row(), catalogItemId: 0 }];
+    await expect(loadReplacementFulfillments({} as any, [7])).rejects.toThrow("غير متطابقة");
+  });
   it("converts from actual lot issue units rather than purchase units, without changing source identity", async () => {
     const map = await loadReplacementFulfillments({} as any, [7, 7]);
     const p = map.get(7)![0];

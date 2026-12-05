@@ -37,7 +37,7 @@ type MaterialTransferLinkSnapshot = {
   quantity: number;
   fromWarehouseId: number;
   toWarehouseId: number;
-  catalogItemId: number;
+  catalogItemId: number | null;
   originalQuantity?: number;
   replacementPlanId?: number;
   unit?: string;
@@ -67,7 +67,7 @@ function parseTransferLinkSnapshot(note: string | null | undefined): MaterialTra
       Number(value.quantity) <= 0 ||
       !Number.isInteger(value.fromWarehouseId) ||
       !Number.isInteger(value.toWarehouseId) ||
-      !Number.isInteger(value.catalogItemId)
+      (value.catalogItemId != null && !Number.isInteger(value.catalogItemId))
     ) {
       return null;
     }
@@ -81,7 +81,7 @@ function parseTransferLinkSnapshot(note: string | null | undefined): MaterialTra
       quantity: Number(value.quantity),
       fromWarehouseId: Number(value.fromWarehouseId),
       toWarehouseId: Number(value.toWarehouseId),
-      catalogItemId: Number(value.catalogItemId),
+      catalogItemId: value.catalogItemId == null ? null : Number(value.catalogItemId),
       ...(value.originalQuantity != null && { originalQuantity: Number(value.originalQuantity), replacementPlanId: Number(value.replacementPlanId), unit: String(value.unit ?? "") }),
     };
   } catch {
@@ -158,10 +158,8 @@ export class Pmv2WarehouseTransferHandoffService {
     if (context.status !== "waiting_warehouse") {
       throw new Pmv2WarehouseTransferHandoffError("بند طلب المواد لم يعد بانتظار تحويل المستودع");
     }
-    if (context.catalogItemId == null) {
-      throw new Pmv2WarehouseTransferHandoffError("لا يمكن بدء تحويل قبل ربط المادة بصنف معروف في الدليل");
-    }
     const replacements=(await loadPmv2Replacements(db,[requestItemId])).get(requestItemId)??[];
+    if (context.catalogItemId == null && !replacements.length) throw new Pmv2WarehouseTransferHandoffError("اختر سجل المصدر والدفعة من نموذج التحويل العام لهذه المادة النصية");
 
     let mainWarehouse;
     let teamWarehouse;
@@ -170,14 +168,14 @@ export class Pmv2WarehouseTransferHandoffService {
       [mainWarehouse, teamWarehouse, catalogItem] = await Promise.all([
         currentWarehouseAdapter.requireSingleActiveMainWarehouse(),
         currentWarehouseAdapter.requireActiveWarehouse(context.teamWarehouseId),
-        replacements.length ? currentCatalogAdapter.getItemsByIds([context.catalogItemId]).then(items=>items[0]??{nameAr:context.itemNameSnapshot,nameEn:"",unit:context.unitSnapshot,isActive:false}) : currentCatalogAdapter.requireActiveItem(context.catalogItemId),
+        context.catalogItemId == null ? Promise.resolve({nameAr:context.itemNameSnapshot,nameEn:"",unit:context.unitSnapshot,isActive:false}) : replacements.length ? currentCatalogAdapter.getItemsByIds([context.catalogItemId]).then(items=>items[0]??{nameAr:context.itemNameSnapshot,nameEn:"",unit:context.unitSnapshot,isActive:false}) : currentCatalogAdapter.requireActiveItem(context.catalogItemId),
       ]);
     } catch (error) {
       mapExternalReferenceError(error);
     }
 
     const availability = catalogItem!.isActive ? await currentInventoryAdapter.getCatalogAvailability(
-      context.catalogItemId,
+      context.catalogItemId!,
       mainWarehouse!.id,
     ) : {catalogItemId:context.catalogItemId,warehouseId:mainWarehouse!.id,inventoryId:null,availableQuantity:0,unit:context.unitSnapshot,lotsRequired:true,ambiguous:false};
     if (availability.ambiguous) {
@@ -198,8 +196,8 @@ export class Pmv2WarehouseTransferHandoffService {
     const requestedQuantity = Number(context.requestedQuantity || 0);
     const issuedToTeamQuantity = Number(context.issuedToTeamQuantity || 0);
     const remainingQuantity = roundQuantity(requestedQuantity - issuedToTeamQuantity);
-    const replacementCatalogs=await currentCatalogAdapter.getItemsByIds(replacements.map(({plan})=>plan.catalogItemId));
-    if(replacements.some(({plan})=>!replacementCatalogs.some(item=>item.id===plan.catalogItemId&&item.isActive))) throw new Pmv2WarehouseTransferHandoffError("صنف البديل غير نشط حاليًا؛ راجع تعريف الصنف قبل التحويل");
+    const replacementCatalogs=await currentCatalogAdapter.getItemsByIds(replacements.flatMap(({plan})=>plan.catalogItemId == null ? [] : [plan.catalogItemId]));
+    if(replacements.some(({plan})=>plan.catalogItemId != null && !replacementCatalogs.some(item=>item.id===plan.catalogItemId&&item.isActive))) throw new Pmv2WarehouseTransferHandoffError("صنف البديل غير نشط حاليًا؛ راجع تعريف الصنف قبل التحويل");
     const stock=await loadPmv2ReplacementStock(db,replacements,[mainWarehouse!.id]);
     const replacementLotIds=new Set(replacements.flatMap(({plan})=>plan.lots.map(lot=>lot.lotId)));
     const originalLots=availability.inventoryId ? (await currentInventoryAdapter.listAvailableLots(availability.inventoryId)).filter(lot=>!replacementLotIds.has(lot.id)) : [];
@@ -273,9 +271,6 @@ export class Pmv2WarehouseTransferHandoffService {
     const initialContext = await loadRequestItemContext(db, requestItemId);
     if (!initialContext) {
       throw new Pmv2WarehouseTransferHandoffError("بند طلب المواد غير موجود");
-    }
-    if (initialContext.catalogItemId == null) {
-      throw new Pmv2WarehouseTransferHandoffError("لا يمكن ربط تحويل بمادة غير معروفة في الدليل");
     }
     if (initialContext.status !== "waiting_warehouse" && initialContext.status !== "issued_to_team") {
       throw new Pmv2WarehouseTransferHandoffError("حالة بند طلب المواد لا تسمح بربط تحويل مستودع في هذه الخطوة");

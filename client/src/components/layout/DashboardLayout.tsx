@@ -48,6 +48,7 @@ import { KeyRound, Eye, EyeOff } from "lucide-react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from '@/components/layout/DashboardLayoutSkeleton';
 import { trpc } from "@/lib/trpc";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useTranslation } from "@/contexts/LanguageContext";
 import LanguageSwitcher from "@/components/common/LanguageSwitcher";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
@@ -324,6 +325,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
 // ─── Inner Component ──────────────────────────────────────────────────────────
 function DashboardLayoutContent({ children, setSidebarWidth }: { children: React.ReactNode; setSidebarWidth: (w: number) => void }) {
+  const { catalogEnabled, isLoading: modeLoading } = useCatalogMode();
   const { user, authenticatedUser, isReadOnly, logout, loading: authLoading } = useAuth();
   const [location, setLocation] = useLocation();
   const { state, toggleSidebar, isMobile, setOpenMobile } = useSidebar();
@@ -595,7 +597,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
 
   // Prevent direct-URL access to modules explicitly removed from the derived roles.
   const approvedDocumentsAccess = canReadApprovedPricingDocuments(user);
-  const canAccessCurrentPath = !authLoading && (location.split(/[?#]/, 1)[0] === SYSTEM_USAGE_PATH
+  const canAccessCurrentPath = !authLoading && (modeLoading || catalogEnabled || !/^\/catalog(?:\/|$)/.test(location)) && (location.split(/[?#]/, 1)[0] === SYSTEM_USAGE_PATH
     ? systemUsageAccess
     : location.split(/[?#]/, 1)[0] === RETURNS_CENTER_PATH
     ? returnsCenterAccess
@@ -603,7 +605,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
       ? canRoleAccessPath(authenticatedUser?.role ?? role, location)
       : canRoleAccessPath(role, location) || approvedPricingDocumentPageAllowed(user, location));
   useEffect(() => {
-    if (authLoading || canAccessCurrentPath) return;
+    if (authLoading || modeLoading || canAccessCurrentPath) return;
     const fallback = role === "technician"
       ? "/scheduled-maintenance/my-tasks"
       : role === "gate_security" ? "/gate-security"
@@ -613,7 +615,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
         : isBusinessGuardedRole(role) ? businessHomePath(role)
         : role === "construction_procurement_manager" ? "/tickets?tab=construction" : "/tickets";
     setLocation(fallback);
-  }, [authLoading, canAccessCurrentPath, location, role, setLocation]);
+  }, [authLoading, modeLoading, canAccessCurrentPath, location, role, setLocation]);
 
   // ── Build visible sections with translated labels ──
   const permittedSections = useMemo(() => {
@@ -623,12 +625,13 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
         ...s,
         label: getNestedValue(t, s.labelKey),
         items: s.items
+          .filter(item => catalogEnabled || item.path !== "/catalog")
           .filter(item => canSeeItem(item, role) && canRoleAccessPath(role, item.path) && (item.path !== RETURNS_CENTER_PATH || returnsCenterAccess) && (item.path !== SYSTEM_USAGE_PATH || systemUsageAccess)
             || approvedDocumentsAccess && item.path === "/documents")
           .map(item => ({ ...item, label: getNestedValue(t, item.labelKey) })),
       }))
       .filter(s => s.items.length > 0);
-  }, [t, role, approvedDocumentsAccess, returnsCenterAccess, systemUsageAccess]);
+  }, [t, role, approvedDocumentsAccess, returnsCenterAccess, systemUsageAccess, catalogEnabled]);
 
   const permittedItemsByPath = useMemo(() => new Map(
     permittedSections.flatMap(section => section.items).map(item => [item.path, item]),

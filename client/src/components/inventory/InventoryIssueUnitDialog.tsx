@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -67,6 +68,7 @@ export function InventoryIssueUnitDialog({
   onClose: () => void;
 }) {
   const utils = trpc.useUtils();
+  const { catalogEnabled } = useCatalogMode();
   const [issueUnit, setIssueUnit] = useState("");
   const [factorText, setFactorText] = useState("");
   const [preview, setPreview] = useState<{
@@ -76,7 +78,7 @@ export function InventoryIssueUnitDialog({
   const [pending, setPending] = useState<"preview" | "confirm" | null>(null);
   const [error, setError] = useState("");
   const units = trpc.catalog.units.list.useQuery(undefined, {
-    enabled: mode === "approve",
+    enabled: mode === "approve" && catalogEnabled,
   });
   const approve = trpc.inventory.approveIssueUnitConversion.useMutation();
   const match = trpc.inventory.matchCatalogIssueUnit.useMutation();
@@ -185,7 +187,7 @@ export function InventoryIssueUnitDialog({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="inventory-issue-unit">وحدة الصرف</Label>
-                <Select
+                {!catalogEnabled ? <Input id="inventory-issue-unit" maxLength={50} value={issueUnit} disabled={isPending} onChange={e => { setIssueUnit(e.target.value); resetPreview(); }} /> : <Select
                   value={issueUnit}
                   onValueChange={value => {
                     setIssueUnit(value);
@@ -203,7 +205,7 @@ export function InventoryIssueUnitDialog({
                       </SelectItem>
                     ))}
                   </SelectContent>
-                </Select>
+                </Select>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="inventory-issue-factor">معامل التحويل</Label>

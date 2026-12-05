@@ -8,6 +8,11 @@ import {
   pmv2Teams,
 } from "../../../drizzle/schema";
 import { getDb } from "../../_core/db/client";
+import { isCatalogEnabled } from "../../_core/catalog-mode";
+import { physicalInventoryAvailability } from "./physical-inventory";
+import { isCatalogOptionalRequest } from "./optional-request";
+import { loadPhysicalPurchaseSources, restrictPhysicalStockToPurchase } from "./physical-purchase-provenance";
+import { loadPmv2Replacements, loadPmv2ReplacementStock, planPmv2Fulfillment } from "./replacement-coverage";
 import { createNotification } from "../../_core/db/notifications";
 import {
   currentCatalogAdapter,
@@ -35,6 +40,7 @@ type MaterialRouteDecisionSnapshot = {
   unit: string;
   teamWarehouseId: number;
   inventoryId: number | null;
+  catalogOptional?: boolean;
   availableQuantity: number | null;
   shortageQuantity: number;
   lotsRequired: boolean;
@@ -78,6 +84,7 @@ function parseMaterialRouteDecision(note: string | null | undefined): MaterialRo
       unit: String(parsed.unit || ""),
       teamWarehouseId: Number(parsed.teamWarehouseId || 0),
       inventoryId: parsed.inventoryId == null ? null : Number(parsed.inventoryId),
+      catalogOptional: parsed.catalogOptional === true,
       availableQuantity: parsed.availableQuantity == null ? null : Number(parsed.availableQuantity),
       shortageQuantity,
       lotsRequired: Boolean(parsed.lotsRequired),
@@ -166,7 +173,72 @@ async function loadLatestRequestRouteDecision(db: any, taskItemId: number, reque
  * stock-routing rules are recalculated from live Team-Warehouse stock.
  */
 export class Pmv2MaterialIdentityResolutionService {
+  async usesPhysicalInventory(requestItemId: number) {
+    const db = await requireDb();
+    const context = await loadUnlistedContext(db, requestItemId);
+    return !!context && context.catalogItemId == null && await isCatalogOptionalRequest(db, Number(context.taskItemId), requestItemId);
+  }
+
+  async searchInventory(requestItemId: number, search = "") {
+    const db = await requireDb();
+    const context = await loadUnlistedContext(db, requestItemId);
+    if (!context || context.status !== "waiting_warehouse") throw new Pmv2MaterialIdentityResolutionError("طلب المواد غير متاح للاختيار");
+    if (isCatalogEnabled() && !(await isCatalogOptionalRequest(db, Number(context.taskItemId), requestItemId))) throw new Pmv2MaterialIdentityResolutionError("هذا الطلب لا يستخدم تعريف المخزون المباشر");
+    const term = `%${search.trim().replace(/[!%_]/g, character => "!" + character)}%`;
+    const [rows] = await db.execute(sql`SELECT i.id,i.itemName AS name,i.internalCode AS code,
+      COALESCE(NULLIF(i.issueUnit,''),i.unit) AS unit,i.quantity
+      FROM inventory i INNER JOIN warehouses w ON w.id=i.warehouseId
+      WHERE i.warehouseId=${context.teamWarehouseId} AND w.isActive=1 AND i.isFrozen=0 AND i.quantity>0
+      AND (i.itemName LIKE ${term} ESCAPE '!' OR i.internalCode LIKE ${term} ESCAPE '!') ORDER BY i.id LIMIT 50`);
+    return { inventoryChoices: Array.isArray(rows) ? rows : [], items: [] };
+  }
+
+  async resolveInventory(actorUserId: number, input: { requestItemId: number; inventoryId: number }) {
+    const db = await requireDb();
+    return db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT id FROM pmv2_material_request_items WHERE id=${input.requestItemId} FOR UPDATE`);
+      const context = await loadUnlistedContext(tx, input.requestItemId);
+      if (!context || context.status !== "waiting_warehouse" || context.catalogItemId != null || context.itemStatus !== "waiting_material" || context.itemResult !== "needs_material" || ["cancelled","completed"].includes(context.taskStatus))
+        throw new Pmv2MaterialIdentityResolutionError("احتياج المواد لم يعد متاحًا لاختيار المخزون");
+      await tx.execute(sql`SELECT id FROM pmv2_task_items WHERE id=${context.taskItemId} FOR UPDATE`);
+      const [actors] = await tx.execute(sql`SELECT id FROM users WHERE id=${actorUserId} AND isActive=1 AND role IN ('owner','admin','warehouse') FOR UPDATE`);
+      if (!Array.isArray(actors) || actors.length !== 1) throw new Pmv2MaterialIdentityResolutionError("الإجراء للمستودع المخوّل فقط");
+      await tx.execute(sql`SELECT id FROM inventory WHERE id=${input.inventoryId} FOR UPDATE`);
+      const purchaseSources = (await loadPhysicalPurchaseSources(tx, [input.requestItemId])).get(input.requestItemId) ?? [];
+      const actualStock = await physicalInventoryAvailability(tx, input.inventoryId, Number(context.teamWarehouseId));
+      const stock = restrictPhysicalStockToPurchase(actualStock, purchaseSources);
+      const route = await loadLatestRequestRouteDecision(tx, Number(context.taskItemId), input.requestItemId);
+      if (!route || route.snapshot.catalogItemId != null) throw new Pmv2MaterialIdentityResolutionError("قرار احتياج المواد غير متطابق");
+      const [pendingPurchase] = await tx.execute(sql`SELECT k.id FROM pmv2_material_purchase_links k
+        INNER JOIN purchase_order_items i ON i.id=k.purchaseOrderItemId AND i.purchaseOrderId=k.purchaseOrderId
+        WHERE k.materialRequestItemId=${input.requestItemId}
+        AND i.status NOT IN ('delivered_to_warehouse','delivered_to_requester','cancelled','purchase_cancelled','rejected') LIMIT 1`);
+      if (Array.isArray(pendingPurchase) && pendingPurchase.length) throw new Pmv2MaterialIdentityResolutionError("استكمل الاستلام أو إلغاء الشراء المرتبط قبل اعتماد المخزون الفعلي للاحتياج");
+      if (isCatalogEnabled() && !route.snapshot.catalogOptional) throw new Pmv2MaterialIdentityResolutionError("هذا الطلب لا يستخدم تعريف المخزون المباشر");
+      const quantity = Number(route.snapshot.requestedQuantity);
+      const originalUnit = String(context.unitSnapshot || "").trim();
+      const replacements = (await loadPmv2Replacements(tx, [input.requestItemId])).get(input.requestItemId) ?? [];
+      if (!replacements.length && stock.unit !== originalUnit) throw new Pmv2MaterialIdentityResolutionError("وحدة المخزون تختلف عن وحدة الاحتياج؛ راجع الوصف والكمية والوحدة قبل التنفيذ");
+      const replacementStock = await loadPmv2ReplacementStock(tx, replacements, [Number(context.teamWarehouseId)]);
+      const replacementLotIds = new Set(replacements.flatMap(({ plan }) => plan.lots.map(lot => lot.lotId)));
+      const fulfillment = planPmv2Fulfillment({ requiredOriginal: quantity, originalUnit,
+        originalStock: stock.unit === originalUnit ? stock.lots.filter(lot => !replacementLotIds.has(lot.id)).map(lot => ({ lotId: lot.id, inventoryId: input.inventoryId, warehouseId: Number(context.teamWarehouseId), catalogItemId: actualStock.catalogItemId, unit: stock.unit, quantity: lot.quantity, lotCode: lot.lotCode, trackingToken: lot.trackingToken })) : [],
+        replacements: replacements.map(replacement => ({ replacement, stock: replacement.plan.lots.map(lot => replacementStock.get(`${context.teamWarehouseId}:${lot.lotId}`)).filter((lot): lot is NonNullable<typeof lot> => !!lot) })) });
+      if (!fulfillment.complete) throw new Pmv2MaterialIdentityResolutionError("دفعات المخزون أو البديل المعتمد لا تغطي كامل الاحتياج بوحداته الأصلية؛ راجع مصدر الدفعات والنسبة المعتمدة");
+      const note = { ...route.snapshot, route: "team_inventory", inventoryId: input.inventoryId,
+        catalogItemId: null, itemNameSnapshot: context.itemNameSnapshot, unit: originalUnit, availableQuantity: quantity,
+        shortageQuantity: 0, lotsRequired: true, materialRequestId: null, materialRequestItemId: null,
+        physicalRequestItemId: input.requestItemId };
+      await tx.update(pmv2MaterialRequestItems).set({ status: "cancelled" }).where(eq(pmv2MaterialRequestItems.id, input.requestItemId));
+      const insert = await tx.insert(pmv2ItemActions).values({ taskItemId: context.taskItemId, visitId: context.visitId,
+        action: MATERIAL_ROUTE_DECISION_ACTION, note: JSON.stringify(note), performedById: actorUserId });
+      await writePmv2AuditWithDb(tx, { actorUserId, action: "physical_material_inventory_selected", entity: "material_request_item", entityId: input.requestItemId,
+        oldValues: { itemName: context.itemNameSnapshot, unit: context.unitSnapshot }, newValues: { inventoryId: input.inventoryId, warehouseId: context.teamWarehouseId, quantity, unit: stock.unit } });
+      return { routeDecisionActionId: Number(insert[0]?.insertId), inventoryId: input.inventoryId };
+    });
+  }
   async searchCandidates(requestItemId: number, query = "") {
+    if (!isCatalogEnabled()) throw new Pmv2MaterialIdentityResolutionError("مطابقة الكتالوج متوقفة مؤقتًا");
     if (!Number.isInteger(requestItemId) || requestItemId <= 0) {
       throw new Pmv2MaterialIdentityResolutionError("مرجع بند طلب المادة غير صالح");
     }
@@ -243,6 +315,7 @@ export class Pmv2MaterialIdentityResolutionService {
     input: { requestItemId: number; catalogItemId: number; requestedQuantity?: number },
     auditContext?: { ipAddress?: string; userAgent?: string },
   ) {
+    if (!isCatalogEnabled()) throw new Pmv2MaterialIdentityResolutionError("مطابقة الكتالوج متوقفة مؤقتًا");
     const requestItemId = Number(input.requestItemId);
     const catalogItemId = Number(input.catalogItemId);
     if (![requestItemId, catalogItemId].every((value) => Number.isInteger(value) && value > 0)) {

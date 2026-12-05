@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useYourWorkReturn } from "@/hooks/useYourWorkReturn";
 import { printInventoryLabels } from "@/lib/printInventoryLabels";
 import { ReceiptConversionFields } from "@/components/inventory/ReceiptConversionFields";
@@ -184,6 +185,7 @@ export default function WarehouseReceiveV2() {
 }
 
 function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { poId: number | null; invoiceNumberParam: string | null; purchaseOrderIds?: number[] }) {
+  const { catalogEnabled } = useCatalogMode();
   const { isFromYourWork, backToYourWork, backLabel } = useYourWorkReturn();
   const [, navigate] = useLocation();
   // ── State ──────────────────────────────────────────────────
@@ -236,7 +238,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
       limit: 5,
     },
     {
-      enabled: step === "review" && !isNewSupplier && (supplierSearchName.length >= 2 || !!invoiceData.vendorTaxNumber?.trim()),
+      enabled: catalogEnabled && step === "review" && !isNewSupplier && (supplierSearchName.length >= 2 || !!invoiceData.vendorTaxNumber?.trim()),
     },
   );
 
@@ -446,8 +448,8 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
   const generateBarcodesMut = trpc.warehouseReceiptsV2.generateItemBarcodes.useMutation();
 
   const generateBarcodeForItem = async (index: number) => {
-    const result = await generateBarcodeMut.mutateAsync();
-    updateItem(index, { manufacturerBarcode: result.barcode });
+    const result = await generateBarcodesMut.mutateAsync({ count: 1 });
+    updateItem(index, { manufacturerBarcode: result.barcodes[0] });
   };
 
   // ── Helpers ────────────────────────────────────────────────
@@ -479,6 +481,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
   const rematchSupplierSku = async (index: number, itemSnapshot: ReceiveItem, supplierItemCode: string, version: number) => {
     const code = supplierItemCode.trim();
     if (!selectedSupplier || !code) return;
+    if (!catalogEnabled) return;
     if (itemSnapshot.catalogLinkSource === "po" || itemSnapshot.catalogLinkSource === "user") return;
 
     setSkuMatchingIndex(index);
@@ -565,6 +568,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
     });
 
     const code = value.trim();
+    if (!catalogEnabled) return;
     if (current.isNewCatalogItem) {
       skuMatchTimersRef.current.delete(index);
       return;
@@ -574,7 +578,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
       return;
     }
     // هوية PO أو اختيار المستخدم أقوى من SKU؛ لا نكتب فوق قرار مؤكد.
-    if (current.catalogLinkSource === "po" || current.catalogLinkSource === "user") return;
+    if (!catalogEnabled || current.catalogLinkSource === "po" || current.catalogLinkSource === "user") return;
 
     const snapshot: ReceiveItem = {
       ...current,
@@ -604,7 +608,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
   };
 
   const hasDiscrepancy = items.some(i => i.hasDiff);
-  const undecidedCatalogIndexes = items.reduce<number[]>((indexes, item, index) => {
+  const undecidedCatalogIndexes = !catalogEnabled ? [] : items.reduce<number[]>((indexes, item, index) => {
     if (!item.linkedItemId && !item.isNewCatalogItem) indexes.push(index);
     return indexes;
   }, []);
@@ -662,6 +666,11 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
   };
 
   const handleReviewNext = async () => {
+    if (!catalogEnabled) {
+      if (!invoiceData.vendorName?.trim()) { toast.error("اسم المورد مطلوب"); return; }
+      setStep("items");
+      return;
+    }
     if (isNewSupplier) {
       if (!invoiceData.vendorName?.trim()) {
         toast.error("اكتب اسم المورد قبل تحديد أنه مورد جديد");
@@ -759,7 +768,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
     // إما Catalog Item موجود، أو "صنف جديد". علامة الصنف الجديد نفسها لا
     // تمنع الاستلام؛ هي فقط تحفظ قرار الـMaster Data للخطوة 2B-5.
     const undecidedCatalogItem = items.find(i => !i.linkedItemId && !i.isNewCatalogItem);
-    if (undecidedCatalogItem) {
+    if (catalogEnabled && undecidedCatalogItem) {
       toast.error(`احسم مطابقة الكتالوج للصنف: ${undecidedCatalogItem.itemName}`, {
         description: 'اختر صنفاً موجوداً من الاقتراحات/البحث، أو فعّل «صنف جديد».',
       });
@@ -767,7 +776,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
     }
 
     const contradictoryCatalogItem = items.find(i => i.linkedItemId && i.isNewCatalogItem);
-    if (contradictoryCatalogItem) {
+    if (catalogEnabled && contradictoryCatalogItem) {
       toast.error(`قرار كتالوج متعارض للصنف: ${contradictoryCatalogItem.itemName}`);
       return;
     }
@@ -791,8 +800,8 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
       vendorName:       invoiceData.vendorName,
       vendorNameEn:     invoiceData.vendorNameEn,
       vendorTaxNumber:  invoiceData.vendorTaxNumber,
-      catalogSupplierId: selectedSupplier?.id,
-      isNewSupplier,
+      catalogSupplierId: catalogEnabled ? selectedSupplier?.id : undefined,
+      isNewSupplier: catalogEnabled && isNewSupplier,
       invoiceNumber:    invoiceData.invoiceNumber,
       invoiceDate:      invoiceData.invoiceDate,
       subtotal:         invoiceData.subtotal,
@@ -807,9 +816,9 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
       items: items.map(i => ({
         purchaseOrderItemId: i.purchaseOrderItemId || undefined,
         inventoryId:         i.inventoryId,
-        linkedItemId:        i.linkedItemId,
+        linkedItemId:        catalogEnabled ? i.linkedItemId : (i.catalogLinkSource === "po" ? i.linkedItemId : undefined),
         supplierItemCode:    i.supplierItemCode,
-        isNewCatalogItem:    !!i.isNewCatalogItem,
+        isNewCatalogItem:    catalogEnabled && !!i.isNewCatalogItem,
         itemName:            i.itemName,
         itemName_ar:         i.itemName_ar,
         itemName_en:         i.itemName_en,
@@ -1075,7 +1084,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
 
                 {/* 2B-2 — Supplier Master resolution. AI/OCR يقرأ الاسم، والخوارزمية
                     ترتب الموردين الأقرب، والمستخدم يؤكد أو يحدد «مورد جديد». */}
-                <div className="col-span-2 rounded-lg border bg-muted/20 p-3 space-y-3">
+                {catalogEnabled && <div className="col-span-2 rounded-lg border bg-muted/20 p-3 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-medium flex items-center gap-1.5">
@@ -1152,7 +1161,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
                       سيتم إنشاء Supplier Candidate بعد تأكيد الاستلام، ولن يتوقف المخزون بانتظار اعتماده.
                     </div>
                   )}
-                </div>
+                </div>}
 
                 <Field label="رقم الفاتورة">
                   <Input value={invoiceData.invoiceNumber || ""} onChange={e => setInvoiceData(p => ({ ...p, invoiceNumber: e.target.value }))} placeholder="INV-001" dir="ltr" />
@@ -1326,10 +1335,10 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
                 {invoiceData.vendorName && (
                   <SummaryRow label="اسم المورد في الفاتورة" value={invoiceData.vendorName} />
                 )}
-                <SummaryRow
+                {catalogEnabled && <SummaryRow
                   label="هوية المورد"
                   value={isNewSupplier ? "مورد جديد — بانتظار مراجعة الكتالوج" : (selectedSupplier?.nameAr || "غير محدد")}
-                />
+                />}
                 {invoiceData.invoiceNumber && (
                   <SummaryRow label="رقم الفاتورة" value={invoiceData.invoiceNumber} mono />
                 )}
@@ -1429,6 +1438,7 @@ function ReceiveItemCard({ item, index, poCandidates, linkedElsewhereIds, onUpda
   onLink:   (inv: any) => void;
   onDelete?: () => void;
 }) {
+  const { catalogEnabled } = useCatalogMode();
   const [catalogMatchMode, setCatalogMatchMode] = useState<"smart" | "manual">("smart");
   const [catalogSearch, setCatalogSearch] = useState("");
 
@@ -1445,7 +1455,7 @@ function ReceiveItemCard({ item, index, poCandidates, linkedElsewhereIds, onUpda
       offset: 0,
     },
     {
-      enabled: catalogMatchMode === "manual" && catalogSearch.trim().length >= 2,
+      enabled: catalogEnabled && catalogMatchMode === "manual" && catalogSearch.trim().length >= 2,
     },
   );
 
@@ -1572,6 +1582,7 @@ function ReceiveItemCard({ item, index, poCandidates, linkedElsewhereIds, onUpda
           ))}
         </div>
 
+        {catalogEnabled && <>
         {catalogDecisionError && (
           <div
             role="alert"
@@ -1813,6 +1824,7 @@ function ReceiveItemCard({ item, index, poCandidates, linkedElsewhereIds, onUpda
         </div>
         )}
 
+        </>}
         {/* الحقول */}
         {item.expanded && (
           <div className="space-y-3">

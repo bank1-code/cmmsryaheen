@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
@@ -26,7 +27,8 @@ import { toast } from "sonner";
 import { linkedWorkMessage } from "@shared/inventory-linked-work";
 
 type DraftLine = {
-  catalogItemId: number;
+  selectionId: number;
+  inventoryId?: number;
   name: string;
   quantity: number;
   siteId: string;
@@ -36,6 +38,7 @@ type DraftLine = {
 };
 export function PreparedIssueForm() {
   const { user } = useAuth();
+  const { catalogEnabled, isLoading:modeLoading, error:modeError } = useCatalogMode();
   const { language } = useTranslation();
   const text = operationalIssueText[language],
     t = operationalDispatchText[language];
@@ -56,14 +59,16 @@ export function PreparedIssueForm() {
   const selected = trpc.operationalIssues.preparedSelection.useQuery(
     {
       warehouseId: Number(warehouseId),
-      catalogItemIds: items.map(i => i.catalogItemId),
+      catalogItemIds: catalogEnabled ? items.map(i => i.selectionId) : [],
+      inventoryIds: catalogEnabled ? [] : items.map(i => i.selectionId),
     },
     { enabled: !!warehouseId && items.length > 0, retry: false }
   );
   const create = trpc.operationalIssues.createPrepared.useMutation();
+  useEffect(() => { setItems([]); setCatalog(false); setInventory(false); }, [catalogEnabled]);
   const stockFor = (id: number) => selected.data?.find(s => s.itemId === id);
   const fifoFor = (item: DraftLine) => {
-    const stock = stockFor(item.catalogItemId);
+    const stock = stockFor(item.selectionId);
     if (!stock || (item.source === "catalog" && stock.totalQuantity === 0))
       return { label: "", error: "" };
     if(stock.totalQuantity<item.quantity)return {label:language==="ar"?`المتاح ${stock.totalQuantity} ${stock.unit} — ينتظر تغطية عجز ${item.quantity-stock.totalQuantity} قبل الصرف`:`Shortage: ${item.quantity-stock.totalQuantity} ${stock.unit}; full issue waits for coverage`,error:""};
@@ -83,17 +88,18 @@ export function PreparedIssueForm() {
   };
   const add = async (id: number, name: string, source: DraftLine["source"]) => {
     try {
-      const current = await utils.client.operationalIssues.preparedSelection.query({ warehouseId: Number(warehouseId), catalogItemIds: [id] });
+      const current = await utils.client.operationalIssues.preparedSelection.query({ warehouseId: Number(warehouseId), catalogItemIds: catalogEnabled ? [id] : [], inventoryIds: catalogEnabled ? [] : [id] });
       const links = current.find(item => item.itemId === id)?.linkedWork || [];
       if (links.length) { toast.error(linkedWorkMessage(links)); return; }
     } catch (error) { toast.error(error instanceof Error ? error.message : text.error); return; }
     setItems(old =>
-      old.length >= 20 || old.some(i => i.catalogItemId === id)
+      old.length >= 20 || old.some(i => i.selectionId === id)
         ? old
         : [
             ...old,
             {
-              catalogItemId: id,
+              selectionId: id,
+              inventoryId: catalogEnabled ? undefined : id,
               name,
               source,
               quantity: 1,
@@ -116,7 +122,7 @@ export function PreparedIssueForm() {
     !selected.isFetching &&
     items.length > 0 &&
     items.every(i => {
-      const stock = stockFor(i.catalogItemId);
+      const stock = stockFor(i.selectionId);
       return (
         i.siteId &&
         i.sectionId &&
@@ -130,7 +136,8 @@ export function PreparedIssueForm() {
         ((i.source === "catalog" && stock.totalQuantity === 0) || stock.totalQuantity > 0)
       );
     });
-  if (options.isLoading) return <p>{text.load}</p>;
+  if (options.isLoading || modeLoading) return <p>{text.load}</p>;
+  if (modeError) return <p role="alert">{modeError.message}</p>;
   if (options.error) return <p role="alert">{options.error.message}</p>;
   if (!options.data?.ready) return <p role="status">{t.setup}</p>;
   return (
@@ -189,7 +196,7 @@ export function PreparedIssueForm() {
             >
               {t.inventory}
             </Button>
-            {canUseOperationalCatalog(user!.role) && (
+            {catalogEnabled && canUseOperationalCatalog(user!.role) && (
               <Button
                 variant="outline"
                 onClick={() => {
@@ -205,7 +212,7 @@ export function PreparedIssueForm() {
         <p className="text-sm text-muted-foreground">{t.fifo}</p>
         {items.map((item, index) => (
           <fieldset
-            key={item.catalogItemId}
+            key={item.selectionId}
             disabled={create.isPending}
             className="border rounded-lg p-4 space-y-3"
           >
@@ -224,11 +231,11 @@ export function PreparedIssueForm() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <div>
-                <Label htmlFor={`qty-${item.catalogItemId}`}>
-                  {text.quantity} ({stockFor(item.catalogItemId)?.unit || "—"})
+                <Label htmlFor={`qty-${item.selectionId}`}>
+                  {text.quantity} ({stockFor(item.selectionId)?.unit || "—"})
                 </Label>
                 <Input
-                  id={`qty-${item.catalogItemId}`}
+                  id={`qty-${item.selectionId}`}
                   type="number"
                   min={1}
                   max={2147483647}
@@ -246,16 +253,16 @@ export function PreparedIssueForm() {
                   value={
                     selected.isFetching
                       ? "…"
-                      : `${stockFor(item.catalogItemId)?.totalQuantity ?? "—"} ${stockFor(item.catalogItemId)?.unit || ""}`
+                      : `${stockFor(item.selectionId)?.totalQuantity ?? "—"} ${stockFor(item.selectionId)?.unit || ""}`
                   }
                 />
               </div>
               <div>
-                <Label htmlFor={`site-${item.catalogItemId}`}>
+                <Label htmlFor={`site-${item.selectionId}`}>
                   {text.site}
                 </Label>
                 <select
-                  id={`site-${item.catalogItemId}`}
+                  id={`site-${item.selectionId}`}
                   className="w-full h-9 border rounded-md bg-background"
                   value={item.siteId}
                   onChange={e =>
@@ -271,11 +278,11 @@ export function PreparedIssueForm() {
                 </select>
               </div>
               <div>
-                <Label htmlFor={`section-${item.catalogItemId}`}>
+                <Label htmlFor={`section-${item.selectionId}`}>
                   {text.section}
                 </Label>
                 <select
-                  id={`section-${item.catalogItemId}`}
+                  id={`section-${item.selectionId}`}
                   className="w-full h-9 border rounded-md bg-background"
                   disabled={!item.siteId}
                   value={item.sectionId}
@@ -305,10 +312,10 @@ export function PreparedIssueForm() {
                 />
               </div>
             </div>
-            {!!stockFor(item.catalogItemId)?.linkedWork?.length && (
-              <p role="alert" className="text-sm text-destructive">{linkedWorkMessage(stockFor(item.catalogItemId)!.linkedWork)}</p>
+            {!!stockFor(item.selectionId)?.linkedWork?.length && (
+              <p role="alert" className="text-sm text-destructive">{linkedWorkMessage(stockFor(item.selectionId)!.linkedWork)}</p>
             )}
-            {stockFor(item.catalogItemId)?.needsReview && (
+            {stockFor(item.selectionId)?.needsReview && (
               <p role="alert" className="text-destructive">
                 {text.stockReview}
               </p>
@@ -319,12 +326,12 @@ export function PreparedIssueForm() {
               </p>
             )}
             {fifoFor(item).error &&
-              !stockFor(item.catalogItemId)?.needsReview && (
+              !stockFor(item.selectionId)?.needsReview && (
                 <p role="alert" className="text-destructive">
                   {fifoFor(item).error}
                 </p>
               )}
-            {stockFor(item.catalogItemId)?.totalQuantity === 0 && (
+            {stockFor(item.selectionId)?.totalQuantity === 0 && (
               <p className="text-amber-700">{t.noStock}</p>
             )}
           </fieldset>
@@ -339,9 +346,10 @@ export function PreparedIssueForm() {
               warehouseId: Number(warehouseId),
               reason: reason.trim(),
               items: items.map(i => ({
-                catalogItemId: i.catalogItemId,
+                catalogItemId: i.inventoryId ? undefined : i.selectionId,
+                inventoryId: i.inventoryId,
                 quantity: i.quantity,
-                unit: stockFor(i.catalogItemId)!.unit,
+                unit: stockFor(i.selectionId)!.unit,
                 source: i.source,
                 siteId: Number(i.siteId),
                 sectionId: Number(i.sectionId),
@@ -379,7 +387,7 @@ export function PreparedIssueForm() {
             setInventory(false);
           }}
         />
-        {canUseOperationalCatalog(user!.role) && (
+        {catalogEnabled && canUseOperationalCatalog(user!.role) && (
           <CatalogPickerDialog
             open={catalog}
             onClose={() => setCatalog(false)}

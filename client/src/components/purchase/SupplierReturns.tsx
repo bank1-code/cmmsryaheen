@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { isDelegateRole } from "@shared/roles";
 import { isReturnsCenterReadOnly } from "@shared/returns-center";
 import { useEffect, useState } from "react";
@@ -19,6 +20,7 @@ const replacementStatus: Record<string, string> = {
 export function SupplierReturns({ centerMode = false, search = "", readOnly: requestedReadOnly = false }: {
   centerMode?: boolean; search?: string; readOnly?: boolean;
 } = {}) {
+  const { catalogEnabled, isLoading: catalogModeLoading, error: catalogModeError } = useCatalogMode();
   const { user, authenticatedUser } = useAuth();
   const readOnly = requestedReadOnly || isReturnsCenterReadOnly((authenticatedUser ?? user)?.role);
   const workParams = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
@@ -30,7 +32,7 @@ export function SupplierReturns({ centerMode = false, search = "", readOnly: req
   const [refundReference, setRefundReference] = useState<Record<number, string>>({});
   const [refundMethod, setRefundMethod] = useState<Record<number, "cash" | "transfer">>({});
   const [pickerCaseId, setPickerCaseId] = useState<number | null>(null);
-  const [replacement, setReplacement] = useState<Record<number, { id: number; name: string; unit: string; image: string; quantity: number }>>({});
+  const [replacement, setReplacement] = useState<Record<number, { id: number | null; name: string; unit: string; image: string; quantity: number }>>({});
   // Retain the key for an uncertain retry of the SAME payload, not for a new action.
   const [keys] = useState(() => new Map<string, string>());
   const status = trpc.supplierReturns.status.useQuery();
@@ -70,10 +72,12 @@ export function SupplierReturns({ centerMode = false, search = "", readOnly: req
     change.mutate({ ...command, operationKey: keys.get(identity)! } as Parameters<typeof change.mutate>[0]);
   };
   const selectReplacement = (row: any) => {
-    if (readOnly) return;
+    if (readOnly || catalogModeLoading || catalogModeError) return;
     const selected = replacement[row.id];
-    if (!selected?.id || !Number.isSafeInteger(selected.quantity) || selected.quantity <= 0) { toast.error("اختر صنفًا وكمية صحيحة"); return; }
-    const command = { caseId: Number(row.id), expectedRevision: Number(row.revision), catalogItemId: selected.id, quantity: selected.quantity };
+    if (!selected || !Number.isSafeInteger(selected.quantity) || selected.quantity <= 0 || selected.quantity > 1000000
+      || (catalogEnabled ? !selected.id : !selected.name.trim() || !selected.unit.trim())) { toast.error("حدد المادة البديلة ووحدتها وكمية صحيحة"); return; }
+    const command = { caseId: Number(row.id), expectedRevision: Number(row.revision), catalogItemId: catalogEnabled ? selected.id : null,
+      ...(!catalogEnabled ? { itemName: selected.name.trim(), unit: selected.unit.trim() } : {}), quantity: selected.quantity };
     const identity = JSON.stringify(command);
     if (!keys.has(identity)) keys.set(identity, crypto.randomUUID());
     chooseReplacement.mutate({ ...command, operationKey: keys.get(identity)! });
@@ -88,7 +92,7 @@ export function SupplierReturns({ centerMode = false, search = "", readOnly: req
   if (status.error) return <p role="alert">{status.error.message}</p>;
   if (!status.data?.enabled) return centerMode ? <p role="status" className="text-sm text-muted-foreground">متابعة مرتجعات المورد غير متاحة حاليًا.</p> : null;
   return <section className="space-y-3" aria-label="متابعة مرتجعات المورد">
-    {!readOnly && <CatalogPickerDialog open={pickerCaseId != null} onClose={() => setPickerCaseId(null)} onSelect={item => {
+    {catalogEnabled && !readOnly && <CatalogPickerDialog open={pickerCaseId != null} onClose={() => setPickerCaseId(null)} onSelect={item => {
       if (pickerCaseId != null) setReplacement(prev => ({ ...prev, [pickerCaseId]: {
         id: item.id, name: item.nameAr, unit: item.unit || "", image: item.primaryImageUrl || "", quantity: 1,
       } }));
@@ -143,11 +147,17 @@ export function SupplierReturns({ centerMode = false, search = "", readOnly: req
       </div>}
       {!readOnly && !row.closedAt && (row.resolution === "change_item" || row.resolution === "refund" && row.confirmedRefundId) && row.creatorDecision === "pending" && Number(row.creatorId) === user?.id && <div className="space-y-2 rounded-md border p-3">
         <p className="font-medium">اختر الصنف البديل قبل إنشاء طلب الشراء</p>
-        <Button variant="outline" onClick={() => setPickerCaseId(Number(row.id))}>اختيار من الكتالوج</Button>
+        {catalogEnabled ? <Button variant="outline" disabled={catalogModeLoading} onClick={() => setPickerCaseId(Number(row.id))}>اختيار من الكتالوج</Button> : <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">اكتب اسم البديل والطراز أو المواصفات المميزة ووحدته. تبقى قيمته واعتماداته ودفعات استلامه مرتبطة بهذا المرتجع.</p>
+          <Input aria-label="اسم ووصف المادة البديلة" placeholder="اسم البديل والطراز أو المواصفات" maxLength={300} disabled={catalogModeLoading}
+            value={replacement[row.id]?.name || ""} onChange={event => setReplacement(previous => ({ ...previous, [row.id]: { ...(previous[row.id] || { id: null, unit: "", image: "", quantity: 1 }), id: null, name: event.target.value } }))} />
+          <Input aria-label="وحدة المادة البديلة" placeholder="وحدة البديل" maxLength={50} disabled={catalogModeLoading}
+            value={replacement[row.id]?.unit || ""} onChange={event => setReplacement(previous => ({ ...previous, [row.id]: { ...(previous[row.id] || { id: null, name: "", image: "", quantity: 1 }), id: null, unit: event.target.value } }))} />
+        </div>}
         {replacement[row.id] && <div className="flex items-center gap-2 flex-wrap"><span>{replacement[row.id].name} — {replacement[row.id].unit}</span>
           <Input aria-label="كمية الصنف البديل" type="number" min={1} step={1} className="w-24" value={replacement[row.id].quantity}
             onChange={event => setReplacement(prev => ({ ...prev, [row.id]: { ...prev[row.id], quantity: Number(event.target.value) } }))} />
-          <Button disabled={chooseReplacement.isPending} onClick={() => selectReplacement(row)}>حفظ اختيار البديل</Button></div>}
+          <Button disabled={chooseReplacement.isPending || catalogModeLoading || !!catalogModeError} onClick={() => selectReplacement(row)}>حفظ اختيار البديل</Button></div>}
       </div>}
       {row.confirmedRefundId && <p className="text-emerald-800">تم تأكيد استرداد المبلغ: {Number(row.confirmedRefundAmount ?? row.originalPurchaseValue).toFixed(2)} ر.س — المرجع: {row.refundReference || "—"}</p>}
       {row.closedAt && <p className="text-emerald-800">{row.replacementPlanStatus === "received" ? "اكتملت متابعة المرتجع باستلام البديل." : "أُغلقت متابعة التعويض بعد استرداد المبلغ وقرار منشئ الطلب."}</p>}

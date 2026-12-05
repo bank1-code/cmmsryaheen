@@ -1,3 +1,5 @@
+import { isCatalogEnabled } from "../../_core/catalog-mode";
+import { optionalCatalogReference } from "../../_core/catalog-optional-references";
 import { readSeniorLinkedPurchaseOrder } from "../../services/purchase/senior-linked-read";
 import { purchaseReviewRoleSchema, isRoutedPurchaseItem } from "../../../shared/purchase-item-review";
 import { requirePurchaseReviewSelection, purchaseReviewRecipients, assertNoWholeOrderRevisionOfRoutedItems, assertRoutedPurchaseItemReady } from "../../services/purchase-review-routing";
@@ -414,6 +416,14 @@ async function assertValidCatalogItemLinks(
   items: Array<{ id?: number; catalogItemId?: number | null }>,
   existingItems: Array<{ id: number; catalogItemId?: number | null }> = [],
 ): Promise<void> {
+  if (!isCatalogEnabled()) {
+    const previous = new Map(existingItems.map(item => [Number(item.id), item.catalogItemId]));
+    for (const item of items) {
+      try { item.catalogItemId = optionalCatalogReference(false, item.catalogItemId, item.id ? previous.get(Number(item.id)) : null); }
+      catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: (error as Error).message }); }
+    }
+    return;
+  }
   const requestedIds = Array.from(new Set(
     items
       .map(item => item.catalogItemId)
@@ -459,6 +469,16 @@ async function assertNoInactiveCatalogUnitUsage(
   items: Array<{ id?: number; unit?: string | null }>,
   existingItems: Array<{ id: number; unit?: string | null }> = [],
 ): Promise<void> {
+  if (!isCatalogEnabled()) {
+    const previous = new Map(existingItems.map(item => [Number(item.id), (item.unit || "").trim()]));
+    for (const item of items) {
+      const unit = (item.unit || "").trim();
+      if ((!unit || unit.length > 50) && !(item.id && previous.get(Number(item.id)) === unit)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "وحدة المادة مطلوبة ولا تتجاوز 50 حرفًا" });
+      }
+    }
+    return;
+  }
   const previousUnitByPoItemId = new Map(
     existingItems.map(item => [Number(item.id), (item.unit || "").trim()]),
   );
@@ -1900,7 +1920,11 @@ export const purchaseOrdersRouter = router({
     requirePurchaseReviewSelection(input.items);
     assertPmv2PurchaseCreateShape(input);
     if (input.fromIdeaId && (input.ticketId || input.ticketItemId || input.pmv2RequestItemId || input.itPurchaseNeedId)) throw new TRPCError({ code: "BAD_REQUEST", message: "اختر مصدر تنفيذ واحدًا؛ مرجع فكرة التذكرة ينتقل تلقائيًا" });
-    await assertValidCatalogItemLinks(input.items);
+    // Source-bound handoffs below lock and verify the historical identity themselves.
+    // Ordinary callers still cannot introduce catalog relationships in manual mode.
+    if (isCatalogEnabled() || !(input.pmv2RequestItemId || input.ticketTeam || input.supplierReturnPlanId)) {
+      await assertValidCatalogItemLinks(input.items);
+    }
     await assertNoInactiveCatalogUnitUsage(input.items);
     if (input.ticketTeam && (input.fromIdeaId || input.pmv2RequestItemId || input.itPurchaseNeedId)) throw new TRPCError({ code: "BAD_REQUEST", message: "اختر مصدر طلب واحدًا" });
     if (input.supplierReturnPlanId && (input.ticketTeam || input.fromIdeaId || input.pmv2RequestItemId || input.itPurchaseNeedId)) throw new TRPCError({ code: "BAD_REQUEST", message: "طلب تعويض المرتجع لا يُدمج مع مصدر إنشاء آخر" });
@@ -1920,7 +1944,7 @@ export const purchaseOrdersRouter = router({
     let ticketTeamCreated = true;
     try {
       poId = await db.withTransaction(async (tx: any) => {
-        if (!input.pmv2RequestItemId && !input.ticketTeam) await assertPurchaseCatalogBaseUnits(tx, input.items);
+        if (isCatalogEnabled() && !input.pmv2RequestItemId && !input.ticketTeam) await assertPurchaseCatalogBaseUnits(tx, input.items);
         const replacement = input.supplierReturnPlanId
           ? await (await import("../../supplier-return-followup/purchase-bridge")).prepareReplacementPurchase(tx, ctx.user, input.supplierReturnPlanId, {
               ticketId: input.ticketId, ticketItemId: input.ticketItemId, items: input.items, context: purchaseContext,
@@ -1928,7 +1952,7 @@ export const purchaseOrdersRouter = router({
           : null;
         if (input.ticketTeam) {
           const linked = await createTicketMaterialPurchase(tx, { id: ctx.user.id, role: ctx.user.role, active: ctx.user.isActive === 1 }, input, async handoff => {
-            if (!handoff.approvedStockUnit) await assertPurchaseCatalogBaseUnits(tx, input.items);
+            if (isCatalogEnabled() && !handoff.approvedStockUnit) await assertPurchaseCatalogBaseUnits(tx, input.items);
             const breakdown = ticketPurchaseBreakdown(handoff, handoff.unit);
             const submittedAt = new Date();
             const id = Number(await db.createPurchaseOrder({ poNumber, ticketId: input.ticketId, ticketItemId: input.ticketItemId, requestedById: ctx.user.id, status: "pending_review", submittedAt, notes: [input.notes?.trim(), breakdown].filter(Boolean).join("\n"), ...purchaseContext }, tx));
@@ -1965,7 +1989,7 @@ export const purchaseOrdersRouter = router({
             })
           : null;
         const approvedPmv2StockUnit = pmv2Atomic?.handoff.approvedStockUnit;
-        if (pmv2Atomic && !approvedPmv2StockUnit) await assertPurchaseCatalogBaseUnits(tx, input.items);
+        if (isCatalogEnabled() && pmv2Atomic && !approvedPmv2StockUnit) await assertPurchaseCatalogBaseUnits(tx, input.items);
 
         const submittedAt = new Date();
         const newPoId = await db.createPurchaseOrder({

@@ -26,7 +26,7 @@ export interface ReplacementFulfillment {
   originalQuantityCovered: string;
   replacementItemId: number;
   replacementPurchaseOrderId: number;
-  catalogItemId: number;
+  catalogItemId: number | null;
   itemName: string;
   replacementUnit: string;
   orderUnit: string;
@@ -43,6 +43,12 @@ export interface ReplacementFulfillment {
 }
 
 const positiveId = (value: unknown) => Number.isSafeInteger(Number(value)) && Number(value) > 0;
+/** Catalog is optional; document/line/lot provenance remains mandatory. Never coerce null to 0. */
+export function assertReplacementCatalogCoherence(values: unknown[]): void {
+  const present = values.filter(value => value != null);
+  if (present.some(value => !positiveId(value)) || new Set(present.map(Number)).size > 1)
+    invalid("هويات الكتالوج في خطة التعويض ومستنداتها غير متطابقة");
+}
 const invalid = (message: string): never => { throw Error(`تعويض مرتجع المورد: ${message}`); };
 const quantity3 = (value: string) => {
   const result = decimal4(value);
@@ -201,6 +207,7 @@ async function loadDirectReplacementFulfillments(tx: FollowupTx, sourceItemIds: 
         source.catalogItemId AS sourceCatalogItemId,sourceOrder.ticketId AS sourceTicketId,sourceOrder.ticketItemId AS sourceTicketItemId,c.returnedUnit AS sourceUnit,p.originalQuantityCovered,
         p.purchaseOrderItemId AS replacementItemId,p.purchaseOrderId AS replacementPurchaseOrderId,
         p.catalogItemId,p.itemName,p.replacementUnit,p.replacementQuantity,
+        replacement.catalogItemId AS replacementCatalogItemId,l.catalogItemId AS lotCatalogItemId,receipt.catalogItemId AS receiptCatalogItemId,
         link.id AS receiptLinkId,link.receivedQuantity,link.receivedUnit,link.compensatedOriginalQuantity,link.originalUnit,
         l.id AS lotId,l.trackingToken,l.issueUnit,l.originalQuantity AS lotQuantity,
         EXISTS(SELECT 1 FROM supplier_return_cases child WHERE child.parentReplacementPlanId=p.id) AS hasSuccessor,
@@ -219,17 +226,19 @@ async function loadDirectReplacementFulfillments(tx: FollowupTx, sourceItemIds: 
       INNER JOIN purchase_orders sourceOrder ON sourceOrder.id=source.purchaseOrderId
       INNER JOIN supplier_return_replacement_plans p ON p.caseId=c.id AND p.status='received'
       INNER JOIN purchase_order_items replacement ON replacement.id=p.purchaseOrderItemId AND replacement.purchaseOrderId=p.purchaseOrderId
-        AND replacement.catalogItemId=p.catalogItemId
+        AND (p.catalogItemId IS NULL OR replacement.catalogItemId=p.catalogItemId)
       INNER JOIN supplier_return_replacement_links link ON link.caseId=c.id AND link.purchaseOrderItemId=p.purchaseOrderItemId AND link.purchaseOrderId=p.purchaseOrderId
       INNER JOIN inventory_lots l ON l.id=link.lotId AND l.purchaseOrderItemId=p.purchaseOrderItemId
-        AND l.receiptId=link.receiptId AND l.receiptItemId=link.receiptItemId AND l.catalogItemId=p.catalogItemId AND l.sourceType='receipt'
+        AND l.receiptId=link.receiptId AND l.receiptItemId=link.receiptItemId
+        AND (p.catalogItemId IS NULL OR l.catalogItemId=p.catalogItemId) AND l.sourceType='receipt'
       INNER JOIN warehouse_receipt_items receipt ON receipt.id=link.receiptItemId AND receipt.receiptId=link.receiptId AND receipt.purchaseOrderItemId=p.purchaseOrderItemId
       WHERE c.handoverStatus='accepted' AND c.purchaseOrderItemId IN (${sql.join(ids.slice(offset, offset + 500).map(id => sql`${id}`), sql`,`)})
       ORDER BY p.id,link.id`);
     const byPlan = new Map<number, { plan: ReplacementFulfillment; received: bigint; covered: bigint; links: Set<number>; lots: Set<number> }>();
     for (const row of rows) {
       if (!included.has(Number(row.sourceItemId))) invalid("مصدر البديل خارج نطاق الاحتياج المطلوب");
-      if (![row.planId, row.caseId, row.sourceItemId, row.replacementItemId, row.catalogItemId, row.lotId, row.receiptLinkId].every(positiveId)) invalid("رابط الاستلام غير صالح");
+      if (![row.planId, row.caseId, row.sourceItemId, row.sourcePurchaseOrderId, row.replacementItemId, row.replacementPurchaseOrderId, row.lotId, row.receiptLinkId].every(positiveId)) invalid("رابط الاستلام غير صالح");
+      assertReplacementCatalogCoherence([row.catalogItemId, row.replacementCatalogItemId, row.lotCatalogItemId, row.receiptCatalogItemId]);
       if (row.parentReplacementPlanId != null && Number(row.parentSourceValid) !== 1) invalid("مرجع الجولة السابقة لا يطابق لوت المرتجع وفاتورته");
       let entry = byPlan.get(Number(row.planId));
       if (!entry) {
@@ -240,7 +249,7 @@ async function loadDirectReplacementFulfillments(tx: FollowupTx, sourceItemIds: 
           sourceUnit: String(row.sourceUnit).trim(), originalUnit: String(row.sourceUnit).trim(),
           quantityCovered: String(row.originalQuantityCovered), originalQuantityCovered: String(row.originalQuantityCovered),
           replacementItemId: Number(row.replacementItemId), replacementPurchaseOrderId: Number(row.replacementPurchaseOrderId),
-          catalogItemId: Number(row.catalogItemId), itemName: String(row.itemName),
+          catalogItemId: row.catalogItemId == null ? null : Number(row.catalogItemId), itemName: String(row.itemName),
           replacementUnit: String(row.replacementUnit).trim(), orderUnit: String(row.replacementUnit).trim(),
           replacementQuantity: String(row.replacementQuantity), orderQuantity: String(row.replacementQuantity), lots: [],
           parentReplacementPlanId: row.parentReplacementPlanId == null ? null : Number(row.parentReplacementPlanId),
@@ -307,7 +316,7 @@ export async function loadReplacementFulfillments(tx: FollowupTx, sourceItemIds:
         const nextPath = new Set(path); nextPath.add(plan.planId);
         for (const child of graph.get(plan.replacementItemId) ?? []) {
           if (child.parentReplacementPlanId !== plan.planId) continue;
-          if (child.sourcePurchaseOrderId !== plan.replacementPurchaseOrderId || child.sourceCatalogItemId !== plan.catalogItemId
+          if (child.sourcePurchaseOrderId !== plan.replacementPurchaseOrderId || (plan.catalogItemId != null && child.sourceCatalogItemId !== plan.catalogItemId)
             || child.sourceUnit !== plan.lots[0].unit) invalid("هوية أو وحدة الجولة الجديدة لا تطابق البديل المرتجع");
           visit(child, root, { numerator, denominator }, nextPath);
         }

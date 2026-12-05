@@ -1382,7 +1382,7 @@ export async function issueDelivery(params: {
     if (!item) throw new Error("الصنف غير موجود في المخزون");
     if (!lotsEnabled) await assertNoSpecificationAggregateBypass(tx, params.inventoryId);
     const operational = await assertOperationalIssueReference(tx, {
-      ...params, selectedTicketItemId: params.costAllocations?.[0]?.ticketItemId,
+      ...params, inventoryId: item.id, selectedTicketItemId: params.costAllocations?.[0]?.ticketItemId,
       operationKey: params.operationalOperationKey, catalogItemId: (item as any).linkedItemId ?? null,
       pscmPurchaseOrderItemId: params.pscmFulfillment ? params.purchaseOrderItemId : undefined,
     });

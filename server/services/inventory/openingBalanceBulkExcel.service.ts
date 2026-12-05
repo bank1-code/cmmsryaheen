@@ -1,3 +1,6 @@
+import { isCatalogEnabled } from "../../_core/catalog-mode";
+import { stageManualOpeningBalance } from "./manual-opening-balance";
+import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
@@ -29,6 +32,8 @@ const HEADER_ALIASES = {
 } as const;
 
 type ParsedOpeningBalanceRow = {
+  manualName?: string;
+  manualUnit?: string;
   rowNumber: number;
   itemCode: string;
   quantity: number | null;
@@ -162,9 +167,13 @@ export async function parseOpeningBalanceExcel(fileBase64: string): Promise<Pars
   const quantityCol = findHeaderColumn(headers, HEADER_ALIASES.quantity);
   const unitCostCol = findHeaderColumn(headers, HEADER_ALIASES.unitCost);
   const expiryDateCol = findHeaderColumn(headers, HEADER_ALIASES.expiryDate);
+  const manualNameCol=findHeaderColumn(headers,["اسم المادة","اسم الصنف","item name"]);
+  const manualUnitCol=findHeaderColumn(headers,["وحدة الصرف","الوحدة","unit"]);
 
   const missing: string[] = [];
-  if (!itemCodeCol) missing.push("كود الصنف");
+  if (isCatalogEnabled() && !itemCodeCol) missing.push("كود الصنف");
+  if(!isCatalogEnabled() && !manualNameCol) missing.push("اسم المادة");
+  if(!isCatalogEnabled() && !manualUnitCol) missing.push("وحدة الصرف");
   if (!quantityCol) missing.push("الكمية الافتتاحية");
   if (!unitCostCol) missing.push("تكلفة الوحدة");
   if (!expiryDateCol) missing.push("تاريخ الانتهاء");
@@ -173,14 +182,17 @@ export async function parseOpeningBalanceExcel(fileBase64: string): Promise<Pars
   const rows: ParsedOpeningBalanceRow[] = [];
   for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
     const row = sheet.getRow(rowNumber);
-    const itemCode = cellText(row.getCell(itemCodeCol).value);
+    const itemCode = itemCodeCol ? cellText(row.getCell(itemCodeCol).value) : "";
+    const manualName=manualNameCol ? cellText(row.getCell(manualNameCol).value) : "";
+    const manualUnit=manualUnitCol ? cellText(row.getCell(manualUnitCol).value) : "";
     const quantityParsed = parseNumberCell(row.getCell(quantityCol).value);
     const costParsed = parseNumberCell(row.getCell(unitCostCol).value);
     const expiryParsed = parseExpiryCell(row.getCell(expiryDateCol).value);
-    if (!itemCode && !quantityParsed.raw && !costParsed.raw && !expiryParsed.raw) continue;
+    if (!manualName && !manualUnit && !itemCode && !quantityParsed.raw && !costParsed.raw && !expiryParsed.raw) continue;
 
     rows.push({
       rowNumber,
+      ...(isCatalogEnabled() ? {} : {manualName,manualUnit}),
       itemCode,
       quantity: quantityParsed.value,
       unitCost: costParsed.value,
@@ -234,6 +246,7 @@ async function loadOperation(writer: any, operationId: number, requireInProgress
 
 async function validateParsedRows(writer: any, operationId: number, parsedRows: ParsedOpeningBalanceRow[], requireInProgress = true): Promise<OpeningBalanceImportPreview> {
   const op = await loadOperation(writer, operationId, requireInProgress);
+  if(!isCatalogEnabled()) return validateManualRows(op,parsedRows);
   const codes = Array.from(new Set(parsedRows.map(r => r.itemCode.trim()).filter(Boolean)));
 
   const catalogRows = codes.length
@@ -406,6 +419,20 @@ async function validateParsedRows(writer: any, operationId: number, parsedRows: 
   };
 }
 
+function validateManualRows(op:OpeningBalanceImportPreview["operation"],rows:ParsedOpeningBalanceRow[]):OpeningBalanceImportPreview {
+  const result:OpeningBalancePreviewRow[]=rows.map(row=>{
+    const errors:string[]=[];
+    if(!row.manualName?.trim() || row.manualName.length>300)errors.push("اسم المادة مطلوب وبحد أقصى 300 حرف");
+    if(!row.manualUnit?.trim() || row.manualUnit.length>50)errors.push("وحدة الصرف مطلوبة وبحد أقصى 50 حرف");
+    if(row.quantity==null || !(row.quantity>0) || decimalPlaces(row.quantity)>3)errors.push("الكمية موجبة وبحد أقصى 3 منازل عشرية");
+    if(row.unitCost==null || row.unitCost<0 || decimalPlaces(row.unitCost)>4)errors.push("تكلفة الوحدة مطلوبة وغير سالبة وبحد أقصى 4 منازل عشرية");
+    if(row.expiryInvalid)errors.push("تاريخ الانتهاء غير صالح");
+    return {...row,valid:!errors.length,errors,catalogItemId:null,itemName:row.manualName?.trim()||null,unit:row.manualUnit?.trim()||null,inventoryId:null,lineValue:row.quantity!=null&&row.unitCost!=null?roundTo(row.quantity*row.unitCost,2):null};
+  });
+  const valid=result.filter(r=>r.valid);
+  return {operation:op,valid:result.length>0&&valid.length===result.length,rows:result,summary:{totalRows:result.length,validRows:valid.length,errorRows:result.length-valid.length,totalQuantity:roundTo(valid.reduce((n,r)=>n+Number(r.quantity),0),3),totalValue:roundTo(valid.reduce((n,r)=>n+Number(r.lineValue),0),2)}};
+}
+
 export async function previewOpeningBalanceImport(operationId: number, fileBase64: string): Promise<OpeningBalanceImportPreview> {
   const db = await getDb();
   if (!db) throw new Error("تعذر الاتصال بقاعدة البيانات");
@@ -426,6 +453,12 @@ export async function commitOpeningBalanceImport(operationId: number, fileBase64
       throw new Error(`تعذر اعتماد الاستيراد؛ يوجد ${preview.summary.errorRows} صف به أخطاء. ${firstErrors.join(" | ")}`);
     }
 
+    if(!isCatalogEnabled()) {
+      const fileKey=createHash("sha256").update(fileBase64).digest("hex");
+      let created=0;
+      for(const row of preview.rows) { const staged=await stageManualOpeningBalance(tx,{operationId,warehouseId:preview.operation.warehouseId,itemName:row.itemName!,unit:row.unit!,quantity:row.quantity!,cost:row.unitCost!,createdById:userId,operationKey:`xlsx:${fileKey}:${row.rowNumber}`,expiryDate:row.expiryDate});if(!staged.replayed)created++; }
+      return {success:true,importedRows:preview.summary.totalRows,totalQuantity:preview.summary.totalQuantity,totalValue:preview.summary.totalValue,createdInventoryCount:created,reusedZeroInventoryCount:0,operationNumber:preview.operation.operationNumber};
+    }
     let createdInventoryCount = 0;
     let reusedZeroInventoryCount = 0;
     for (const row of preview.rows) {
@@ -519,9 +552,10 @@ function styleOpeningSheet(sheet: ExcelJS.Worksheet) {
     { header: "تكلفة الوحدة", key: "unitCost", width: 20, style: { numFmt: "0.0000" } },
     { header: "تاريخ الانتهاء", key: "expiryDate", width: 20 },
   ];
+  if(!isCatalogEnabled()) sheet.columns=[...sheet.columns.map(c=>({header:c.header,key:c.key,width:c.width})),{header:"اسم المادة",key:"itemName",width:40},{header:"وحدة الصرف",key:"unit",width:18}];
   sheet.getRow(1).font = { bold: true };
   sheet.getRow(1).alignment = { horizontal: "center", vertical: "middle" };
-  sheet.getCell("A1").note = "إلزامي: نفس كود الصنف الموجود في Master Catalog. لا تستخدم رقم LOT.";
+  sheet.getCell("A1").note = isCatalogEnabled() ? "إلزامي: نفس كود الصنف الموجود في Master Catalog. لا تستخدم رقم LOT." : "مرجع اختياري للعرض فقط؛ كل سطر ينشئ سجل مخزون مستقلًا دون دمج بالاسم.";
   sheet.getCell("B1").note = "إلزامي: كمية أكبر من صفر، بحد أقصى 3 منازل عشرية.";
   sheet.getCell("C1").note = "إلزامي: تكلفة الوحدة الافتتاحية، ويمكن إدخال 0 صراحة، بحد أقصى 4 منازل عشرية.";
   sheet.getCell("D1").note = "اختياري. الصيغة المعتمدة: YYYY-MM-DD";
@@ -535,6 +569,7 @@ export async function createOpeningBalanceTemplate() {
   workbook.creator = "CMMS";
   styleOpeningSheet(workbook.addWorksheet(SHEET_NAME));
 
+  if(!isCatalogEnabled()) return Buffer.from(await workbook.xlsx.writeBuffer());
   const guide = workbook.addWorksheet(CATALOG_SHEET_NAME);
   guide.views = [{ rightToLeft: true, state: "frozen", ySplit: 1 }];
   guide.columns = [
@@ -555,7 +590,9 @@ export async function exportOpeningBalanceOperation(operationId: number) {
   if (!db) throw new Error("تعذر الاتصال بقاعدة البيانات");
   const op = await loadOperation(db, operationId, false);
   const rows = await db.select({
-    itemCode: catalogItems.code,
+    itemCode: isCatalogEnabled() ? catalogItems.code : inventory.internalCode,
+    itemName:inventory.itemName,
+    unit:inventory.issueUnit,
     quantity: inventoryCountItems.countedQuantity,
     stagedUnitCost: inventory.averageCost,
     postedUnitCost: inventoryLots.issueUnitCost,
@@ -573,6 +610,8 @@ export async function exportOpeningBalanceOperation(operationId: number) {
   styleOpeningSheet(sheet);
   for (const row of rows) sheet.addRow({
     itemCode: row.itemCode || "",
+    itemName:row.itemName,
+    unit:row.unit,
     quantity: Number(row.quantity || 0),
     unitCost: Number(row.postedUnitCost ?? row.stagedUnitCost ?? 0),
     expiryDate: row.expiryDate || row.lotExpiryDate || "",

@@ -17,7 +17,8 @@ beforeEach(() => {
   f.memory.function("DATABASE", () => "copycmms2");
   f.memory.exec(`
     ALTER TABLE warehouse_returns ADD COLUMN sourceDeliveryDocumentId INTEGER;
-    CREATE TABLE supplier_return_cases(id INTEGER PRIMARY KEY,purchaseOrderId INTEGER,purchaseOrderItemId INTEGER,parentReplacementPlanId INTEGER,lotId INTEGER,receiptId INTEGER,receiptItemId INTEGER,returnedUnit TEXT,handoverStatus TEXT,revision INTEGER,closedAt TEXT,creatorDecision TEXT);
+    ALTER TABLE inventory ADD COLUMN internalCode TEXT;
+    CREATE TABLE supplier_return_cases(id INTEGER PRIMARY KEY,inventoryId INTEGER,resolution TEXT,purchaseOrderId INTEGER,purchaseOrderItemId INTEGER,parentReplacementPlanId INTEGER,lotId INTEGER,receiptId INTEGER,receiptItemId INTEGER,returnedUnit TEXT,handoverStatus TEXT,revision INTEGER,closedAt TEXT,creatorDecision TEXT);
     CREATE TABLE supplier_return_replacement_plans(id INTEGER PRIMARY KEY,caseId INTEGER,status TEXT,purchaseOrderId INTEGER,purchaseOrderItemId INTEGER,
       replacementQuantity NUMERIC,replacementUnit TEXT,originalQuantityCovered NUMERIC,creditAllocationSettlementId INTEGER,fundingSettlementId INTEGER,additionalFunding NUMERIC,revision INTEGER,catalogItemId INTEGER,itemName TEXT);
     CREATE TABLE supplier_return_settlements(id INTEGER PRIMARY KEY,caseId INTEGER,type TEXT,status TEXT,completedById INTEGER,completedAt TEXT,revision INTEGER);
@@ -26,7 +27,7 @@ beforeEach(() => {
     CREATE TABLE supplier_return_events(id INTEGER PRIMARY KEY,caseId INTEGER,actorId INTEGER,action TEXT,operationKey TEXT,requestHash TEXT,fromRevision INTEGER,toRevision INTEGER,
       beforeState TEXT,afterState TEXT,result TEXT,UNIQUE(caseId,operationKey));
   `);
-  f.insert("supplier_return_cases", { id: 3, purchaseOrderId: 4, purchaseOrderItemId: 5, returnedUnit: "قطعة", handoverStatus: "accepted", revision: 4, closedAt: null, creatorDecision: "replace" });
+  f.insert("supplier_return_cases", { id: 3, inventoryId: 100, resolution: "change_item", lotId: 22, receiptId: 20, receiptItemId: 21, purchaseOrderId: 4, purchaseOrderItemId: 5, returnedUnit: "قطعة", handoverStatus: "accepted", revision: 4, closedAt: null, creatorDecision: "replace" });
   f.insert("supplier_return_replacement_plans", { id: 7, caseId: 3, status: "purchased", purchaseOrderId: 50, purchaseOrderItemId: 70,
     replacementQuantity: "2.000", replacementUnit: "قطعة", originalQuantityCovered: "2.000", creditAllocationSettlementId: 15,
     fundingSettlementId: 16, additionalFunding: "20.0000", revision: 2, catalogItemId: 20, itemName: "البديل" });
@@ -37,9 +38,14 @@ beforeEach(() => {
   for (const [id, type] of [[15, "credit_allocation"], [16, "additional_funding"]] as const) {
     f.insert("supplier_return_settlements", { id, caseId: 3, type, status: "management_approved", revision: 1 });
   }
+  f.insert("inventory", { id: 100, warehouseId: 1, linkedItemId: 10, itemName: "الأصل", quantity: 0, unit: "قطعة", internalCode: "INV-A" });
+  f.insert("warehouse_receipts", { id: 20, purchaseOrderId: 4, status: "confirmed" });
+  f.insert("warehouse_receipt_items", { id: 21, receiptId: 20, purchaseOrderItemId: 5, inventoryId: 100, catalogItemId: 10 });
+  f.insert("inventory_lots", { id: 22, sourceType: "receipt", receiptId: 20, receiptItemId: 21, purchaseOrderId: 4, purchaseOrderItemId: 5, catalogItemId: 10, issueUnit: "قطعة" });
+  f.insert("inventory_lot_balances", { id: 23, lotId: 22, inventoryId: 100, quantity: 0 });
   f.insert("warehouse_receipts", { id: 60, purchaseOrderId: 50, status: "confirmed" });
-  f.insert("warehouse_receipt_items", { id: 61, receiptId: 60, purchaseOrderItemId: 70, inventoryId: 200 });
-  f.insert("inventory", { id: 200, quantity: 2, unit: "قطعة", averageCost: 60, totalCostValue: 120 });
+  f.insert("warehouse_receipt_items", { id: 61, receiptId: 60, purchaseOrderItemId: 70, inventoryId: 200, catalogItemId: 20 });
+  f.insert("inventory", { id: 200, linkedItemId: 20, internalCode: "INV-B", quantity: 2, unit: "قطعة", averageCost: 60, totalCostValue: 120 });
   f.insert("inventory_lots", { id: 62, sourceType: "receipt", receiptId: 60, receiptItemId: 61, purchaseOrderId: 50, purchaseOrderItemId: 70,
     originalQuantity: 2, remainingQuantity: 2, specificationStatus: "pending", catalogItemId: 20, issueUnit: "قطعة", trackingToken: "TOKEN-62" });
 });

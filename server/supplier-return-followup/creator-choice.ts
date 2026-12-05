@@ -1,3 +1,4 @@
+import { isCatalogEnabled } from "../_core/catalog-mode";
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -9,9 +10,19 @@ import { resolveReturnLineageOrigin } from "./lineage";
 
 export const creatorReplacementChoice = z.object({
   caseId: z.number().int().positive(), expectedRevision: z.number().int().nonnegative(),
-  catalogItemId: z.number().int().positive(), quantity: z.number().int().positive().max(1000000),
+  catalogItemId: z.number().int().positive().nullable().default(null),
+  itemName: z.string().trim().min(1).max(300).optional(),
+  unit: z.string().trim().min(1).max(50).optional(),
+  quantity: z.number().int().positive().max(1000000),
   operationKey: z.string().min(16).max(100),
-}).strict();
+}).strict().superRefine((input, context) => {
+  if (input.catalogItemId == null) {
+    if (!input.itemName) context.addIssue({ code: "custom", path: ["itemName"], message: "اسم ووصف المادة البديلة مطلوب" });
+    if (!input.unit) context.addIssue({ code: "custom", path: ["unit"], message: "وحدة المادة البديلة مطلوبة" });
+  } else if (input.itemName !== undefined || input.unit !== undefined) {
+    context.addIssue({ code: "custom", path: ["catalogItemId"], message: "اختر هوية كتالوج أو وصفًا يدويًا للبديل، دون دمجهما" });
+  }
+});
 export const creatorCancellation = z.object({
   caseId: z.number().int().positive(), expectedRevision: z.number().int().nonnegative(),
   operationKey: z.string().min(16).max(100),
@@ -46,7 +57,7 @@ async function verifyCreatorLineage(tx: FollowupTx, record: any, creatorId: numb
   return origin;
 }
 
-/** The original requester chooses a different catalog item after the delegate
+/** The original requester chooses a different material after the delegate
  * has accepted the return. This only creates a plan; purchase, pricing and
  * stock still use their existing guarded writers. */
 export async function runTrialCreatorReplacement(actor: {id:number;role:string}, raw: z.input<typeof creatorReplacementChoice>, port: FollowupPort) {
@@ -85,9 +96,19 @@ export async function runTrialCreatorReplacement(actor: {id:number;role:string},
       if (!refund) conflict("لم يؤكد المندوب استلام مبلغ الاسترداد بعد");
     }
     if (record.originalPurchaseValue == null || record.currency !== "SAR" || record.valuationBasis !== "tax_inclusive") conflict("مرجع قيمة الفاتورة غير صالح للتعويض");
-    const [catalog] = await readRows(tx, sql`SELECT id,nameAr,unit,isActive FROM catalog_items WHERE id=${input.catalogItemId} FOR UPDATE`);
-    if (!catalog || Number(catalog.isActive) !== 1 || !String(catalog.nameAr || "").trim() || !String(catalog.unit || "").trim()) conflict("الصنف البديل غير نشط أو بيانات وحدته ناقصة");
-    if (source.originalCatalogItemId != null && Number(source.originalCatalogItemId) === input.catalogItemId) conflict("اختر صنفًا مختلفًا عن الصنف الأصلي");
+    // Replays above remain valid after mode changes. A new manual choice is
+    // explicit, source-bound, and never creates a shadow catalog identity.
+    let selected: { catalogItemId: number | null; itemName: string; unit: string };
+    if (input.catalogItemId == null) {
+      if (isCatalogEnabled()) deny("الاختيار اليدوي للبديل متاح عند إيقاف الكتالوج فقط");
+      selected = { catalogItemId: null, itemName: input.itemName!, unit: input.unit! };
+    } else {
+      if (!isCatalogEnabled()) deny("اختيار صنف كتالوج جديد غير متاح أثناء الإيقاف؛ أدخل وصف البديل ووحدته");
+      const [catalog] = await readRows(tx, sql`SELECT id,nameAr,unit,isActive FROM catalog_items WHERE id=${input.catalogItemId} FOR UPDATE`);
+      if (!catalog || Number(catalog.isActive) !== 1 || !String(catalog.nameAr || "").trim() || !String(catalog.unit || "").trim()) conflict("الصنف البديل غير نشط أو بيانات وحدته ناقصة");
+      if (source.originalCatalogItemId != null && Number(source.originalCatalogItemId) === input.catalogItemId) conflict("اختر صنفًا مختلفًا عن الصنف الأصلي");
+      selected = { catalogItemId: Number(catalog.id), itemName: String(catalog.nameAr).trim(), unit: String(catalog.unit).trim() };
+    }
     const [existingPlan] = await readRows(tx, sql`SELECT id FROM supplier_return_replacement_plans WHERE caseId=${input.caseId} LIMIT 1`);
     if (existingPlan) conflict("يوجد طلب بديل سابق لهذا المرتجع");
     const before: Followup = { delegateId:Number(record.delegateId),creatorId,returnedQuantity:Number(record.returnedQuantity),
@@ -96,7 +117,7 @@ export async function runTrialCreatorReplacement(actor: {id:number;role:string},
       {verified:true,hasMaintenance:false,hasTask:false,hasMaterialNeed:false});
     const [plan] = await tx.execute(sql`INSERT INTO supplier_return_replacement_plans
       (caseId,planNumber,status,catalogItemId,itemName,replacementQuantity,replacementUnit,originalQuantityCovered,selectedById,createdById)
-      VALUES (${input.caseId},1,'pending_review',${input.catalogItemId},${String(catalog.nameAr).trim()},${input.quantity},${String(catalog.unit).trim()},${record.returnedQuantity},${actor.id},${actor.id})`);
+      VALUES (${input.caseId},1,'pending_review',${selected.catalogItemId},${selected.itemName},${input.quantity},${selected.unit},${record.returnedQuantity},${actor.id},${actor.id})`);
     if (!Number.isSafeInteger(Number(plan?.insertId)) || Number(plan.insertId) <= 0) conflict("تعذر حفظ خطة البديل");
     const [written] = await tx.execute(sql`UPDATE supplier_return_cases SET creatorDecision='replace',revision=${after.revision}
       WHERE id=${input.caseId} AND revision=${before.revision} AND creatorDecision='pending'`);
@@ -104,7 +125,7 @@ export async function runTrialCreatorReplacement(actor: {id:number;role:string},
     const result = {caseId:input.caseId,planId:Number(plan.insertId),revision:after.revision};
     await tx.execute(sql`INSERT INTO supplier_return_events
       (caseId,actorId,action,operationKey,requestHash,fromRevision,toRevision,beforeState,afterState,reason,result)
-      VALUES (${input.caseId},${actor.id},'creator_replace',${input.operationKey},${hash},${before.revision},${after.revision},${JSON.stringify(before)},${JSON.stringify(after)},NULL,${JSON.stringify(result)})`);
+      VALUES (${input.caseId},${actor.id},'creator_replace',${input.operationKey},${hash},${before.revision},${after.revision},${JSON.stringify(before)},${JSON.stringify({ ...after, replacement: { ...selected, quantity: input.quantity, originalQuantityCovered: String(record.returnedQuantity) } })},NULL,${JSON.stringify(result)})`);
     return result;
   });
 }

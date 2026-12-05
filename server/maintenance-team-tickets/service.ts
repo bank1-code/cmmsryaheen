@@ -1,4 +1,5 @@
 import type { WarehouseLotSelection } from "../../shared/warehouse-lot-selection";
+import { isCatalogEnabled } from "../_core/catalog-mode";
 import {
   TeamTicketError,
   integer,
@@ -122,7 +123,7 @@ function allReceived(s: Snapshot, a: Assignment): boolean {
   return (
     needs.length > 0 &&
     needs.every(
-      n => n.catalogItemId !== null && issued(s, n.id) === n.requested
+      n => issued(s, n.id) === n.requested
     )
   );
 }
@@ -521,7 +522,7 @@ export class MaintenanceTeamTicketService {
               "استلم جميع المواد المطلوبة قبل إكمال الإصلاح"
             );
           const ids = input.usages.map(x => x.catalogItemId);
-          const substituted = needs.filter(n => links.some(d => d.needId === n.id && (d.replacementPlanId != null || isPreConversionDelivery(d))));
+          const substituted = needs.filter(n => n.catalogItemId === null || links.some(d => d.needId === n.id && (d.replacementPlanId != null || isPreConversionDelivery(d))));
           const ordinary = needs.filter(n => !substituted.includes(n));
           if (
             new Set(ids).size !== ids.length ||
@@ -631,7 +632,9 @@ export class MaintenanceTeamTicketService {
             : s.catalog.find(x => x.id === input.catalogItemId && x.active);
         if (input.catalogItemId != null && !item)
           throw new TeamTicketError("INVALID", "الصنف غير نشط أو غير موجود");
-        const unit = item ? required(item.unit, "وحدة الصنف", 50) : "";
+        if (!isCatalogEnabled() && input.catalogItemId != null)
+          throw new TeamTicketError("INVALID", "اختيار الكتالوج متوقف مؤقتًا؛ أدخل وصف المادة ووحدتها");
+        const unit = item ? required(item.unit, "وحدة الصنف", 50) : isCatalogEnabled() ? "" : required(input.unit ?? "", "وحدة المادة المطلوبة", 50);
         const available = item
           ? await effects.availability(a.warehouseId, item.id)
           : null;
@@ -764,7 +767,9 @@ export class MaintenanceTeamTicketService {
               : s.catalog.find(x => x.id === input.catalogItemId && x.active);
           if (input.catalogItemId != null && !item)
             throw new TeamTicketError("INVALID", "الصنف غير نشط أو غير موجود");
-          const unit = item ? required(item.unit, "وحدة الصنف", 50) : "";
+          if (!isCatalogEnabled() && input.catalogItemId != null)
+            throw new TeamTicketError("INVALID", "اختيار الكتالوج متوقف مؤقتًا؛ أدخل وصف المادة ووحدتها");
+          const unit = item ? required(item.unit, "وحدة الصنف", 50) : isCatalogEnabled() ? "" : required(input.unit ?? "", "وحدة المادة المطلوبة", 50);
           const name =
             item?.name ??
             required(input.name ?? "", "وصف المادة غير المدرجة", 250);
@@ -859,17 +864,21 @@ export class MaintenanceTeamTicketService {
     actorId: number,
     key: string,
     effects: MaterialGateway,
-    selection?: WarehouseLotSelection
+    selection?: WarehouseLotSelection,
+    inventoryId?: number
   ) {
     const n = currentNeeds(s, a).find(n => n.id === needId);
-    if (!n || n.catalogItemId === null)
+    if (!n || (n.catalogItemId === null && !inventoryId))
       throw new TeamTicketError("INVALID", "يجب تحديد الصنف أولًا");
-    if ((materialSupplyRemaining(s, n) ?? 0) > 0)
+    if (n.catalogItemId === null && s.supplies.some(source => source.needId === n.id && source.kind === "purchase" && source.status === "pending")) {
+      throw new TeamTicketError("CONFLICT", "طلب شراء المادة المرتبط لم يكمل الاستلام؛ لا يمكن صرف مخزون آخر بدلًا منه");
+    }
+    if (n.catalogItemId !== null && (materialSupplyRemaining(s, n) ?? 0) > 0)
       throw new TeamTicketError(
         "CONFLICT",
         "لم يصل كامل النقص المرتبط بهذا الاحتياج إلى مخزن الفريق"
       );
-    if (
+    if (isCatalogEnabled() && n.catalogItemId !== null &&
       !s.catalog.some(
         item =>
           item.id === n.catalogItemId && item.active && !materialUnitMismatch(s, n)
@@ -882,7 +891,7 @@ export class MaintenanceTeamTicketService {
     const quantity = n.requested - issued(s, n.id);
     if (quantity <= 0)
       throw new TeamTicketError("CONFLICT", "المادة مستلمة بالكامل");
-    if (!effects.issueNeed && (await effects.availability(a.warehouseId, n.catalogItemId)) < quantity)
+    if (!effects.issueNeed && (n.catalogItemId == null || (await effects.availability(a.warehouseId, n.catalogItemId)) < quantity))
       throw new TeamTicketError("CONFLICT", "الرصيد غير كافٍ لكامل الاحتياج");
     const issueInput = {
       operationKey: key,
@@ -890,6 +899,7 @@ export class MaintenanceTeamTicketService {
       ticketNumber: a.ticketNumber,
       warehouseId: a.warehouseId,
       catalogItemId: n.catalogItemId,
+      ...(inventoryId ? { inventoryId } : {}),
       quantity,
       unit: n.unit,
       receiverId: actorId,
@@ -914,6 +924,7 @@ export class MaintenanceTeamTicketService {
       integer(d.inventoryTransactionId, "حركة المخزون");
       integer(d.quantity, "الكمية المصروفة");
       if (
+        (d.replacementPlanId != null && (!Number.isSafeInteger(d.replacementPlanId) || d.replacementPlanId <= 0 || !(Number(d.originalEquivalent) > 0))) ||
         (d.originalEquivalent != null && (!Number.isFinite(d.originalEquivalent) || d.originalEquivalent <= 0)) ||
         (d.catalogItemId !== n.catalogItemId && !(d.originalEquivalent != null && d.originalEquivalent > 0)) ||
         d.warehouseId !== a.warehouseId ||
@@ -937,7 +948,7 @@ export class MaintenanceTeamTicketService {
         used: null,
         returned: 0,
         ...(d.originalEquivalent != null ? { originalEquivalent: d.originalEquivalent } : {}),
-        ...(d.replacementPlanId != null ? { replacementPlanId: d.replacementPlanId, replacementName: d.replacementName, physicalUnit: d.unit, physicalCatalogItemId: d.catalogItemId } : {}),
+        ...(d.replacementPlanId != null ? { replacementPlanId: d.replacementPlanId, replacementName: d.replacementName, physicalUnit: d.unit, physicalCatalogItemId: d.catalogItemId! } : {}),
       });
     }
   }
@@ -970,17 +981,18 @@ export class MaintenanceTeamTicketService {
     c: Command,
     needId: number,
     recipientId: number,
-    selection?: WarehouseLotSelection
+    selection?: WarehouseLotSelection,
+    inventoryId?: number
   ) {
     return this.command(
       actorId,
       c,
-      { kind: "warehouse_issue", needId, recipientId, ...(selection ? { selection } : {}) },
+      { kind: "warehouse_issue", needId, recipientId, ...(selection ? { selection } : {}), ...(inventoryId ? { inventoryId } : {}) },
       s => warehouse(s, actorId),
       async (s, a, effects) => {
         allowStage(a, ["waiting_material"]);
         executor(s, recipientId, a);
-        await this.issue(s, a, needId, recipientId, c.operationKey, effects, selection);
+        await this.issue(s, a, needId, recipientId, c.operationKey, effects, selection, inventoryId);
         if (allReceived(s, a)) a.stage = "ready_to_repair";
         noteAction(
           s,
@@ -993,6 +1005,16 @@ export class MaintenanceTeamTicketService {
         return { stage: a.stage, revision: a.revision };
       }
     );
+  }
+  async materialStockChoices(actorId: number, assignmentId: number, needId: number, search: string) {
+    return this.store.transaction(async (s, effects) => {
+      warehouse(s, actorId);
+      const a = assignment(s, assignmentId);
+      allowStage(a, ["waiting_material"]);
+      const n = currentNeeds(s, a).find(row => row.id === needId);
+      if (!n || n.catalogItemId != null || !effects.stockChoices) throw new TeamTicketError("INVALID", "الاحتياج غير متاح لاختيار المخزون");
+      return effects.stockChoices(a.warehouseId, n.unit, search, n.id);
+    });
   }
   /** Read-only preflight. The form submit repeats this under the assignment lock. */
   async prepareSupply(
@@ -1020,10 +1042,18 @@ export class MaintenanceTeamTicketService {
     effects: MaterialGateway
   ) {
     allowStage(a, ["waiting_material"]);
-    const n = currentNeeds(s, a).find(
-      n => n.id === needId && n.catalogItemId !== null
-    );
-    const item =
+    const n = currentNeeds(s, a).find(n => n.id === needId);
+    if (n?.catalogItemId == null && n) {
+      const pending = s.supplies.filter(source => source.needId === n.id && source.status === "pending").reduce((sum, source) => sum + source.quantity, 0);
+      const quantity = Math.max(0, n.requested - issued(s, n.id) - pending);
+      if (kind !== "purchase") throw new TeamTicketError("INVALID", "اختر سجل المصدر والدفعة من نموذج تحويل المخزون ثم اصرف المادة من مخزن الفريق");
+      if (!quantity || !n.unit.trim()) throw new TeamTicketError("CONFLICT", "الاحتياج مغطى أو وحدة الطلب غير محددة");
+      return { assignmentId: a.id, needId: n.id, revision: a.revision, ticketId: a.ticketId, ticketItemId: a.ticketItemId,
+        ticketNumber: a.ticketNumber, catalogItemId: null, name: n.name, unit: n.unit, quantity,
+        mainWarehouseId: await effects.mainWarehouseId(), warehouseId: a.warehouseId, branch: 0, availableMain: 0,
+        location: a.location, inventoryId: undefined, replacementFulfillment: false };
+    }
+    const item = n && !isCatalogEnabled() && n.catalogItemId != null ? { id: n.catalogItemId, name: n.name, unit: n.unit, active: true } :
       n &&
       s.catalog.find(
         x => x.id === n.catalogItemId && x.active && !materialUnitMismatch(s, n)
@@ -1290,6 +1320,7 @@ export class MaintenanceTeamTicketService {
     note: string,
     requestedQuantity?: number
   ) {
+    if (!isCatalogEnabled()) throw new TeamTicketError("FORBIDDEN", "مطابقة الكتالوج غير متاحة في الوضع اليدوي");
     return this.command(
       actorId,
       c,
@@ -1528,7 +1559,7 @@ export class MaintenanceTeamTicketService {
           s.returns.push({ id: s.nextId++, deliveryLinkId: d.id, sourceDeliveryId: d.deliveryId, ...result, actorId });
           returnNumbers.push(result.returnNumber);
         };
-        const converted = links.some(isPreConversionDelivery) && links.every(d => d.used !== null);
+        const converted = (need.catalogItemId == null || links.some(isPreConversionDelivery)) && links.every(d => d.used !== null);
         if (converted) {
           if (lotAllocations?.length) throw new TeamTicketError("INVALID", "مرتجع الصنف المحوّل يتبع الكمية الفعلية المسجلة لكل سند صرف");
           for (const d of links) {

@@ -9,7 +9,7 @@ import { specificationAvailableSql } from "../../services/purchase-specification
 
 export type Pmv2Replacement = { requestItemId: number; plan: ReplacementFulfillment; maximumOriginalQuantity: number };
 export class Pmv2ReplacementCoverageError extends Error {}
-export type Pmv2ReplacementStock = { lotId:number;inventoryId:number;warehouseId:number;catalogItemId:number;unit:string;quantity:number;lotCode:string;trackingToken:string };
+export type Pmv2ReplacementStock = { lotId:number;inventoryId:number;warehouseId:number;catalogItemId:number|null;unit:string;quantity:number;lotCode:string;trackingToken:string };
 
 /** Select exact physical document quantities below both stock and need caps.
  * Never round a physical balance or invent fractional original progress. */
@@ -20,7 +20,7 @@ export function planPmv2ReplacementLots(replacement:Pmv2Replacement,stock:Pmv2Re
   let unrepresentable=false;
   for(const lot of stock) {
     if(budget<=0) break;
-    if(!replacement.plan.lots.some(source=>source.lotId===lot.lotId&&source.unit.trim()===lot.unit.trim())||lot.catalogItemId!==replacement.plan.catalogItemId) throw new Pmv2ReplacementCoverageError("مخزون البديل لا يطابق لوتات الخطة المعتمدة");
+    if(!replacement.plan.lots.some(source=>source.lotId===lot.lotId&&source.unit.trim()===lot.unit.trim())||(lot.catalogItemId != null && replacement.plan.catalogItemId != null && lot.catalogItemId!==replacement.plan.catalogItemId)) throw new Pmv2ReplacementCoverageError("مخزون البديل لا يطابق لوتات الخطة المعتمدة");
     const selected=representableReplacementAllocation(replacement.plan,{availablePhysical:String(lot.quantity),maxOriginal:String(budget),originalStep:pmv2MaterialUnitRequiresWholeQuantity(originalUnit)?"1":"0.001",physicalStep:"1"});
     if(Number(selected.physicalQuantity)<=0){unrepresentable ||=lot.quantity>0;continue;}
     const originalQuantity=Number(selected.originalQuantity);
@@ -75,14 +75,14 @@ export async function loadPmv2Replacements(tx: FollowupTx, requestItemIds: numbe
     links.push(...await readRows(tx, sql`SELECT k.materialRequestItemId,k.purchaseOrderItemId,k.linkedQuantity,n.catalogItemId,n.unitSnapshot
       FROM pmv2_material_purchase_links k
       INNER JOIN pmv2_material_request_items n ON n.id=k.materialRequestItemId
-      INNER JOIN purchase_order_items i ON i.id=k.purchaseOrderItemId AND i.purchaseOrderId=k.purchaseOrderId AND i.catalogItemId=n.catalogItemId
+      INNER JOIN purchase_order_items i ON i.id=k.purchaseOrderItemId AND i.purchaseOrderId=k.purchaseOrderId AND (n.catalogItemId IS NULL OR i.catalogItemId IS NULL OR i.catalogItemId=n.catalogItemId)
       WHERE k.materialRequestItemId IN (${sql.join(ids.slice(offset,offset+500).map(id=>sql`${id}`),sql`,`)}) ORDER BY k.id`));
   }
   const replacements = await loadReplacementFulfillments(tx, links.map(link=>Number(link.purchaseOrderItemId)));
   for (const link of links) {
     let available = Number(link.linkedQuantity);
     for (const plan of replacements.get(Number(link.purchaseOrderItemId)) ?? []) {
-      if (plan.sourceCatalogItemId !== Number(link.catalogItemId) || plan.originalUnit.trim() !== String(link.unitSnapshot ?? "").trim()) {
+      if ((plan.sourceCatalogItemId != null && link.catalogItemId != null && plan.sourceCatalogItemId !== Number(link.catalogItemId)) || plan.originalUnit.trim() !== String(link.unitSnapshot ?? "").trim()) {
         throw Error("وحدة أو هوية تعويض المرتجع لا تطابق احتياج PMV2 الأصلي");
       }
       const maximumOriginalQuantity = Math.min(available, Number(replacementCoverageLimit(plan)));
@@ -97,7 +97,7 @@ export async function loadPmv2Replacements(tx: FollowupTx, requestItemIds: numbe
 }
 
 export function replacementForPhysicalLot(replacements: Pmv2Replacement[], input: { lotId: number | null; catalogItemId: number | null; unit: string | null; quantity: number }) {
-  const candidates = replacements.filter(({plan})=>plan.catalogItemId===input.catalogItemId && plan.lots.some(lot=>lot.lotId===input.lotId && lot.unit.trim()===String(input.unit ?? "").trim()));
+  const candidates = replacements.filter(({plan})=>(plan.catalogItemId == null || input.catalogItemId == null || plan.catalogItemId===input.catalogItemId) && plan.lots.some(lot=>lot.lotId===input.lotId && lot.unit.trim()===String(input.unit ?? "").trim()));
   if (candidates.length !== 1) throw Error("الصنف أو اللوت لا يطابق بديلًا معتمدًا لهذا الاحتياج");
   const replacement = candidates[0];
   const originalQuantity = Number(replacementPhysicalToOriginal(replacement.plan, String(input.quantity)));
@@ -137,10 +137,10 @@ export function validatePmv2PhysicalUsage(issues:Array<{deliveryDocumentId:numbe
   return {hasReturns};
 }
 
-export function settlePmv2PhysicalConsumption(issues:Array<{deliveryDocumentId:number;quantity:number;unit:string;originalQuantity?:number;catalogItemId:number;materialRequestItemId:number|null;generalStockQuantity:number}>,usages:Array<{deliveryDocumentId:number;usedQuantity:number}>,returnedByDelivery:Map<number,number>) {
+export function settlePmv2PhysicalConsumption(issues:Array<{deliveryDocumentId:number;quantity:number;unit:string;originalQuantity?:number;catalogItemId:number|null;materialRequestItemId:number|null;generalStockQuantity:number}>,usages:Array<{deliveryDocumentId:number;usedQuantity:number}>,returnedByDelivery:Map<number,number>) {
   validatePmv2PhysicalUsage(issues,usages);
   const declared=new Map(usages.map(part=>[part.deliveryDocumentId,part.usedQuantity]));
-  const allocations:Array<{deliveryDocumentId:number;catalogItemId:number;unit:string;quantity:number;materialRequestItemId:number|null}>=[];
+  const allocations:Array<{deliveryDocumentId:number;catalogItemId:number|null;unit:string;quantity:number;materialRequestItemId:number|null}>=[];
   for(const part of issues) {
     const actual=Number((part.quantity-Number(returnedByDelivery.get(part.deliveryDocumentId)||0)).toFixed(3));
     if(Math.abs(actual-Number(declared.get(part.deliveryDocumentId)??-1))>0.0005) throw Error("صافي صرف اللوت لا يطابق استخدام الصنف الفعلي المسجل");
@@ -157,18 +157,18 @@ export async function loadPmv2ReplacementStock(tx:FollowupTx,replacements:Pmv2Re
   const provenance=new Map(replacements.flatMap(({plan})=>plan.lots.map(lot=>[lot.lotId,{catalogItemId:plan.catalogItemId,unit:lot.unit}] as const)));
   const result=new Map<string,Pmv2ReplacementStock>();
   for(let start=0;start<lots.length;start+=500) for(let ws=0;ws<warehouses.length;ws+=500) {
-    const rows=await readRows(tx,sql`SELECT b.lotId,b.inventoryId,v.warehouseId,v.linkedItemId AS catalogItemId,COALESCE(v.issueUnit,v.unit) AS unit,${specificationAvailableSql("l", sql`v.id`, sql`b.quantity`)} AS quantity,l.lotCode,l.trackingToken
+    const rows=await readRows(tx,sql`SELECT b.lotId,b.inventoryId,v.warehouseId,COALESCE(v.linkedItemId,l.catalogItemId) AS catalogItemId,COALESCE(v.issueUnit,v.unit) AS unit,${specificationAvailableSql("l", sql`v.id`, sql`b.quantity`)} AS quantity,l.lotCode,l.trackingToken
       FROM inventory_lot_balances b INNER JOIN inventory v ON v.id=b.inventoryId
-      INNER JOIN inventory_lots l ON l.id=b.lotId AND l.catalogItemId=v.linkedItemId
+      INNER JOIN inventory_lots l ON l.id=b.lotId AND (l.catalogItemId IS NULL OR v.linkedItemId IS NULL OR l.catalogItemId=v.linkedItemId)
       INNER JOIN warehouses w ON w.id=v.warehouseId AND w.isActive=1
       WHERE b.quantity>0 AND ${specificationAvailableSql("l", sql`v.id`, sql`b.quantity`)}>0 AND b.lotId IN (${sql.join(lots.slice(start,start+500).map(id=>sql`${id}`),sql`,`)})
         AND v.warehouseId IN (${sql.join(warehouses.slice(ws,ws+500).map(id=>sql`${id}`),sql`,`)}) ORDER BY l.createdAt,l.id`);
     for(const row of rows) {
       const expected=provenance.get(Number(row.lotId));
-      if(!expected || expected.catalogItemId!==Number(row.catalogItemId) || expected.unit.trim()!==String(row.unit??"").trim()) throw Error("وحدة أو هوية مخزون لوت البديل لا تطابق الاستلام المعتمد");
+      if(!expected || (expected.catalogItemId != null && row.catalogItemId != null && expected.catalogItemId!==Number(row.catalogItemId)) || expected.unit.trim()!==String(row.unit??"").trim()) throw Error("وحدة أو هوية مخزون لوت البديل لا تطابق الاستلام المعتمد");
       const key=`${Number(row.warehouseId)}:${Number(row.lotId)}`;
       if(result.has(key)) throw Error("هوية مخزون لوت البديل غير فريدة في المستودع");
-      result.set(key,{lotId:Number(row.lotId),inventoryId:Number(row.inventoryId),warehouseId:Number(row.warehouseId),catalogItemId:Number(row.catalogItemId),unit:String(row.unit??""),quantity:Number(row.quantity),lotCode:String(row.lotCode),trackingToken:String(row.trackingToken)});
+      result.set(key,{lotId:Number(row.lotId),inventoryId:Number(row.inventoryId),warehouseId:Number(row.warehouseId),catalogItemId:expected.catalogItemId,unit:String(row.unit??""),quantity:Number(row.quantity),lotCode:String(row.lotCode),trackingToken:String(row.trackingToken)});
     }
   }
   return result;

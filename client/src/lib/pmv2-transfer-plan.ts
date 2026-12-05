@@ -1,4 +1,4 @@
-type Allocation={sourceInventoryId:number;catalogItemId:number;materialName:string;quantity:number;unit:string;originalQuantity:number;lotId:number;lotCode:string;trackingToken:string;replacementPlanId?:number};
+type Allocation={sourceInventoryId:number;catalogItemId:number|null;materialName:string;quantity:number;unit:string;originalQuantity:number;lotId:number;lotCode:string;trackingToken:string;replacementPlanId?:number};
 type Handoff={sourceWarehouse:{id:number};destinationWarehouse:{id:number};remainingQuantity:number;fulfillmentAllocations:Allocation[]};
 type Context={requestItemId:number;fromWarehouseId:number;toWarehouseId:number;quantity:number;materialName:string;unit:string};
 

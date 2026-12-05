@@ -5,6 +5,7 @@ import {
 } from "@shared/const";
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
+import { catalogRpcAllowed, CATALOG_UNAVAILABLE_MESSAGE } from "./catalog-mode";
 import type { TrpcContext } from "./context";
 import { assertObserverRpc } from "./authz/observer-guard";
 import { isObserver, redactObserverValue } from "../../shared/observer-policy";
@@ -49,6 +50,9 @@ const roleScopeGuard = t.middleware(async opts => {
   return opts.next();
 });
 const restrictedModuleGuard = t.middleware(async opts => {
+  if (!catalogRpcAllowed(opts.path, opts.type)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: CATALOG_UNAVAILABLE_MESSAGE });
+  }
   const user = opts.ctx.authenticatedUser ?? opts.ctx.user;
   if ((opts.path === "systemUsage" || opts.path.startsWith("systemUsage.")) && !systemUsageRpcAllowed(user, opts.type, opts.path)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "متابعة استخدام النظام متاحة للمالك ومدير النظام فقط" });

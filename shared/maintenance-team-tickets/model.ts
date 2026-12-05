@@ -125,7 +125,7 @@ export interface DeliveryLink {
   originalEquivalent?: number;
   replacementName?: string;
   physicalUnit?: string;
-  physicalCatalogItemId?: number;
+  physicalCatalogItemId?: number | null;
   replacementPlanId?: number;
 }
 export interface SupplyLink {
@@ -253,10 +253,10 @@ export function isPreConversionDelivery(link: DeliveryLink): boolean {
 export function remainingReturn(state: Snapshot, needId: number): number {
   const need = state.needs.find(n => n.id === needId);
   const links = state.deliveries.filter(d => d.needId === needId);
-  if (need && links.some(isPreConversionDelivery) && links.every(d => d.used !== null))
-    return links.reduce((sum, d) => sum + deliveryOriginalEquivalent(d, Math.max(0, d.quantity - d.used! - d.returned)), 0);
   if (need && links.some(d => d.replacementPlanId != null) && links.length > 0 && links.every(d => d.used !== null))
     return links.reduce((sum, d) => sum + Math.max(0, d.quantity - d.used! - d.returned), 0);
+  if (need && links.length > 0 && (need.catalogItemId == null || links.some(isPreConversionDelivery)) && links.every(d => d.used !== null))
+    return links.reduce((sum, d) => sum + deliveryOriginalEquivalent(d, Math.max(0, d.quantity - d.used! - d.returned)), 0);
   if (!need || need.used === null) return 0;
   return Math.round((
     issued(state, needId) -

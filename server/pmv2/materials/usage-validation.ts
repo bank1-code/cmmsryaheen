@@ -3,7 +3,7 @@ export interface Pmv2MaterialUsageWrite {
   visitId: number;
   materialRequestItemId: number | null;
   warehouseId: number;
-  catalogItemId: number;
+  catalogItemId: number | null;
   inventoryTransactionId: number | null;
   inventoryLotId: number | null;
   deliveryDocumentId: number | null;
@@ -53,6 +53,7 @@ function positiveInteger(
 function nullablePositiveInteger(
   value: unknown,
   field:
+    | "catalogItemId"
     | "materialRequestItemId"
     | "inventoryTransactionId"
     | "inventoryLotId"
@@ -100,6 +101,14 @@ export function validatePmv2MaterialUsageWrite(
     );
   }
 
+  const catalogItemId = nullablePositiveInteger(input.catalogItemId, "catalogItemId");
+  const inventoryTransactionId = nullablePositiveInteger(input.inventoryTransactionId, "inventoryTransactionId");
+  const inventoryLotId = nullablePositiveInteger(input.inventoryLotId, "inventoryLotId");
+  const deliveryDocumentId = nullablePositiveInteger(input.deliveryDocumentId, "deliveryDocumentId");
+  // Non-Catalog usage is evidence of one real physical issue, never an anonymous amount.
+  if (catalogItemId === null && (!inventoryTransactionId || !inventoryLotId || !deliveryDocumentId || !unitSnapshot)) {
+    throw new Pmv2MaterialUsageValidationError("input", "استهلاك مادة دون كتالوج يتطلب سند صرف وحركة مخزون ودفعة ووحدة موثقة");
+  }
   return {
     taskItemId: positiveInteger(input.taskItemId, "taskItemId"),
     visitId: positiveInteger(input.visitId, "visitId"),
@@ -108,16 +117,10 @@ export function validatePmv2MaterialUsageWrite(
       "materialRequestItemId",
     ),
     warehouseId: positiveInteger(input.warehouseId, "warehouseId"),
-    catalogItemId: positiveInteger(input.catalogItemId, "catalogItemId"),
-    inventoryTransactionId: nullablePositiveInteger(
-      input.inventoryTransactionId,
-      "inventoryTransactionId",
-    ),
-    inventoryLotId: nullablePositiveInteger(input.inventoryLotId, "inventoryLotId"),
-    deliveryDocumentId: nullablePositiveInteger(
-      input.deliveryDocumentId,
-      "deliveryDocumentId",
-    ),
+    catalogItemId,
+    inventoryTransactionId,
+    inventoryLotId,
+    deliveryDocumentId,
     purchaseOrderItemId: nullablePositiveInteger(
       input.purchaseOrderItemId,
       "purchaseOrderItemId",

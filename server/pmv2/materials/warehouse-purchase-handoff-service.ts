@@ -10,6 +10,9 @@ import {
 } from "../../../drizzle/schema";
 import { getDb } from "../../_core/db/client";
 import { findCatalogUnitByName } from "../../_core/catalog-unit-governance";
+import { isCatalogEnabled } from "../../_core/catalog-mode";
+import { assertTextMaterialPurchase, textMaterialUnit } from "./text-material-policy";
+import { isCatalogOptionalRequest } from "./optional-request";
 import {
   currentCatalogAdapter,
   currentInventoryAdapter,
@@ -248,7 +251,10 @@ export class Pmv2WarehousePurchaseHandoffService {
 
     const handoff = await this.preparePurchaseHandoffWithDb(tx, requestItemId);
     const purchaseCatalogItemId = Number(input.purchaseItem.catalogItemId || 0);
-    if (!purchaseCatalogItemId || purchaseCatalogItemId !== Number(handoff.catalogItemId)) {
+    if (handoff.catalogItemId == null) {
+      try { assertTextMaterialPurchase({ catalogItemId: input.purchaseItem.catalogItemId, requestedUnit: handoff.unit, purchaseUnit: input.purchaseItem.unit }); }
+      catch (error) { throw new Pmv2WarehousePurchaseHandoffError((error as Error).message); }
+    } else if (!purchaseCatalogItemId || purchaseCatalogItemId !== Number(handoff.catalogItemId)) {
       throw new Pmv2WarehousePurchaseHandoffError("بند طلب الشراء لا يطابق مادة PM V2");
     }
 
@@ -260,7 +266,8 @@ export class Pmv2WarehousePurchaseHandoffService {
       );
     }
 
-    await validatePurchaseUnitForCatalogItem(tx, Number(handoff.catalogItemId), input.purchaseItem.unit, handoff.approvedStockUnit);
+    if (handoff.catalogItemId != null)
+      await validatePurchaseUnitForCatalogItem(tx, Number(handoff.catalogItemId), input.purchaseItem.unit, handoff.approvedStockUnit);
 
     return {
       requestItemId,
@@ -330,12 +337,30 @@ export class Pmv2WarehousePurchaseHandoffService {
     if (context.status !== "waiting_warehouse") {
       throw new Pmv2WarehousePurchaseHandoffError("بند طلب المواد لم يعد بانتظار استكمال النقص");
     }
-    if (context.catalogItemId == null) {
+    if (context.catalogItemId == null && isCatalogEnabled() && !(await isCatalogOptionalRequest(db, Number(context.taskItemId), requestItemId))) {
       throw new Pmv2WarehousePurchaseHandoffError("لا يمكن بدء طلب شراء قبل ربط المادة بصنف معروف في الدليل");
     }
-    try {await assertPmv2CompensationSettled(db,requestItemId,Number(context.taskItemId));}
-    catch(error) {if(error instanceof Pmv2ReplacementCoverageError) throw new Pmv2WarehousePurchaseHandoffError(error.message);throw error;}
-
+    try { await assertPmv2CompensationSettled(db, requestItemId, Number(context.taskItemId)); }
+    catch (error) { if (error instanceof Pmv2ReplacementCoverageError) throw new Pmv2WarehousePurchaseHandoffError(error.message); throw error; }
+    if (context.catalogItemId == null) {
+      let unit: string;
+      try { unit = textMaterialUnit(context.unitSnapshot); }
+      catch (error) { throw new Pmv2WarehousePurchaseHandoffError((error as Error).message); }
+      const mainWarehouse = await currentWarehouseAdapter.requireSingleActiveMainWarehouse();
+      const remainingQuantity = roundQuantity(Number(context.requestedQuantity) - Number(context.issuedToTeamQuantity || 0));
+      const purchaseLinks = await listPurchaseLinks(db, requestItemId);
+      const pendingPurchaseCoverage = roundQuantity(purchaseLinks.reduce((sum: number, link: any) => sum + link.pendingCoverageQuantity, 0));
+      const purchaseMinimumQuantity = roundQuantity(remainingQuantity - pendingPurchaseCoverage);
+      if (purchaseMinimumQuantity <= 0) throw new Pmv2WarehousePurchaseHandoffError("يوجد شراء مرتبط يغطي الاحتياج؛ لا تنشئ شراء مكررًا");
+      return {
+        requestItemId: context.requestItemId, requestId: context.requestId, taskId: context.taskId,
+        taskItemId: context.taskItemId, taskNumber: context.taskNumber,
+        catalogItemId: null, itemName: context.itemNameSnapshot, itemCode: null,
+        unit, unitId: null, approvedStockUnit: null,
+        requestShortageQuantity: Number(context.requestedQuantity), issuedToTeamQuantity: Number(context.issuedToTeamQuantity || 0),
+        remainingQuantity, availableMainQuantity: 0, pendingPurchaseCoverage, purchaseMinimumQuantity, mainWarehouse,
+      };
+    }
     let mainWarehouse;
     let catalogItem;
     try {
@@ -374,7 +399,7 @@ export class Pmv2WarehousePurchaseHandoffService {
     const availableMainQuantity = roundQuantity(Number(availability.availableQuantity || 0));
     const purchaseLinks = await listPurchaseLinks(db, requestItemId);
     const pendingPurchaseCoverage = roundQuantity(
-      purchaseLinks.reduce((sum, link) => sum + link.pendingCoverageQuantity, 0),
+      purchaseLinks.reduce((sum: number, link: any) => sum + link.pendingCoverageQuantity, 0),
     );
     const uncoveredAfterMain = roundQuantity(remainingQuantity - availableMainQuantity);
     const purchaseMinimumQuantity = roundQuantity(uncoveredAfterMain - pendingPurchaseCoverage);
@@ -488,7 +513,7 @@ export class Pmv2WarehousePurchaseHandoffService {
       const availableMainQuantity = roundQuantity(Number(availability.availableQuantity || 0));
       const existingLinks = await listPurchaseLinks(tx, requestItemId);
       const pendingPurchaseCoverage = roundQuantity(
-        existingLinks.reduce((sum, link) => sum + link.pendingCoverageQuantity, 0),
+        existingLinks.reduce((sum: number, link: any) => sum + link.pendingCoverageQuantity, 0),
       );
       const uncoveredQuantity = roundQuantity(remainingQuantity - availableMainQuantity - pendingPurchaseCoverage);
       if (uncoveredQuantity <= 0) {

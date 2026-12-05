@@ -1,3 +1,4 @@
+import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { SupplyWaitProvider, SupplyWaitExplanation } from "@/components/purchase/SupplyWaitExplanation";
 import { isDelegateRole } from "@shared/roles";
 import { canAccessReturnsCenter, returnsCenterLink } from "@shared/returns-center";
@@ -97,7 +98,8 @@ export default function PurchaseOrders() {
   const { user, authenticatedUser } = useAuth();
   const utils = trpc.useUtils();
   const [managerAssignmentItem, setManagerAssignmentItem] = useState<any>(null);
-  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery();
+  const { catalogEnabled } = useCatalogMode();
+  const { data: catalogUnits = [] } = trpc.catalog.units.list.useQuery(undefined, { enabled: catalogEnabled });
   const displayUnit = (value: string | null | undefined) =>
     getLocalizedCatalogUnitName(value, catalogUnits as any[], language);
 
