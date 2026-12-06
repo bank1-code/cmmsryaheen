@@ -586,7 +586,7 @@ const submitDraftMut = trpc.purchaseOrders.submitDraft.useMutation({
   const isAccountant = role === "accountant" || isAdminOrOwner;
   const isManagement = role === "senior_management" || role === "executive_director" || isAdminOrOwner;
   const isWarehouse = role === "warehouse" || isAdminOrOwner;
-  const isMaintenanceManagerVariant = ["maintenance_manager", "general_maintenance_manager", "construction_procurement_manager"].includes(role);
+  const isMaintenanceManagerVariant = ["maintenance_manager", "general_maintenance_manager"].includes(role);
   const isManager = isMaintenanceManagerVariant || role === "purchase_manager" || role === "food_warehouse_manager" || isAdminOrOwner;
   const canCancelItem = isAdminOrOwner ||
     (isMaintenanceManagerVariant && ["draft", "pending_review"].includes(po?.status || "")) ||

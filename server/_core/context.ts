@@ -1,6 +1,7 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
 import type { User } from "../../drizzle/schema";
 import { isSessionAuthenticationError, sdk } from "./sdk";
+import { isRetiredConstructionRoleError } from "./authz/construction-retirement";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
@@ -8,9 +9,7 @@ export type TrpcContext = {
   user: User | null;
   /** Original authenticated identity; never sourced from a request body. */
   authenticatedUser?: User | null;
-  authFailure?: "dependency" | null;
-  /** Server-resolved explicit construction memberships for scoped list queries. */
-  businessProjectIds?: number[];
+  authFailure?: "dependency" | "retired_role" | null;
 };
 
 export async function createContext(
@@ -22,7 +21,9 @@ export async function createContext(
   try {
     user = await sdk.authenticateRequest(opts.req);
   } catch (error) {
-    if (isSessionAuthenticationError(error)) {
+    if (isRetiredConstructionRoleError(error)) {
+      authFailure = "retired_role";
+    } else if (isSessionAuthenticationError(error)) {
       // Authentication is optional for public procedures. A missing/invalid
       // session remains a normal anonymous context.
       user = null;

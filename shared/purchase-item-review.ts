@@ -1,8 +1,13 @@
 import { z } from "zod";
+import { isRetiredConstructionRole } from "./construction-retirement";
 
+// Historical route recognition must include retired roles: never fall through
+// to the less restrictive whole-order legacy workflow for an existing item.
 export const PURCHASE_REVIEW_ROLES = ["general_maintenance_manager", "construction_procurement_manager", "senior_management"] as const;
 export type PurchaseReviewRole = typeof PURCHASE_REVIEW_ROLES[number];
-export const purchaseReviewRoleSchema = z.enum(PURCHASE_REVIEW_ROLES);
+export const PURCHASE_NEW_REVIEW_ROLES = ["general_maintenance_manager", "senior_management"] as const;
+export type NewPurchaseReviewRole = typeof PURCHASE_NEW_REVIEW_ROLES[number];
+export const purchaseReviewRoleSchema = z.enum(PURCHASE_NEW_REVIEW_ROLES);
 
 export type PurchaseReviewActor = { id: number; role: string; isActive?: number | boolean | null };
 export type PurchaseReviewItem = {
@@ -21,7 +26,7 @@ export function isPendingPurchaseItemReview(item: PurchaseReviewItem): boolean {
 }
 
 function activeActor(actor: PurchaseReviewActor | null | undefined): actor is PurchaseReviewActor {
-  return !!actor && Number.isSafeInteger(actor.id) && actor.id > 0 && (actor.isActive === 1 || actor.isActive === true);
+  return !!actor && !isRetiredConstructionRole(actor.role) && Number.isSafeInteger(actor.id) && actor.id > 0 && (actor.isActive === 1 || actor.isActive === true);
 }
 
 export function canReviewPurchaseItem(actor: PurchaseReviewActor | null | undefined, item: PurchaseReviewItem): boolean {

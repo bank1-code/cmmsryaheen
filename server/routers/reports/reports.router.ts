@@ -2,9 +2,10 @@ import { z } from "zod";
 import { TICKET_CLOSED_STATUSES } from "../../../shared/ticketUiRules";
 import { router, protectedProcedure, managerProcedure } from "../_shared/procedures";
 import * as db from "../../_core/db";
-import { computePurchaseOrderPhases } from "../../services/reports/purchaseCyclePhases";
+import { computePurchaseOrderPhases, purchaseItemFinancialEvidence } from "../../services/reports/purchaseCyclePhases";
 import { localizeNamedRecords } from "../../services/translation/localizedMasterData";
 import type { SupportedLanguage } from "../../services/translation/translation";
+import { groupReadRows } from "../../_core/authz/read-batch";
 
 export const reportsRouter = router({
   ticketsByStatus: protectedProcedure.query(async () => {
@@ -173,6 +174,13 @@ export const reportsRouter = router({
       pos = pos.filter(p => p.id === input.poId);
     }
 
+    // Read only the displayed orders' actual batch proofs, in bounded chunks.
+    // Header approval fields remain the fallback for genuinely unbatched legacy items.
+    const pricingBatches = pos.length
+      ? await db.getPOPricingBatchesForPOs(Array.from(new Set(pos.map(po => po.id)))) : [];
+    const batchesById = new Map(pricingBatches.map(batch => [batch.id, batch]));
+    const userNames = new Map<number, string>(allUsers.map(user => [user.id, user.name || ""]));
+
     const msToHours = (ms: number) => Math.round(ms / 3600000 * 10) / 10;
 
     // ✅ خريطة "لحظة حفظ الفاتورة" لكل صنف — أقدم سجل استلام فعلي لكل purchaseOrderItemId
@@ -192,6 +200,8 @@ export const reportsRouter = router({
       const reviewedBy = allUsers.find(u => u.id === (po as any).reviewedById)?.name || null;
       const accountingApprovedBy = allUsers.find(u => u.id === po.accountingApprovedById)?.name || null;
       const managementApprovedBy = allUsers.find(u => u.id === po.managementApprovedById)?.name || null;
+      const financialEvidence = items.map(item => purchaseItemFinancialEvidence(po, item, batchesById, userNames));
+      const financialByItemId = new Map(financialEvidence.map(proof => [proof.itemId, proof]));
 
       // ✅ إصلاح: استبدال منطق poPhases القديم (3 مراحل، حالتان فقط done/pending،
       // ولا يشمل مرحلة "مراجعة الأصناف" إطلاقًا) بالدالة المشتركة الصحيحة —
@@ -201,21 +211,23 @@ export const reportsRouter = router({
         reviewedBy,
         accountingApprovedBy,
         managementApprovedBy,
+        itemFinancialEvidence: financialEvidence,
         itemReviews: items.map(item => ({ itemName: item.itemName, status: item.status, reviewRole: item.reviewRole, reviewedById: item.reviewedById, reviewedAt: item.reviewedAt,
           reviewerName: item.reviewedById ? allUsers.find(user => user.id === item.reviewedById)?.name || null : null })),
       });
-
-      const t1 = po.accountingApprovedAt ? new Date(po.accountingApprovedAt).getTime() : null;
-      const t2 = po.managementApprovedAt ? new Date(po.managementApprovedAt).getTime() : null;
 
       const itemsReport = items.map(item => {
         const delegate = allUsers.find(u => u.id === item.delegateId)?.name || "غير مُعيَّن";
         const receivedBy = allUsers.find(u => u.id === item.receivedById)?.name;
         const deliveredBy = allUsers.find(u => u.id === item.deliveredById)?.name;
         const purchasedBy = allUsers.find(u => u.id === item.purchasedById)?.name;
+        const approval = financialByItemId.get(item.id)!;
+        const t1 = approval.accountingApprovedAt?.getTime() ?? null;
+        const t2 = approval.managementApprovedAt?.getTime() ?? null;
 
         const tCreated = new Date(item.createdAt).getTime();
-        const tUpdated = item.estimatedUnitCost ? new Date(item.updatedAt).getTime() : null;
+        const tUpdated = item.estimatedUnitCost ? item.batchId != null
+          ? approval.pricingSubmittedAt?.getTime() ?? null : new Date(item.updatedAt).getTime() : null;
         const tPurchased = item.purchasedAt ? new Date(item.purchasedAt).getTime() : null;
         const tReceived = item.receivedAt ? new Date(item.receivedAt).getTime() : null;
         const tInvoiceSaved = invoiceSavedAtByItemId.get(item.id) ?? null;
@@ -226,9 +238,9 @@ export const reportsRouter = router({
         // الكاملة والأسباب). كل مرحلة تبدأ من حيث انتهت التي قبلها مباشرة — لا فجوات ولا تداخل.
         const phases = [
           { phase: "انتظار التسعير", startAt: new Date(item.createdAt), endAt: tUpdated ? new Date(tUpdated) : null, durationHours: tUpdated ? msToHours(tUpdated - tCreated) : null, status: item.estimatedUnitCost ? "done" : "pending" },
-          { phase: "اعتماد الحسابات", startAt: tUpdated ? new Date(tUpdated) : null, endAt: t1 ? new Date(t1) : null, durationHours: (tUpdated && t1) ? msToHours(t1 - tUpdated) : null, actor: accountingApprovedBy || null, status: po.accountingApprovedAt ? "done" : (tUpdated ? "in_progress" : "pending") },
-          { phase: "اعتماد الشراء", startAt: t1 ? new Date(t1) : null, endAt: t2 ? new Date(t2) : null, durationHours: (t1 && t2) ? msToHours(t2 - t1) : null, actor: managementApprovedBy || null, status: po.managementApprovedAt ? "done" : (po.accountingApprovedAt ? "in_progress" : "pending") },
-          { phase: "شراء المندوب", startAt: t2 ? new Date(t2) : null, endAt: item.purchasedAt ? new Date(item.purchasedAt) : null, durationHours: (t2 && tPurchased) ? msToHours(tPurchased - t2) : null, actor: purchasedBy || delegate, status: item.purchasedAt ? "done" : (po.managementApprovedAt ? "in_progress" : "pending") },
+          { phase: "اعتماد الحسابات", startAt: tUpdated ? new Date(tUpdated) : null, endAt: t1 ? new Date(t1) : null, durationHours: (tUpdated && t1 && t1 >= tUpdated) ? msToHours(t1 - tUpdated) : null, actor: approval.accountingApprovedBy, status: t1 != null ? "done" : (tUpdated ? "in_progress" : "pending") },
+          { phase: "اعتماد الشراء", startAt: t1 ? new Date(t1) : null, endAt: t2 ? new Date(t2) : null, durationHours: (t1 && t2 && t2 >= t1) ? msToHours(t2 - t1) : null, actor: approval.managementApprovedBy, status: t2 != null ? "done" : (t1 != null ? "in_progress" : "pending") },
+          { phase: "شراء المندوب", startAt: t2 ? new Date(t2) : null, endAt: item.purchasedAt ? new Date(item.purchasedAt) : null, durationHours: (t2 && tPurchased) ? msToHours(tPurchased - t2) : null, actor: purchasedBy || delegate, status: item.purchasedAt ? "done" : (t2 != null ? "in_progress" : "pending") },
           { phase: "وقت التوصيل", startAt: item.purchasedAt ? new Date(item.purchasedAt) : null, endAt: item.receivedAt ? new Date(item.receivedAt) : null, durationHours: (tPurchased && tReceived) ? msToHours(tReceived - tPurchased) : null, status: item.receivedAt ? "done" : (item.purchasedAt ? "in_progress" : "pending") },
           { phase: "استلام المستودع", startAt: item.receivedAt ? new Date(item.receivedAt) : null, endAt: tInvoiceSaved ? new Date(tInvoiceSaved) : null, durationHours: (tReceived && tInvoiceSaved) ? msToHours(tInvoiceSaved - tReceived) : null, actor: receivedBy || null, status: tInvoiceSaved ? "done" : (item.receivedAt ? "in_progress" : "pending") },
           { phase: "تسليم للفني", startAt: tInvoiceSaved ? new Date(tInvoiceSaved) : null, endAt: item.deliveredAt ? new Date(item.deliveredAt) : null, durationHours: (tInvoiceSaved && tDelivered) ? msToHours(tDelivered - tInvoiceSaved) : null, actor: deliveredBy || null, status: item.deliveredAt ? "done" : (tInvoiceSaved ? "in_progress" : "pending") },
@@ -291,7 +303,11 @@ export const reportsRouter = router({
     if (input?.dateFrom) { const from = new Date(input.dateFrom); tickets = tickets.filter(t => new Date(t.createdAt) >= from); }
     if (input?.dateTo) { const to = new Date(input.dateTo); to.setHours(23, 59, 59, 999); tickets = tickets.filter(t => new Date(t.createdAt) <= to); }
     if (input?.ticketId) { tickets = tickets.filter(t => t.id === input.ticketId); }
-    if (input?.status) { tickets = tickets.filter(t => t.status === input.status); }
+    if (input?.status) {
+      tickets = tickets.filter(t => input.status === "closed" ? TICKET_CLOSED_STATUSES.has(t.status)
+        : input.status === "open" ? !TICKET_CLOSED_STATUSES.has(t.status) && !["cancelled", "rejected"].includes(t.status)
+        : t.status === input.status);
+    }
 
     const msToHours = (ms: number) => Math.round(ms / 3600000 * 10) / 10;
 
@@ -306,8 +322,7 @@ export const reportsRouter = router({
       "requester_confirmed": "تأكيد مقدم البلاغ",
     };
 
-    const ticketHistories = await Promise.all(tickets.map(t => db.getTicketHistory(t.id).then(h => ({ ticketId: t.id, history: h }))));
-    const historyMap = new Map(ticketHistories.map(th => [th.ticketId, th.history]));
+    const historyMap = groupReadRows(await db.getTicketHistoriesByTicketIds(tickets.map(t => t.id)), row => row.ticketId);
 
     const result = tickets.map(ticket => {
       const history = historyMap.get(ticket.id) || [];

@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 import ar from "../../client/src/i18n/ar";
 import * as timing from "../../shared/purchaseItemNeedDate";
 import { isValidPurchaseRequiredDate } from "../../client/src/lib/purchaseOrderValidation";
-import { PURCHASE_REVIEW_ROLES, purchaseReviewRoleSchema } from "../../shared/purchase-item-review";
+import { PURCHASE_NEW_REVIEW_ROLES, purchaseReviewRoleSchema } from "../../shared/purchase-item-review";
+import { materialPurchaseLines } from "../../shared/material-purchase-context";
 
 // Execute the actual form's handlers with explicit in-memory state. No API/DB imports.
 const source = readFileSync("client/src/pages/purchase/CreatePurchaseOrder.tsx", "utf8");
@@ -37,7 +38,7 @@ const fixture = (overrides = {}) => ({
 });
 function harness(items = [fixture()], overrides: any = {}) {
   const scope: any = {
-    ...timing, isValidPurchaseRequiredDate, PURCHASE_REVIEW_ROLES, purchaseReviewRoleSchema, items, t: ar, itemMessage: (text: string, index: number) => text.replace("{item}", String(index + 1)),
+    ...timing, materialPurchaseLines, catalogEnabled: true, ticketExtraValid: true, isValidPurchaseRequiredDate, PURCHASE_NEW_REVIEW_ROLES, purchaseReviewRoleSchema, items, t: ar, itemMessage: (text: string, index: number) => text.replace("{item}", String(index + 1)),
     emptyPurchaseFormErrors: () => ({ items: {} }), formErrors: { items: {} },
     setFormErrors: (value: any) => { scope.formErrors = typeof value === "function" ? value(scope.formErrors) : value; },
     setItems: (value: any) => { scope.items = typeof value === "function" ? value(scope.items) : value; },
@@ -56,21 +57,21 @@ function harness(items = [fixture()], overrides: any = {}) {
 }
 
 describe("Purchase creation with context entered on items only", () => {
-  it.each(["construction_procurement_manager", "general_maintenance_manager", "senior_management", "owner", "admin", "warehouse", "it_manager", undefined])("initializes the first new item department only for the construction creator: %s", role => {
+  it.each(["construction_procurement_manager", "general_maintenance_manager", "senior_management", "owner", "admin", "warehouse", "it_manager", undefined])("requires an explicit initial review department for every creator, including retired role: %s", role => {
     const h = harness([]);
     h.defaultReviewRole = evaluate(initializers.get("defaultReviewRole")!, { user: role ? { role } : undefined });
     h.emptyItem = evaluate(initializers.get("emptyItem")!, h);
     const initializer = [...initializers].find(([name]) => name.includes("items, setItems"))![1];
     const [created] = evaluate(initializer, { ...h, useState: (init: any) => [init(), vi.fn()] });
-    expect(created[0].reviewRole).toBe(role === "construction_procurement_manager" ? role : "");
+    expect(created[0].reviewRole).toBe("");
     expect(created[0].catalogItemId).toBeNull();
   });
 
-  it("defaults each added construction item independently while allowing a different review department", () => {
-    const h = harness([fixture({ reviewRole: "senior_management" })], { defaultReviewRole: "construction_procurement_manager" });
+  it("keeps each added item's review selection explicit while preserving a prior different choice", () => {
+    const h = harness([fixture({ reviewRole: "senior_management" })], { defaultReviewRole: "" });
     h.emptyItem = evaluate(initializers.get("emptyItem")!, h);
     evaluate(addItemHandler, h)();
-    expect(h.items.map((item: any) => item.reviewRole)).toEqual(["senior_management", "construction_procurement_manager"]);
+    expect(h.items.map((item: any) => item.reviewRole)).toEqual(["senior_management", ""]);
     h.updateItem(1, "reviewRole", "general_maintenance_manager");
     expect(h.items.map((item: any) => item.reviewRole)).toEqual(["senior_management", "general_maintenance_manager"]);
     const roleSelect = itemContext.match(/<Select value=\{item.reviewRole\}[^>]*>/)?.[0];
@@ -78,15 +79,15 @@ describe("Purchase creation with context entered on items only", () => {
     expect(roleSelect).not.toContain("disabled");
   });
 
-  it.each(["replacement", "material"])("keeps %s source identity/quantity while defaulting its new construction item department", sourceKind => {
-    const h = harness([], { defaultReviewRole: "construction_procurement_manager", isReturnReplacement: sourceKind === "replacement",
+  it.each(["replacement", "material"])("keeps %s source identity/quantity without inferring a replacement review department", sourceKind => {
+    const h = harness([], { defaultReviewRole: "", isReturnReplacement: sourceKind === "replacement",
       hasMaterialPurchaseContext: sourceKind === "material", params: new URLSearchParams("returnItemName=Replacement&returnUnit=piece&siteId=1&sectionId=11"),
       returnCatalogItemId: 900, returnQuantity: 2, materialCatalogItemId: 800, materialItemName: "Material", materialUnit: "piece",
       materialTaskNumber: "PM-1", materialItemCode: "800", materialPurchaseTotalUnits: 3, materialMinimumPurchaseUnits: 3 });
     h.emptyItem = evaluate(initializers.get("emptyItem")!, h);
     const initializer = [...initializers].find(([name]) => name.includes("items, setItems"))![1];
     const [created] = evaluate(initializer, { ...h, useState: (init: any) => [init(), vi.fn()] });
-    expect(created[0]).toMatchObject({ reviewRole: "construction_procurement_manager", sourceType: "catalog", unit: "piece",
+    expect(created[0]).toMatchObject({ reviewRole: "", sourceType: "catalog", unit: "piece",
       catalogItemId: sourceKind === "replacement" ? 900 : 800, quantity: sourceKind === "replacement" ? 2 : 3 });
   });
 
@@ -95,13 +96,13 @@ describe("Purchase creation with context entered on items only", () => {
     const h = harness([fixture({ reviewRole: "" }), fixture({ reviewRole: "senior_management" })], { defaultReviewRole: "" });
     evaluate(effect, h)();
     expect(h.items[0].reviewRole).toBe("");
-    h.defaultReviewRole = "construction_procurement_manager";
+    h.defaultReviewRole = "";
     evaluate(effect, h)();
-    expect(h.items.map((item: any) => item.reviewRole)).toEqual(["construction_procurement_manager", "senior_management"]);
+    expect(h.items.map((item: any) => item.reviewRole)).toEqual(["", "senior_management"]);
     h.updateItem(0, "reviewRole", "general_maintenance_manager");
     evaluate(effect, h)();
     expect(h.items[0].reviewRole).toBe("general_maintenance_manager");
-    const saved = harness([fixture({ reviewRole: "" }), fixture()], { draftId: 50, defaultReviewRole: "construction_procurement_manager" });
+    const saved = harness([fixture({ reviewRole: "" }), fixture()], { draftId: 50, defaultReviewRole: "general_maintenance_manager" });
     const before = structuredClone(saved.items);
     evaluate(effect, saved)();
     expect(saved.items).toEqual(before);
@@ -150,7 +151,7 @@ describe("Purchase creation with context entered on items only", () => {
       item: h.items[0], idx: 0, itemErrors: h.formErrors.items[0], language: "ar", t: ar,
       Select: frame, SelectTrigger: trigger, SelectValue: () => null, SelectContent: frame, SelectItem: frame, Label: frame,
       sites: [], allSections: [], allAssets: [], purchaseCategories: [], updateItem: vi.fn(), cn: (...values: any[]) => values.filter(Boolean).join(" "),
-      PURCHASE_REVIEW_ROLES,
+      PURCHASE_NEW_REVIEW_ROLES,
     }));
     for (const field of ["siteId", "sectionId", "categoryId"]) {
       expect(html).toContain(`id="purchase-item-0-${field}" aria-invalid="true" class="border-destructive focus:ring-destructive"`);

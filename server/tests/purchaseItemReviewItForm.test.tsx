@@ -42,10 +42,15 @@ describe("The existing inline IT purchase form carries the required review route
   });
   it("selects a route per item and preserves the exact original need, ticket and item identities", () => {
     const f = fixture([undefined, undefined]); let tree = f.render();
-    f.nodes(tree, node => node.type === "select").forEach((node, index) => node.props.onChange({ target: { value: review.PURCHASE_REVIEW_ROLES[index] } }));
+    f.nodes(tree, node => node.type === "select").forEach((node, index) => node.props.onChange({ target: { value: review.PURCHASE_NEW_REVIEW_ROLES[index] } }));
     tree = f.render(); expect(f.submit(tree).props.disabled).toBe(false); f.submit(tree).props.onClick();
     expect(f.create).toHaveBeenCalledWith(expect.objectContaining({ ticketId: 55, ticketItemId: 66, itPurchaseNeedId: 88,
-      items: [expect.objectContaining({ itemName: "IT 0", quantity: 1, reviewRole: review.PURCHASE_REVIEW_ROLES[0] }), expect.objectContaining({ itemName: "IT 1", quantity: 2, reviewRole: review.PURCHASE_REVIEW_ROLES[1] })] }));
+      items: [expect.objectContaining({ itemName: "IT 0", quantity: 1, reviewRole: review.PURCHASE_NEW_REVIEW_ROLES[0] }), expect.objectContaining({ itemName: "IT 1", quantity: 2, reviewRole: review.PURCHASE_NEW_REVIEW_ROLES[1] })] }));
+  });
+  it("does not offer the retired construction reviewer or accept an old selected value", () => {
+    const f = fixture(["construction_procurement_manager"]); const tree = f.render();
+    expect(renderToStaticMarkup(tree)).not.toContain('value="construction_procurement_manager"');
+    expect(f.submit(tree).props.disabled).toBe(true); expect(f.create).not.toHaveBeenCalled();
   });
   it("does not turn review-role selection into permission for another actor to create the IT request", () => {
     const f = fixture(["general_maintenance_manager"], APP_ROLE.IT_MEMBER); const tree = f.render();

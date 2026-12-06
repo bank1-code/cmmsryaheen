@@ -18,6 +18,8 @@
 // مجموعات حالات الطلب (PO status) — تُستخدم بكل مكان بدل تكرار السلاسل النصية
 // ──────────────────────────────────────────────────────────────────────────
 
+import { isRetiredConstructionRole } from "../../../shared/construction-retirement";
+
 export const PO_STATUS = {
   DRAFT: "draft",
   PENDING_REVIEW: "pending_review",
@@ -84,6 +86,7 @@ export const ROLE = {
 } as const;
 
 export type Role = (typeof ROLE)[keyof typeof ROLE];
+export const ACTIVE_ROLES: Role[] = Object.values(ROLE).filter(role => !isRetiredConstructionRole(role));
 
 /** الأدوار التي تتجاوز كل قواعد هذا الملف دائمًا (لا تحتاج ذكرها بكل قاعدة) */
 export const BYPASS_ALL_ROLES: Role[] = [ROLE.OWNER, ROLE.ADMIN];
@@ -95,7 +98,6 @@ export const ROUTED_REVIEW_BLOCKED_PO_STATUSES = ["draft", "revision_needed", "c
 export const DELEGATE_CHANGE_RESOLVER_ROLES: Role[] = [
   ROLE.MAINTENANCE_MANAGER,
   ROLE.GENERAL_MAINTENANCE_MANAGER,
-  ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   ROLE.OWNER,
   ROLE.ADMIN,
 ];
@@ -104,7 +106,6 @@ export const DELEGATE_CHANGE_RESOLVER_ROLES: Role[] = [
 export const FULL_VISIBILITY_MANAGER_ROLES: Role[] = [
   ROLE.MAINTENANCE_MANAGER,
   ROLE.GENERAL_MAINTENANCE_MANAGER,
-  ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   ROLE.PURCHASE_MANAGER,
 ];
 
@@ -141,7 +142,6 @@ export type VisibilityRule =
 export const VISIBILITY_POLICY: Record<string, VisibilityRule> = {
   [ROLE.MAINTENANCE_MANAGER]: { kind: "all" },
   [ROLE.GENERAL_MAINTENANCE_MANAGER]: { kind: "all" },
-  [ROLE.CONSTRUCTION_PROCUREMENT_MANAGER]: { kind: "all" },
   [ROLE.PURCHASE_MANAGER]: { kind: "all" },
 
   [ROLE.PURCHASE_REQUESTER]: { kind: "own" },
@@ -231,10 +231,10 @@ export interface ActionClause {
  * BYPASS_ALL_ROLES تُفحص أولًا بـengine.ts قبل الرجوع لهذا الجدول.
  */
 export const ACTION_POLICY: Record<ActionName, ActionClause[]> = {
-  create: [{ roles: Object.values(ROLE), statuses: "any" }], // مفتوح لأي دور — قرار صريح، راجع PENDING_TASKS.md
+  create: [{ roles: ACTIVE_ROLES, statuses: "any" }], // Retired role codes grant no new action.
 
-  editDraft: [{ roles: Object.values(ROLE), statuses: [PO_STATUS.DRAFT], ownership: "creator" }],
-  submitDraft: [{ roles: Object.values(ROLE), statuses: [PO_STATUS.DRAFT], ownership: "creator" }],
+  editDraft: [{ roles: ACTIVE_ROLES, statuses: [PO_STATUS.DRAFT], ownership: "creator" }],
+  submitDraft: [{ roles: ACTIVE_ROLES, statuses: [PO_STATUS.DRAFT], ownership: "creator" }],
 
   deleteOrder: [{ roles: [], statuses: "any" }], // owner/admin فقط — bypass، لا بند إضافي
 
@@ -242,7 +242,6 @@ export const ACTION_POLICY: Record<ActionName, ActionClause[]> = {
     { roles: [
       ROLE.MAINTENANCE_MANAGER,
       ROLE.GENERAL_MAINTENANCE_MANAGER,
-      ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
       ROLE.PURCHASE_MANAGER,
     ], statuses: [PO_STATUS.PENDING_REVIEW] },
     { roles: [ROLE.FOOD_WAREHOUSE_MANAGER], statuses: [PO_STATUS.PENDING_REVIEW] }, // مقيّد إضافيًا بنطاق الملكية بـengine.ts
@@ -260,7 +259,6 @@ export const ACTION_POLICY: Record<ActionName, ActionClause[]> = {
     { roles: [
       ROLE.MAINTENANCE_MANAGER,
       ROLE.GENERAL_MAINTENANCE_MANAGER,
-      ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
     ], statuses: [PO_STATUS.DRAFT, PO_STATUS.PENDING_REVIEW] },
     { roles: [ROLE.SENIOR_MANAGEMENT], statuses: [PO_STATUS.PENDING_MANAGEMENT] },
   ],
@@ -299,7 +297,6 @@ export const ACTION_POLICY: Record<ActionName, ActionClause[]> = {
     { roles: [
       ROLE.MAINTENANCE_MANAGER,
       ROLE.GENERAL_MAINTENANCE_MANAGER,
-      ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
       ROLE.PURCHASE_MANAGER,
     ], statuses: [PO_STATUS.PENDING_REVIEW] },
     { roles: [ROLE.FOOD_WAREHOUSE_MANAGER], statuses: [PO_STATUS.PENDING_REVIEW] }, // مقيّد إضافيًا بنطاق الملكية بـengine.ts
@@ -308,7 +305,7 @@ export const ACTION_POLICY: Record<ActionName, ActionClause[]> = {
   // العرض متاح لكل من يرى الطلب أصلًا بأي مرحلة — الحزمة لا تضيف صلاحية
   // رؤية جديدة، بل تعرض ما يراه المستخدم اليوم مجمّعًا. الفلترة الفعلية
   // لما يراه كل دور تبقى في طبقة الراوتر كما هي اليوم بلا تغيير.
-  viewPurchasePackage: [{ roles: Object.values(ROLE), statuses: "any" }],
+  viewPurchasePackage: [{ roles: ACTIVE_ROLES, statuses: "any" }],
 };
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -351,7 +348,6 @@ export const ITEM_ACTION_POLICY: Record<"editItem" | "deleteItem", ItemActionRul
     privilegedRoles: [
       ROLE.MAINTENANCE_MANAGER,
       ROLE.GENERAL_MAINTENANCE_MANAGER,
-      ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
     ],
     privilegedEditableStatuses: [
       PO_STATUS.DRAFT, PO_STATUS.PENDING_REVIEW, PO_STATUS.REVISION_NEEDED,
@@ -364,7 +360,6 @@ export const ITEM_ACTION_POLICY: Record<"editItem" | "deleteItem", ItemActionRul
     privilegedRoles: [
       ROLE.MAINTENANCE_MANAGER,
       ROLE.GENERAL_MAINTENANCE_MANAGER,
-      ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
     ],
     privilegedEditableStatuses: [
       PO_STATUS.DRAFT, PO_STATUS.PENDING_REVIEW,

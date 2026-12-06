@@ -101,8 +101,7 @@ async function lockPurchaseRequester(tx: Tx, requesterId: number) {
   if (
     !requester ||
     requester.active !== 1 ||
-    (requester.role !== APP_ROLE.PURCHASE_REQUESTER &&
-      requester.role !== APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER)
+    requester.role !== APP_ROLE.PURCHASE_REQUESTER
   ) {
     throw new PscmPurchaseError("requester_unavailable");
   }

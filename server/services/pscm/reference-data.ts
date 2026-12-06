@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import { PURCHASE_REVIEW_ROLES } from "../../../shared/purchase-item-review";
+import { PURCHASE_NEW_REVIEW_ROLES } from "../../../shared/purchase-item-review";
 import { purchaseReviewRoleLabels } from "../../../shared/purchase-review-role-labels";
 import { readScopeChunks } from "../../_core/authz/read-batch";
 
@@ -242,7 +242,7 @@ export async function readPscmReferences(
           "CENTER_CATEGORY",
           locale
         ),
-        reviewRoles: PURCHASE_REVIEW_ROLES.map(code => ({
+        reviewRoles: PURCHASE_NEW_REVIEW_ROLES.map(code => ({
           code,
           name: purchaseReviewRoleLabels[locale][code],
         })),

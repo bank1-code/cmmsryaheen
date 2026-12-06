@@ -82,13 +82,13 @@ describe("Routed purchase review UI, actual view expressions without API or envi
     expect(h.reviewableItems.map((i: any) => i.id)).toEqual([1]);
     expect(panel({ ...h, reviewItemsMut: { isPending: false } })).toBeTruthy();
   });
-  it.each(["senior_management", "construction_procurement_manager", "general_maintenance_manager"])("shows initial review for assigned role %s only", role => {
+  it.each(["senior_management", "general_maintenance_manager"])("shows initial review for surviving assigned role %s only", role => {
     const h = scope([item(1, { reviewRole: role }), item(2, { reviewRole: "foreign" })], { user: { ...actor, role } });
     expect(h.reviewableItems.map((i: any) => i.id)).toEqual([1]);
     expect(panel({ ...h, reviewItemsMut: { isPending: false } })).toBeTruthy();
   });
   it("has no review panel for inactive actors or foreign items", () => {
-    for (const user of [{ ...actor, isActive: 0 }, { ...actor, role: "technician" }]) {
+    for (const user of [{ ...actor, isActive: 0 }, { ...actor, role: "technician" }, { ...actor, role: "construction_procurement_manager" }]) {
       const h = scope(undefined, { user }); expect(h.reviewableItems).toHaveLength(0);
       expect(panel({ ...h, reviewItemsMut: { isPending: false } })).toBe(false);
     }
@@ -173,7 +173,7 @@ describe("Routed purchase review UI, actual view expressions without API or envi
     expect(result[0].actionableOrders[0].items.map((i: any) => i.id)).toEqual([1]);
     const senior = evaluate(listing.values.get("reviewerActionablePackages")!, { ...h, user: { ...actor, role: "senior_management" }, isLegacyReviewerGroupingActionRole: false });
     expect(senior[0].actionableOrders.map((o: any) => o.id)).toEqual([10, 11]);
-    expect(listing.source).toContain('const canGroup = user && ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "purchase_manager", "food_warehouse_manager"].includes(user.role)');
+    expect(listing.source).toContain('const canGroup = user && ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "purchase_manager", "food_warehouse_manager"].includes(user.role)');
   });
   it("separates senior review, accounting and management queues with independent counts and explicit stages", () => {
     const h: any = { isSeniorReviewRole: true, seniorActionTab: "review", isPackageSubmissionActionRole: true, isReviewerGroupingActionRole: true, isDelegatePricingActionRole: false,

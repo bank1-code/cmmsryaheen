@@ -123,7 +123,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
   technician: ["view_assigned_tickets", "update_ticket_repair", "use_inventory"],
   maintenance_manager: ["view_all_tickets", "approve_ticket", "assign_ticket", "create_purchase_order", "close_ticket"],
   general_maintenance_manager: ["view_all_tickets", "approve_ticket", "assign_ticket", "create_purchase_order", "close_ticket"],
-  construction_procurement_manager: ["create_purchase_order", "view_purchase_orders", "assign_delegate", "manage_construction", "view_assigned_construction_tickets", "manage_assigned_construction_tickets", "assign_ticket"],
+  construction_procurement_manager: [], // Retired; historical label/type remains readable.
   purchase_manager: ["create_purchase_order", "view_purchase_orders", "assign_delegate"],
   delegate: ["view_assigned_items", "estimate_cost", "confirm_purchase", "upload_invoice"],
   delegate_manager: ["view_assigned_items", "estimate_cost", "confirm_purchase", "upload_invoice"],

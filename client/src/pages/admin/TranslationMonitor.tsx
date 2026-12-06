@@ -17,6 +17,7 @@ import {
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { useTranslation } from "@/contexts/LanguageContext";
+import { parseExternalTimestamp } from "@shared/externalMaintenanceReturnTime";
 
 const statusColors: Record<string, string> = {
   pending: "bg-amber-100 text-amber-800 border-amber-200",
@@ -50,6 +51,11 @@ const langLabels: Record<string, string> = {
 
 export default function TranslationMonitor() {
   const { t, language } = useTranslation();
+  const locale = language === "ar" ? "ar-SA-u-ca-gregory" : language === "ur" ? "ur-PK" : "en-US";
+  const formatJobDate = (value: string | Date) => {
+    const date = parseExternalTimestamp(value);
+    return date ? date.toLocaleString(locale, { timeZone: "Asia/Riyadh" }) : "—";
+  };
   const retryBatchLabel = language === "en" ? "Retry batch (up to 20, IT notifications only)" : language === "ur" ? "دوبارہ کوشش (زیادہ سے زیادہ 20، صرف IT اطلاعات)" : "إعادة محاولة دفعة (حتى 20، إشعارات IT فقط)";
   const [activeTab, setActiveTab] = useState("overview");
   const [searchQuery, setSearchQuery] = useState("");
@@ -368,7 +374,7 @@ export default function TranslationMonitor() {
                       <span>{t.translationMonitor.jobId}: {job.id}</span>
                       {job.retryCount > 0 && <span>{t.translationMonitor.retryCount}: {job.retryCount}</span>}
                       {job.fieldName && <span>{job.fieldName}</span>}
-                      {job.createdAt && <span>{new Date(job.createdAt).toLocaleString()}</span>}
+                      {job.createdAt && <span>{formatJobDate(job.createdAt)}</span>}
                     </div>
                   </div>
                 );

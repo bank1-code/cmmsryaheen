@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { downloadReportFile, openReportPrintView } from "@/lib/reportExport";
 import { trpc } from "@/lib/trpc";
+import { createReportTimestampFormatter } from "@/lib/reportTimestamp";
 
 const PAGE_SIZE = 50;
 type AnalyticsView = "slow" | "dead" | "abc" | "aging" | "turnover";
@@ -73,6 +74,7 @@ export default function InventoryAnalyticsReport() {
   const numberFormat = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }), [locale]);
   const valueFormat = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [locale]);
   const percentFormat = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }), [locale]);
+  const formatLotCreatedAt = useMemo(() => createReportTimestampFormatter(language, "short", copy.notAvailable), [language, copy.notAvailable]);
 
   const warehouseName = (warehouse: any) => `${warehouse.code} - ${language === "en" ? (warehouse.nameEn || warehouse.nameAr) : warehouse.nameAr}`;
   const rowWarehouse = (row: any) => [row.warehouseCode, language === "en" ? (row.warehouseNameEn || row.warehouseNameAr) : (row.warehouseNameAr || row.warehouseNameEn)].filter(Boolean).join(" - ") || copy.noWarehouse;
@@ -200,7 +202,7 @@ export default function InventoryAnalyticsReport() {
                 </TableRow></TableHeader><TableBody>{visibleRows.map((row: any) => <TableRow key={view === "aging" ? `lot-${row.lotId}-${row.inventoryId}` : `${row.itemKey || row.inventoryId}-${row.warehouseId || "none"}`}>
                   {(view === "slow" || view === "dead") && <><TableCell className="font-medium">{row.itemName}</TableCell><TableCell dir="ltr">{row.internalCode || "—"}</TableCell><TableCell>{rowWarehouse(row)}</TableCell><TableCell>{categoryName(row)}</TableCell><TableCell className="text-end">{numberFormat.format(row.quantity)}</TableCell><TableCell>{row.unit || "—"}</TableCell><TableCell className="text-end">{valueFormat.format(row.currentStoredValue)}</TableCell><TableCell>{dateTime(row.lastOutboundAt)}</TableCell><TableCell className="text-end">{row.daysSinceLastOutbound ?? "—"}</TableCell></>}
                   {view === "abc" && <><TableCell className="font-medium">{row.itemName}</TableCell><TableCell dir="ltr">{row.internalCode || "—"}</TableCell><TableCell>{categoryName(row)}</TableCell><TableCell className="text-end">{valueFormat.format(row.currentStoredValue)}</TableCell><TableCell className="text-end">{row.sharePercent == null ? "—" : `${percentFormat.format(row.sharePercent)}%`}</TableCell><TableCell className="text-end">{row.cumulativePercent == null ? "—" : `${percentFormat.format(row.cumulativePercent)}%`}</TableCell><TableCell><Badge variant={row.abcClass === "A" ? "default" : "outline"}>{row.abcClass}</Badge></TableCell><TableCell className="text-end">{row.warehouseCount}</TableCell></>}
-                  {view === "aging" && <><TableCell dir="ltr" className="font-medium">{row.lotCode}</TableCell><TableCell>{row.itemName}</TableCell><TableCell>{rowWarehouse(row)}</TableCell><TableCell>{categoryName(row)}</TableCell><TableCell className="text-end">{numberFormat.format(row.balanceQuantity)}</TableCell><TableCell>{row.unit || "—"}</TableCell><TableCell>{dateTime(row.lotCreatedAt)}</TableCell><TableCell className="text-end">{row.ageDays ?? "—"}</TableCell><TableCell>{copy.ageBuckets[row.bucket]}</TableCell><TableCell>{dateOnly(row.expiryDate)}</TableCell></>}
+                  {view === "aging" && <><TableCell dir="ltr" className="font-medium">{row.lotCode}</TableCell><TableCell>{row.itemName}</TableCell><TableCell>{rowWarehouse(row)}</TableCell><TableCell>{categoryName(row)}</TableCell><TableCell className="text-end">{numberFormat.format(row.balanceQuantity)}</TableCell><TableCell>{row.unit || "—"}</TableCell><TableCell>{formatLotCreatedAt(row.lotCreatedAt)}</TableCell><TableCell className="text-end">{row.ageDays ?? "—"}</TableCell><TableCell>{copy.ageBuckets[row.bucket]}</TableCell><TableCell>{dateOnly(row.expiryDate)}</TableCell></>}
                   {view === "turnover" && <><TableCell className="font-medium">{row.itemName}</TableCell><TableCell dir="ltr">{row.internalCode || "—"}</TableCell><TableCell>{rowWarehouse(row)}</TableCell><TableCell>{categoryName(row)}</TableCell><TableCell className="text-end">{valueFormat.format(row.currentStoredValue)}</TableCell><TableCell className="text-end">{valueFormat.format(row.recordedOutboundValue)}</TableCell><TableCell className="text-end">{row.valuedOutboundMovements}</TableCell><TableCell className="text-end">{row.unvaluedOutboundMovements}</TableCell><TableCell className="text-end">{row.turnoverIndicator == null ? copy.notAvailable : numberFormat.format(row.turnoverIndicator)}</TableCell></>}
                 </TableRow>)}</TableBody></Table></div>{pager}</>}
         </CardContent>

@@ -404,7 +404,6 @@ const { getField } = useResolvedTranslation(
   const [multiAssignments, setMultiAssignments] = useState<Record<string, { selected: boolean; managerId: string; organizationalTitle: string }>>({});
   const emptyMultiAssignments = () => ({
     [MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL]: { selected: false, managerId: "", organizationalTitle: "" },
-    [MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION]: { selected: false, managerId: "", organizationalTitle: "" },
   });
   const updateAssignment = (dept: string, patch: Partial<{ selected: boolean; managerId: string; organizationalTitle: string }>) =>
     setMultiAssignments(prev => ({ ...prev, [dept]: { ...prev[dept], ...patch } }));
@@ -568,8 +567,7 @@ const { getField } = useResolvedTranslation(
   // reportedById، ومكرَّر بالسيرفر (assertConstructionManagerOwnTicketForTriage)
   // فلا يمكن تجاوزه حتى بنداء API مباشر. راجع
   // docs/CONSTRUCTION_MANAGER_OWN_TICKET_TRIAGE.md.
-  const canRouteTicket = [APP_ROLE.MAINTENANCE_MANAGER, APP_ROLE.GENERAL_MAINTENANCE_MANAGER, APP_ROLE.OWNER, APP_ROLE.ADMIN].includes(role as any) ||
-    (role === APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER && ticket?.reportedById === user?.id);
+  const canRouteTicket = [APP_ROLE.MAINTENANCE_MANAGER, APP_ROLE.GENERAL_MAINTENANCE_MANAGER, APP_ROLE.OWNER, APP_ROLE.ADMIN].includes(role as any);
   const constructionManagers = users?.filter((u: any) => u.role === APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER && u.isActive !== 0) || [];
   const generalManagers = users?.filter((u: any) =>
     [APP_ROLE.GENERAL_MAINTENANCE_MANAGER, APP_ROLE.MAINTENANCE_MANAGER].includes(u.role as any) && u.isActive !== 0
@@ -586,7 +584,6 @@ const { getField } = useResolvedTranslation(
     APP_ROLE.SUPERVISOR,
     APP_ROLE.MAINTENANCE_MANAGER,
     APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-    APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
     APP_ROLE.IT_MANAGER,
     APP_ROLE.IT_MEMBER,
     APP_ROLE.ADMIN,
@@ -906,10 +903,11 @@ const { getField } = useResolvedTranslation(
             {departmentPlan.departments.map((dept: any) => {
               const manager = users?.find((u: any) => u.id === dept.responsibleManagerId);
               const deptTasks = departmentPlan.tasks.filter((task: any) => task.ticketDepartmentId === dept.id);
+              if (dept.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION && dept.status === "completed" && deptTasks.length === 0) return null;
               // خطة الجهات تُجمَّد بصريًا بمجرد إغلاق الرأس — مطابق لحارس السيرفر
               // assertDepartmentPlanEditable، حتى لا يظهر زر يفشل عند الضغط.
               const planFrozen = ticket.status === "closed" || ticket.status === "requester_confirmed";
-              const canManageDept = !planFrozen && (isAdminOrOwner ||
+              const canManageDept = !planFrozen && dept.department !== MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION && (isAdminOrOwner ||
                 (dept.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL && (
                   role === APP_ROLE.MAINTENANCE_MANAGER ||
                   (dept.responsibleManagerId === user?.id && role === APP_ROLE.GENERAL_MAINTENANCE_MANAGER)
@@ -1075,7 +1073,6 @@ const { getField } = useResolvedTranslation(
                 <SelectTrigger><SelectValue placeholder={t.workflow.ticket.chooseDepartment} /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL}>{t.workflow.ticket.departmentGeneral}</SelectItem>
-                  <SelectItem value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION}>{t.workflow.ticket.departmentConstruction}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -2385,7 +2382,6 @@ const { getField } = useResolvedTranslation(
                 <SelectTrigger><SelectValue placeholder={t.workflow.ticket.chooseResponsibleDepartment} /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL}>{t.workflow.ticket.departmentGeneral}</SelectItem>
-                  <SelectItem value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION}>{t.workflow.ticket.departmentConstruction}</SelectItem>
                   <SelectItem value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT}>{t.workflow.ticket.departmentIt}</SelectItem>
                 </SelectContent>
               </Select>
@@ -2427,19 +2423,8 @@ const { getField } = useResolvedTranslation(
                 </p>
                 {[
                   { key: MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL, label: t.workflow.ticket.departmentGeneral, mgrs: generalManagers },
-                  { key: MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION, label: t.workflow.ticket.departmentConstruction, mgrs: constructionManagers },
                   { key: MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT, label: t.workflow.ticket.departmentIt, mgrs: itManagers },
                 ]
-                  // ⚠️ 2026-08-13: مدير الإنشاءات والمشتريات يصنّف بلاغه الشخصي فقط (راجع
-                  // canRouteTicket أعلاه)، فلا معنى لعرض خيار توجيهه لجهة ليست جهته. يبقى
-                  // "قسم الإنشاءات" وحده ظاهرًا له؛ بقية سير العمل (المهام، الفنيون، الإغلاق)
-                  // يستمر بنفس آلية الفرز المتعدد المستخدَمة مع مدير الصيانة العامة حرفيًا —
-                  // لا تعديل عليها. بقية الأدوار (مدير الصيانة العامة/الأدمن/المالك) تبقى ترى
-                  // الخيارين معًا كما كانت. راجع docs/CONSTRUCTION_MANAGER_OWN_TICKET_TRIAGE.md.
-                  .filter(({ key }) =>
-                    role !== APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER ||
-                    key === MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION
-                  )
                   .map(({ key, label, mgrs }) => {
                   const a = multiAssignments[key] || { selected: false, managerId: "", organizationalTitle: "" };
                   return (
@@ -2461,18 +2446,6 @@ const { getField } = useResolvedTranslation(
                           ) : mgrs.length === 1 ? (
                             <p className="text-xs text-muted-foreground">{t.workflow.ticket.departmentManager}: {mgrs[0].name || mgrs[0].username}</p>
                           ) : null}
-                          {key === MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION && (
-                            <div className="space-y-1">
-                              <Label className="text-xs">{t.workflow.ticket.constructionTitleRequired}</Label>
-                              <Input
-                                value={a.organizationalTitle}
-                                maxLength={300}
-                                onChange={(e) => updateAssignment(key, { organizationalTitle: e.target.value })}
-                                placeholder={t.workflow.ticket.constructionTitlePlaceholder}
-                              />
-                              <p className="text-[11px] text-muted-foreground">{t.workflow.ticket.constructionTitleHelp}</p>
-                            </div>
-                          )}
                           <p className="text-[11px] text-muted-foreground">{t.workflow.ticket.tasksAssignedLater}</p>
                         </div>
                       )}

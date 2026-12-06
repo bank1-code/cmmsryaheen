@@ -1,6 +1,6 @@
 import type { WarehouseLotOption } from "./warehouse-lot-selection";
 export type OperationalActor = { id: number; role: string; isActive?: number };
-export const OPERATIONAL_CREATE_ROLES = ["maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "it_manager", "owner", "admin", "warehouse"];
+export const OPERATIONAL_CREATE_ROLES = ["maintenance_manager", "general_maintenance_manager", "it_manager", "owner", "admin", "warehouse"];
 export const OPERATIONAL_WAREHOUSE_ROLES = ["warehouse", "owner", "admin"];
 export function canCreateOperationalIssue(role?: string | null) { return OPERATIONAL_CREATE_ROLES.includes(role || ""); }
 export function canProcessOperationalIssue(role?: string | null) { return OPERATIONAL_WAREHOUSE_ROLES.includes(role || ""); }

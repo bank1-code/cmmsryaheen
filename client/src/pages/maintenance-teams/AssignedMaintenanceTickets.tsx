@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
@@ -57,7 +57,6 @@ export function AssignedMaintenanceTicketList() {
     [search, user?.role]
   );
   const [searchInput, setSearchInput] = useState(state.search);
-  const defaultResolved = useRef(false);
   const utils = trpc.useUtils();
   const openItTicket = useOpenItExecution();
   const allowed = user?.isActive === 1 && canReadTicketTeamExecution(user.role);
@@ -89,29 +88,6 @@ export function AssignedMaintenanceTicketList() {
   useRestoreTeamTicketList(!!data && !queue.isPlaceholderData);
   useEffect(() => {
     if (!data || queue.isPlaceholderData) return;
-    if (!defaultResolved.current) {
-      defaultResolved.current = true;
-      const unfiltered =
-        state.status === "open" &&
-        state.sort === "oldest" &&
-        state.page === 1 &&
-        !state.search &&
-        !searchInput &&
-        state.teamId == null &&
-        state.executorId == null &&
-        state.siteId == null &&
-        state.sectionId == null;
-      if (
-        !new URLSearchParams(search).has("department") &&
-        unfiltered &&
-        state.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL &&
-        data.departmentCounts.general === 0 &&
-        data.departmentCounts.construction > 0
-      ) {
-        update({ department: MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION });
-        return;
-      }
-    }
     if (data.page !== state.page) update({ page: data.page });
   }, [data, queue.isPlaceholderData, search, state, searchInput]);
   if (loading) return <div className="p-6">{t.common.loading}</div>;
@@ -168,9 +144,6 @@ export function AssignedMaintenanceTicketList() {
         className="space-y-4"
       >
         <TabsList aria-label={text.departments} className="h-auto flex-wrap">
-          <TabsTrigger value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION}>
-            {text.construction}
-          </TabsTrigger>
           <TabsTrigger value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL}>
             {text.general}
           </TabsTrigger>

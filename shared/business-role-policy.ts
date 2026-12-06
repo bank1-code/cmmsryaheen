@@ -1,4 +1,5 @@
 import { canAccessYourWork, YOUR_WORK_PATH } from "./your-work";
+import { isRetiredConstructionRole, retiredConstructionRpcAllowed } from "./construction-retirement";
 /** Central capability boundary for the reviewed business roles.
  * Exact path/type grants are deliberately additive to existing ownership,
  * document-stage and module guards. They never substitute a more powerful role.
@@ -158,30 +159,6 @@ const warehouseMutations = [
   ...paths("catalog.itemSuppliers", "matchInvoiceItems assign remove setPreferred"),
 ];
 
-// Kept as a closed inventory of legacy Construction RPC names for compatibility
-// tests. No business role receives these capabilities; owner/admin bypass the
-// business-role policy and are checked by the owner/admin module guard.
-const constructionQueries = [
-  ...paths("construction.projects", "list getById portfolioStats"), ...paths("construction.phases", "list getById"),
-  ...paths("construction.activities", "list listByProject"), ...paths("construction.tasks", "list kanban gantt getById"),
-  ...paths("construction.taskComments", "list"), ...paths("construction.taskDependencies", "list"),
-  ...paths("construction.members", "list workload"), ...paths("construction.timeLogs", "list projectSummary"),
-  ...paths("construction.customFields", "list"), ...paths("construction.automations", "list"),
-  ...paths("construction.goals", "list"), ...paths("construction.dailyReports", "list getByDate"),
-  ...paths("construction.quantityTracking", "list listByProject"), ...paths("construction.changeOrders", "list"),
-  ...paths("construction.safetyLogs", "list"), ...paths("construction.reports", "delayAnalysis teamPerformance budgetSummary quantitySummary safetySummary"),
-];
-const constructionMutations = [
-  ...paths("construction.projects", "create update delete recalculateProgress"), ...paths("construction.phases", "create update delete reorder recalculateProgress"),
-  ...paths("construction.activities", "create update delete reorder"), ...paths("construction.tasks", "create update changeStatus bulkChangeStatus delete"),
-  ...paths("construction.taskComments", "create update delete"), ...paths("construction.taskDependencies", "create delete"),
-  ...paths("construction.members", "add updateRole remove"), ...paths("construction.timeLogs", "create delete"),
-  ...paths("construction.customFields", "create delete setValue"), ...paths("construction.automations", "create toggle delete"),
-  ...paths("construction.goals", "create update delete"), ...paths("construction.dailyReports", "create approve"),
-  ...paths("construction.quantityTracking", "create update delete"), ...paths("construction.changeOrders", "create approve reject"),
-  ...paths("construction.safetyLogs", "create close"),
-];
-
 /** Exposed for coverage tests; final ownership/stage checks remain mandatory. */
 export const BUSINESS_ROLE_CAPABILITIES: Record<BusinessRole, { query: readonly string[]; mutation: readonly string[] }> = {
   accountant: { query: [...sharedQueries, ...costQueries, "attachments.listByType", ...paths("delegatePricingBundles", "status list listPage detail approvalQueue approvalDetail")],
@@ -196,6 +173,7 @@ export const BUSINESS_ROLE_CAPABILITIES: Record<BusinessRole, { query: readonly 
 };
 
 export function businessRpcAllowed(user: BusinessIdentity | null | undefined, type: string, path: string): boolean {
+  if (!retiredConstructionRpcAllowed(user?.role, type, path)) return false;
   if (type === "query" && path === "system.catalogMode") return true; // public, no account/business data
   if ((EXTERNAL_FOLLOWUP_QUERIES as readonly string[]).includes(path)) return externalFollowupRpcAllowed(user, type, path);
   if (!isBusinessGuardedRole(user?.role)) return true;
@@ -234,12 +212,14 @@ export function businessPageAllowed(role: BusinessRole, rawPath: string): boolea
 
 /** The existing warehouse "add account" permission is limited to technicians. */
 export const canCreateUserRole = (actorRole: string, newRole: string): boolean =>
-  actorRole === "owner" || actorRole === "admin" || (actorRole === "warehouse" && newRole === "technician");
+  !isRetiredConstructionRole(actorRole) && !isRetiredConstructionRole(newRole)
+  && (actorRole === "owner" || actorRole === "admin" || (actorRole === "warehouse" && newRole === "technician"));
 
 export const businessHomePath = (role: BusinessRole) => role === "warehouse" ? "/inventory"
   : role === "senior_management" || role === "executive_director" ? "/reports" : "/purchase-orders";
 
 export function businessHttpAllowed(user: BusinessIdentity | null | undefined, method: string, path: string): boolean {
+  if (isRetiredConstructionRole(user?.role)) return false;
   if (!isBusinessGuardedRole(user?.role)) return true;
   if (user?.isActive !== 1) return false;
   if (method === "POST") return ["/api/upload", "/api/upload-url", "/api/export/html-to-pdf"].includes(path)

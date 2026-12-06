@@ -1,4 +1,5 @@
 import { isDelegateRole } from "@shared/roles";
+import { CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "@shared/construction-retirement";
 import { YOUR_WORK_PATH } from "@shared/your-work";
 import { canAccessSystemUsage, SYSTEM_USAGE_PATH } from "@shared/system-usage";
 import { YourWorkSidebarLink } from "@/pages/your-work/YourWork";
@@ -36,7 +37,7 @@ import {
   ChevronDown, Search, X, Building2, UserCog, Download, Smartphone, DollarSign,
   RotateCcw, BookOpen, Lightbulb, FileText, Inbox, FileStack, Star
 ,
-  HardHat, FolderKanban, Warehouse, ArrowLeftRight, ShieldCheck} from "lucide-react";
+  Warehouse, ArrowLeftRight, ShieldCheck} from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -85,7 +86,7 @@ const NAV_SECTIONS: NavSection[] = [
       { icon: LayoutDashboard, labelKey: "nav.dashboard", path: "/", roles: ["owner", "admin"] },
       { icon: Bell, labelKey: "nav.notifications", path: "/notifications" },
       { icon: ClipboardList, labelKey: "nav.pmv2MyTasks", path: "/scheduled-maintenance/my-tasks",
-        roles: ["technician","it_manager","it_member","owner","admin","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["technician","it_manager","it_member","owner","admin","maintenance_manager","general_maintenance_manager"] },
       { icon: ShoppingBag, labelKey: "nav.myItems", path: "/my-items", roles: ["delegate", "delegate_manager","owner","admin"] },
     ],
   },
@@ -98,11 +99,11 @@ const NAV_SECTIONS: NavSection[] = [
       { icon: Nfc,           labelKey: "nav.scanAsset",    path: "/scan-asset",
         roles: ["operator","purchase_requester","technician","maintenance_manager","general_maintenance_manager","supervisor","gate_security","owner","admin"] },
       { icon: ClipboardList, labelKey: "nav.tickets",      path: "/tickets",
-        roles: ["operator","purchase_requester","technician","it_manager","it_member","maintenance_manager","general_maintenance_manager","construction_procurement_manager","supervisor","gate_security","delegate", "delegate_manager","senior_management","executive_director","owner","admin"] },
+        roles: ["operator","purchase_requester","technician","it_manager","it_member","maintenance_manager","general_maintenance_manager","supervisor","gate_security","delegate", "delegate_manager","senior_management","executive_director","owner","admin"] },
       { icon: ClipboardList, labelKey: "nav.operationalIssues", path: "/operational-issues",
-        roles: ["maintenance_manager","general_maintenance_manager","construction_procurement_manager","it_manager","warehouse","owner","admin"] },
+        roles: ["maintenance_manager","general_maintenance_manager","it_manager","warehouse","owner","admin"] },
       { icon: ClipboardList, labelKey: "nav.maintenanceTeamTickets", path: "/maintenance-team-tickets",
-        roles: ["technician","it_manager","warehouse","maintenance_manager","general_maintenance_manager","construction_procurement_manager","owner","admin"] },
+        roles: ["technician","it_manager","warehouse","maintenance_manager","general_maintenance_manager","owner","admin"] },
       // صندوق البلاغات — يبقى محجوبًا عن مدير الإنشاءات والمشتريات
       { icon: Inbox,         labelKey: "nav.ticketsInbox", path: "/tickets/inbox",
         roles: ["operator","purchase_requester","technician","it_manager","it_member","maintenance_manager","general_maintenance_manager","supervisor","gate_security","senior_management","executive_director","owner","admin"] },
@@ -118,7 +119,7 @@ const NAV_SECTIONS: NavSection[] = [
     id: "maintenance",
     labelKey: "nav.sections.maintenance",
     icon: CalendarClock,
-    roles: ["technician","it_manager","it_member","warehouse","maintenance_manager","general_maintenance_manager","construction_procurement_manager","senior_management","owner","admin"],
+    roles: ["technician","it_manager","it_member","warehouse","maintenance_manager","general_maintenance_manager","senior_management","owner","admin"],
     items: [
       { icon: CalendarClock, labelKey: "nav.scheduledMaintenance", path: "/scheduled-maintenance",
         roles: ["maintenance_manager","general_maintenance_manager","owner","admin"] },
@@ -142,7 +143,7 @@ const NAV_SECTIONS: NavSection[] = [
     roles: [...RETURNS_CENTER_SUPPLIER_ROLES],
     items: [
       { icon: ShoppingCart, labelKey: "nav.purchaseOrders", path: "/purchase-orders",
-        roles: ["delegate", "delegate_manager","warehouse","accountant","senior_management","executive_director","maintenance_manager","general_maintenance_manager","construction_procurement_manager","it_manager","purchase_requester","food_warehouse_manager","food_warehouse_assistant","owner","admin"] },
+        roles: ["delegate", "delegate_manager","warehouse","accountant","senior_management","executive_director","maintenance_manager","general_maintenance_manager","it_manager","purchase_requester","food_warehouse_manager","food_warehouse_assistant","owner","admin"] },
       { icon: ShoppingBag, labelKey: "nav.delegatePricingBundles", path: "/delegate-pricing-bundles",
         roles: ["delegate", "delegate_manager","accountant","senior_management","owner","admin"] },
       { icon: RotateCcw, labelKey: "nav.returnsCenter", path: "/returns-center",
@@ -184,24 +185,24 @@ const NAV_SECTIONS: NavSection[] = [
     id: "master-data",
     labelKey: "nav.sections.masterData",
     icon: Building2,
-    roles: ["supervisor","warehouse","maintenance_manager","general_maintenance_manager","construction_procurement_manager","it_manager","senior_management","owner","admin"],
+    roles: ["supervisor","warehouse","maintenance_manager","general_maintenance_manager","it_manager","senior_management","owner","admin"],
     items: [
       { icon: MapPin,    labelKey: "nav.sites",        path: "/sites",
-        roles: ["owner","admin","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","maintenance_manager","general_maintenance_manager"] },
       { icon: Building2, labelKey: "nav.sectionsPage",  path: "/sections",
-        roles: ["owner","admin","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","maintenance_manager","general_maintenance_manager"] },
       // Phase 5: Legacy external technicians page hidden from sidebar (infrastructure preserved, route still accessible via direct URL)
       // { icon: UserCog, labelKey: "nav.technicians", path: "/technicians", roles: ["owner","admin","maintenance_manager","supervisor"] },
       { icon: HardDrive, labelKey: "nav.assets",        path: "/assets",
-        roles: ["owner","admin","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","maintenance_manager","general_maintenance_manager"] },
       { icon: UserCog, labelKey: "nav.maintenanceTeams", path: "/maintenance-teams",
         roles: ["owner","admin","maintenance_manager","general_maintenance_manager"] },
       { icon: Tag,       labelKey: "nav.purchaseCategories", path: "/center-categories",
-        roles: ["owner","admin","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","maintenance_manager","general_maintenance_manager"] },
       { icon: Tag,       labelKey: "nav.assetCategories", path: "/asset-categories",
-        roles: ["owner","admin","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","maintenance_manager","general_maintenance_manager"] },
       { icon: BookOpen, labelKey: "nav.catalog", path: "/catalog",
-        roles: ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "warehouse", "it_manager", "senior_management"] },
+        roles: ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "warehouse", "it_manager", "senior_management"] },
     ],
   },
   // 7. التقارير والتحليل
@@ -209,27 +210,27 @@ const NAV_SECTIONS: NavSection[] = [
     id: "reports-analysis",
     labelKey: "nav.sections.reportsAnalysis",
     icon: BarChart3,
-    roles: ["senior_management","executive_director","maintenance_manager","general_maintenance_manager","construction_procurement_manager","owner","admin"],
+    roles: ["senior_management","executive_director","maintenance_manager","general_maintenance_manager","owner","admin"],
     items: [
       { icon: BarChart3, labelKey: "nav.achievement", path: "/achievement", roles: ["owner", "admin"] },
       { icon: BarChart3,     labelKey: "nav.reports",                path: "/reports",
-        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
       { icon: ShoppingCart,  labelKey: "nav.purchaseCycleReport",    path: "/reports/purchase-cycle",
-        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
       { icon: Wrench,        labelKey: "nav.maintenanceCycleReport", path: "/reports/maintenance-cycle",
-        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
       { icon: Building2,     labelKey: "nav.sectionReport",          path: "/reports/section-report",
-        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
       { icon: CalendarClock, labelKey: "nav.preventiveReport",       path: "/reports/preventive",
         roles: ["owner","admin"] },
       { icon: UserCog,       labelKey: "nav.technicianReport",       path: "/reports/technicians",
-        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
       { icon: DollarSign,    labelKey: "nav.costReport",              path: "/reports/cost",
         roles: ["owner","admin"] },
       { icon: BarChart3,     labelKey: "nav.inspectionDashboard",     path: "/inspection-dashboard",
-        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
       { icon: Brain, labelKey: "nav.aiAssistant", path: "/ai-assistant",
-        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager","construction_procurement_manager"] },
+        roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
     ],
   },
   // 8. الإدارة والنظام
@@ -244,9 +245,6 @@ const NAV_SECTIONS: NavSection[] = [
       { icon: BarChart3, labelKey: "nav.systemUsage",        path: SYSTEM_USAGE_PATH, roles: ["owner","admin"] },
       { icon: Database,  labelKey: "backup.title",           path: "/backup", roles: ["owner","admin"] },
       { icon: Languages, labelKey: "nav.translationMonitor", path: "/translation-monitor", roles: ["owner","admin"] },
-      { icon: Building2,    labelKey: "nav.construction.dashboard", path: "/construction", roles: ["owner", "admin"] },
-      { icon: FolderKanban, labelKey: "nav.construction.projects",  path: "/construction/projects", roles: ["owner", "admin"] },
-      { icon: BarChart3,    labelKey: "nav.construction.reports",   path: "/construction/reports", roles: ["owner", "admin"] },
     ],
   },
 ];
@@ -286,13 +284,26 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const saved = localStorage.getItem(SIDEBAR_WIDTH_KEY);
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
   });
-  const { loading, user, error, authFailureKind, refresh } = useAuth();
+  const { loading, user, error, authFailureKind, refresh, logout } = useAuth();
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
   }, [sidebarWidth]);
 
   if (loading) return <DashboardLayoutSkeleton />;
+  if (error?.message === CONSTRUCTION_ROLE_RETIRED_MESSAGE) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6" dir="rtl">
+        <div role="alert" className="w-full max-w-md rounded-lg border bg-background p-6 text-center shadow-sm">
+          <h1 className="text-lg font-semibold">أوقف وصول هذا الحساب</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{CONSTRUCTION_ROLE_RETIRED_MESSAGE}</p>
+          <Button className="mt-4" onClick={() => void logout().catch(() => toast.error("تعذر تسجيل الخروج، حاول مرة أخرى."))}>
+            تسجيل الخروج للدخول بحساب آخر
+          </Button>
+        </div>
+      </div>
+    );
+  }
   if (error && !user) {
     const rateLimited = authFailureKind === "rate_limit";
     const networkUnavailable = authFailureKind === "network";
@@ -613,7 +624,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
       : role === "warehouse" && location.startsWith("/scheduled-maintenance")
         ? "/scheduled-maintenance/warehouse-requests"
         : isBusinessGuardedRole(role) ? businessHomePath(role)
-        : role === "construction_procurement_manager" ? "/tickets?tab=construction" : "/tickets";
+        : "/tickets";
     setLocation(fallback);
   }, [authLoading, modeLoading, canAccessCurrentPath, location, role, setLocation]);
 

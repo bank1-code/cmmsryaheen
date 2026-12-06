@@ -24,12 +24,22 @@ import { externalFollowupRpcAllowed } from "../../shared/external-maintenance-fo
 import { yourWorkRpcAllowed } from "../../shared/your-work";
 import { supplyWaitRpcAllowed } from "../../shared/purchase-supply-wait";
 import { systemUsageRpcAllowed } from "../../shared/system-usage";
+import { CONSTRUCTION_ROLE_RETIRED_MESSAGE, isRetiredConstructionRole, isRetiredConstructionRpc, retiredConstructionRpcAllowed, RETIRED_CONSTRUCTION_ROLE } from "../../shared/construction-retirement";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
 });
 
 export const router = t.router;
+const retiredRoleGuard = t.middleware(opts => {
+  const role = opts.ctx.authFailure === "retired_role" ? RETIRED_CONSTRUCTION_ROLE
+    : (opts.ctx.authenticatedUser ?? opts.ctx.user)?.role;
+  if (!retiredConstructionRpcAllowed(role, opts.type, opts.path)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
+  }
+  if (isRetiredConstructionRpc(opts.path)) throw new TRPCError({ code: "NOT_FOUND", message: "أُزيلت وحدة الإنشاءات من النظام" });
+  return opts.next();
+});
 const roleScopeGuard = t.middleware(async opts => {
   const user = opts.ctx.authenticatedUser ?? opts.ctx.user;
   if (!yourWorkRpcAllowed(user, opts.type, opts.path)) throw new TRPCError({ code: "FORBIDDEN", message: "صفحة أعمالك غير متاحة لهذا الحساب" });
@@ -81,16 +91,11 @@ const businessGuard = t.middleware(async opts => {
   const user = opts.ctx.authenticatedUser ?? opts.ctx.user;
   if (!isBusinessGuardedRole(user?.role)) return opts.next();
   assertBusinessRpc(user, opts.type, opts.path, await opts.getRawInput());
-  let businessProjectIds: number[] | undefined;
-  if (opts.path.startsWith("construction.")) {
-    const { assertBusinessProjectAccess } = await import("./authz/business-projects");
-    businessProjectIds = await assertBusinessProjectAccess(user!, opts.type, opts.path, await opts.getRawInput());
-  }
   if (opts.path === "translation.getEntityTranslations" || opts.path === "translation.getBatchTranslations") {
     const { assertBusinessTranslationAccess } = await import("./authz/business-resources");
     await assertBusinessTranslationAccess(user!, await opts.getRawInput(), opts.path === "translation.getBatchTranslations" ? "batch" : "single");
   }
-  return opts.next({ ctx: { ...opts.ctx, user: user!, businessProjectIds } });
+  return opts.next({ ctx: { ...opts.ctx, user: user! } });
 });
 const observerGuard = t.middleware(async opts => {
   const originalUser = opts.ctx.authenticatedUser ?? opts.ctx.user;
@@ -142,7 +147,7 @@ const systemUsageOperation = t.middleware(async opts => {
   }
   return result;
 });
-const baseProcedure = t.procedure.use(responseGuard).use(restrictedModuleGuard).use(roleScopeGuard).use(businessGuard).use(technicianGuard).use(observerGuard).use(mediaInputGuard).use(systemUsageOperation);
+const baseProcedure = t.procedure.use(retiredRoleGuard).use(responseGuard).use(restrictedModuleGuard).use(roleScopeGuard).use(businessGuard).use(technicianGuard).use(observerGuard).use(mediaInputGuard).use(systemUsageOperation);
 export const publicProcedure = baseProcedure;
 
 const requireUser = t.middleware(async opts => {
@@ -156,6 +161,10 @@ const requireUser = t.middleware(async opts => {
       });
     }
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+  }
+
+  if (ctx.authFailure === "retired_role" || isRetiredConstructionRole((ctx.authenticatedUser ?? ctx.user).role)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
   }
 
   return next({

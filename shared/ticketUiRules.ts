@@ -3,7 +3,6 @@ import { APP_ROLE } from "./roles";
 /** Roles allowed to retain ticket documents after closure and download the archive record. */
 export const TICKET_DOCUMENT_MANAGER_ROLES = new Set<string>([
   APP_ROLE.MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
   APP_ROLE.ADMIN,
   APP_ROLE.OWNER,

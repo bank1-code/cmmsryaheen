@@ -8,7 +8,6 @@ export const TICKET_TEAM_MANAGEMENT_ROLES = [
 ] as const;
 export const TICKET_TEAM_ASSIGNMENT_ROLES = [
   ...TICKET_TEAM_MANAGEMENT_ROLES,
-  "construction_procurement_manager",
 ] as const;
 export function canManageTicketTeams(role?: string | null): boolean {
   return (

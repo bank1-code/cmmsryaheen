@@ -9,15 +9,12 @@ import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
 import { formatDistanceToNow, differenceInHours } from "date-fns";
 import { ar } from "date-fns/locale";
-import { useState } from "react";
-
-type FocusMode = 'general' | 'maintenance';
+import { TICKET_CLOSED_STATUSES } from "@shared/ticketUiRules";
 
 export default function Reports() {
   const { t } = useTranslation();
   const { getStatusLabel, getPriorityLabel } = useStaticLabels();
   const [, setLocation] = useLocation();
-  const [focusMode, setFocusMode] = useState<FocusMode>('general');
   
   // Data Queries
   const { data: byStatus, isLoading: l1 } = trpc.reports.ticketsByStatus.useQuery();
@@ -34,7 +31,7 @@ export default function Reports() {
   });
 
   // Summary Calculations
-  const openTickets = byStatus?.filter(d => d.status !== 'closed' && d.status !== 'cancelled')
+  const openTickets = byStatus?.filter(d => !TICKET_CLOSED_STATUSES.has(d.status) && d.status !== 'cancelled' && d.status !== 'rejected')
     .reduce((sum, d) => sum + d.count, 0) || 0;
   
   const criticalCount = byPriority?.find(d => d.priority === 'critical')?.count || 0;
@@ -304,31 +301,10 @@ export default function Reports() {
 
   return (
     <div className="space-y-8 pb-12 animate-in fade-in duration-700">
-      {/* Header Section with calm focus toggle */}
+      {/* Report heading */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-100 pb-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{t.reports.title}</h1>
-        </div>
-        
-        <div className="flex bg-slate-100/50 p-1 rounded-lg self-start md:self-auto">
-          <button 
-            onClick={() => setFocusMode('general')}
-            className={cn(
-              "px-4 py-1.5 text-xs font-medium rounded-md transition-all duration-200",
-              focusMode === 'general' ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
-            )}
-          >
-            نظرة عامة
-          </button>
-          <button 
-            onClick={() => setFocusMode('maintenance')}
-            className={cn(
-              "px-4 py-1.5 text-xs font-medium rounded-md transition-all duration-200",
-              focusMode === 'maintenance' ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
-            )}
-          >
-            الأداء التشغيلي
-          </button>
         </div>
       </div>
 

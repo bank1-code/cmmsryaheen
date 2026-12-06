@@ -26,6 +26,8 @@ export default function NfcRedirect() {
       const qs = new URLSearchParams();
       qs.set("assetId", String(data.asset.id));
       if (data.asset.siteId) qs.set("siteId", String(data.asset.siteId));
+      if (data.asset.sectionId) qs.set("sectionId", String(data.asset.sectionId));
+      if (data.asset.locationDetail) qs.set("locationDetail", data.asset.locationDetail);
       navigate(`/tickets/new?${qs.toString()}`, { replace: true });
     }
   }, [data, navigate]);

@@ -10,6 +10,7 @@ const mockFns = vi.hoisted(() => ({
   getTickets: vi.fn().mockResolvedValue([]),
   getAllSites: vi.fn().mockResolvedValue([]),
   getTicketHistory: vi.fn().mockResolvedValue([]),
+  getTicketHistoriesByTicketIds: vi.fn().mockResolvedValue([]),
   getDashboardStats: vi.fn().mockResolvedValue({}),
   getTicketById: vi.fn().mockResolvedValue(null),
   createTicket: vi.fn().mockResolvedValue(null),

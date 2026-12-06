@@ -10,18 +10,18 @@ import {
 } from "./ticketTabs";
 
 describe("ticket list tabs", () => {
-  it("forces the construction/procurement manager into the construction tab", () => {
+  it("does not grant either ticket workspace to the retired construction role", () => {
     expect(canSeeAllTicketsTab(APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER)).toBe(false);
-    expect(canSeeConstructionTicketsTab(APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER)).toBe(true);
+    expect(canSeeConstructionTicketsTab(APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER)).toBe(false);
     expect(resolveTicketListTab(APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER, null)).toBe(
-      TICKET_LIST_TAB.CONSTRUCTION,
+      TICKET_LIST_TAB.ALL,
     );
     expect(resolveTicketListTab(APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER, "all")).toBe(
-      TICKET_LIST_TAB.CONSTRUCTION,
+      TICKET_LIST_TAB.ALL,
     );
   });
 
-  it("allows authorized maintenance roles to switch to construction tickets", () => {
+  it("normalizes historical construction links without restoring the retired tab", () => {
     for (const role of [
       APP_ROLE.OWNER,
       APP_ROLE.ADMIN,
@@ -29,8 +29,8 @@ describe("ticket list tabs", () => {
       APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
     ]) {
       expect(canSeeAllTicketsTab(role)).toBe(true);
-      expect(canSeeConstructionTicketsTab(role)).toBe(true);
-      expect(resolveTicketListTab(role, "construction")).toBe(TICKET_LIST_TAB.CONSTRUCTION);
+      expect(canSeeConstructionTicketsTab(role)).toBe(false);
+      expect(resolveTicketListTab(role, "construction")).toBe(TICKET_LIST_TAB.ALL);
     }
   });
 
@@ -43,8 +43,8 @@ describe("ticket list tabs", () => {
 
   it("builds stable URLs for both tabs", () => {
     expect(ticketListUrl(TICKET_LIST_TAB.ALL)).toBe("/tickets");
-    expect(ticketListUrl(TICKET_LIST_TAB.CONSTRUCTION)).toBe("/tickets?tab=construction");
+    expect(ticketListUrl(TICKET_LIST_TAB.CONSTRUCTION)).toBe("/tickets");
     expect(ticketInboxUrl(TICKET_LIST_TAB.ALL)).toBe("/tickets/inbox");
-    expect(ticketInboxUrl(TICKET_LIST_TAB.CONSTRUCTION)).toBe("/tickets/inbox?tab=construction");
+    expect(ticketInboxUrl(TICKET_LIST_TAB.CONSTRUCTION)).toBe("/tickets/inbox");
   });
 });

@@ -14,7 +14,7 @@ import { canExecuteItSubTicket, canStartItSubTicket, itExecutionOutcomeRequiresN
 import { ExecutionPanel } from "../maintenance-teams/ExecutionPanel";
 import { useExecutionDraftDirty } from "../maintenance-teams/ExecutionLeaveGuard";
 import { TicketMaterialCatalogPicker, type TicketCatalogCandidate } from "../maintenance-teams/TicketMaterialCatalogPicker";
-import { PURCHASE_REVIEW_ROLES, purchaseReviewRoleSchema, type PurchaseReviewRole } from "@shared/purchase-item-review";
+import { PURCHASE_NEW_REVIEW_ROLES, purchaseReviewRoleSchema, type NewPurchaseReviewRole as PurchaseReviewRole } from "@shared/purchase-item-review";
 
 const selectClass = "border rounded-md bg-background px-3 py-2 text-sm";
 const format = (template: string, values: Record<string, string | number>) =>
@@ -265,7 +265,7 @@ function NeedReview({ need, onChanged }: { need: any; onChanged: () => void }) {
           value={item.reviewRole || ""} disabled={!manager || need.status !== "pending"}
           onChange={event => setItems(values => values.map((value, i) => i === index ? { ...value, reviewRole: event.target.value as PurchaseReviewRole } : value))}>
           <option value="">{t.purchaseOrders.reviewRolePlaceholder}</option>
-          {PURCHASE_REVIEW_ROLES.map(role => <option key={role} value={role}>{role === "general_maintenance_manager" ? t.purchaseOrders.reviewRoleGeneral : role === "construction_procurement_manager" ? t.purchaseOrders.reviewRoleConstruction : t.purchaseOrders.reviewRoleOther}</option>)}
+          {PURCHASE_NEW_REVIEW_ROLES.map(role => <option key={role} value={role}>{role === "general_maintenance_manager" ? t.purchaseOrders.reviewRoleGeneral : t.purchaseOrders.reviewRoleOther}</option>)}
         </select>
       </label>
       <Input aria-label={t.workflow.ticket.needItemAria} value={item.itemName} disabled={!manager || need.status !== "pending"} onChange={e => setItems(v => v.map((x,i) => i === index ? {...x,itemName:e.target.value} : x))} />

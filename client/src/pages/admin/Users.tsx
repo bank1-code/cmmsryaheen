@@ -1,5 +1,6 @@
 import { trpc } from "@/lib/trpc";
 import { canCreateUserRole } from "@shared/business-role-policy";
+import { isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "@shared/construction-retirement";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -578,11 +579,12 @@ export default function UsersPage() {
               <Select value={editForm.role} onValueChange={v => setEditForm(f => ({ ...f, role: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {Object.keys(t.roles).map(k => (
+                  {Object.keys(t.roles).filter(k => !isRetiredConstructionRole(k)).map(k => (
                     <SelectItem key={k} value={k}>{getRoleLabel(k)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {isRetiredConstructionRole(editForm.role) && <p role="alert" className="text-sm text-destructive">{CONSTRUCTION_ROLE_RETIRED_MESSAGE}</p>}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -601,7 +603,7 @@ export default function UsersPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditOpen(false)}>{t.common.cancel}</Button>
-            <Button onClick={() => updateMut.mutate({ id: selectedUser.id, ...editForm })} disabled={updateMut.isPending}>
+            <Button onClick={() => updateMut.mutate({ id: selectedUser.id, ...editForm })} disabled={updateMut.isPending || isRetiredConstructionRole(editForm.role)}>
               {updateMut.isPending ? t.common.saving : t.common.save}
             </Button>
           </DialogFooter>

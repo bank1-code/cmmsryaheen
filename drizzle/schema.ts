@@ -548,414 +548,21 @@ export const catalogIntegrationTokens = mysqlTable("catalog_integration_tokens",
 	uniqueIndex("catalog_integration_token_hash_uq").on(table.tokenHash),
 ]);
 
-export const constructionActivities = mysqlTable("construction_activities", {
-	id: int().autoincrement().notNull(),
-	phaseId: int().notNull().references(() => constructionPhases.id, { onDelete: "cascade" } ),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	name: varchar({ length: 300 }).notNull(),
-	nameEn: varchar({ length: 300 }),
-	description: text(),
-	orderIndex: int().default(0).notNull(),
-	status: mysqlEnum(['pending','active','on_hold','completed']).default('pending').notNull(),
-	progressPercent: decimal({ precision: 5, scale: 2 }).default('0'),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	startDatePlanned: date({ mode: 'string' }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	endDatePlanned: date({ mode: 'string' }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	startDateActual: date({ mode: 'string' }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	endDateActual: date({ mode: 'string' }),
-	budgetPlanned: decimal({ precision: 15, scale: 2 }),
-	budgetActual: decimal({ precision: 15, scale: 2 }),
-	responsibleId: int(),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-	laborCost: decimal({ precision: 15, scale: 2 }),
-	issueLevel: mysqlEnum(['low','medium','high','critical']),
-	tags: json(),
-	checklist: json(),
-	attachments: json(),
-},
-(table) => [
-	index("idx_ca_phaseId").on(table.phaseId),
-	index("idx_ca_projectId").on(table.projectId),
-	index("idx_ca_status").on(table.status),
-	index("idx_ca_orderIndex").on(table.orderIndex),
-]);
 
-export const constructionAutomations = mysqlTable("construction_automations", {
-	id: int().autoincrement().notNull(),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	name: varchar({ length: 200 }).notNull(),
-	isActive: tinyint().default(1).notNull(),
-	triggerType: mysqlEnum(['status_change','date_passed','task_completed','phase_completed','member_overloaded','daily_schedule']).notNull(),
-	triggerCondition: json(),
-	actionType: mysqlEnum(['create_purchase_order','send_notification','create_report','update_status','reassign_task','check_inventory']).notNull(),
-	actionConfig: json(),
-	lastRunAt: timestamp({ mode: 'string' }),
-	runCount: int().default(0),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("idx_caut_projectId").on(table.projectId),
-	index("idx_caut_isActive").on(table.isActive),
-	index("idx_caut_triggerType").on(table.triggerType),
-]);
 
-export const constructionChangeOrders = mysqlTable("construction_change_orders", {
-	id: int().autoincrement().notNull(),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	phaseId: int(),
-	activityId: int(),
-	changeNumber: varchar({ length: 20 }).notNull(),
-	title: varchar({ length: 300 }).notNull(),
-	description: text().notNull(),
-	reason: mysqlEnum(['design_change','client_request','site_condition','error_correction','other']).notNull(),
-	impactDays: int().default(0),
-	impactCost: decimal({ precision: 15, scale: 2 }).default('0'),
-	status: mysqlEnum(['pending','approved','rejected']).default('pending').notNull(),
-	requestedById: int().notNull(),
-	approvedById: int(),
-	approvedAt: timestamp({ mode: 'string' }),
-	rejectionReason: text(),
-	attachmentUrls: json(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("idx_cco_projectId").on(table.projectId),
-	index("idx_cco_status").on(table.status),
-	index("changeNumber").on(table.changeNumber),
-]);
 
-export const constructionCustomFields = mysqlTable("construction_custom_fields", {
-	id: int().autoincrement().notNull(),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	name: varchar({ length: 200 }).notNull(),
-	fieldType: mysqlEnum(['text','number','date','dropdown','user','file','rating','url']).notNull(),
-	options: json(),
-	isRequired: tinyint().default(0).notNull(),
-	orderIndex: int().default(0).notNull(),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("idx_ccf_projectId").on(table.projectId),
-]);
 
-export const constructionDailyReports = mysqlTable("construction_daily_reports", {
-	id: int().autoincrement().notNull(),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	reportDate: date({ mode: 'string' }).notNull(),
-	weather: mysqlEnum(['sunny','cloudy','rainy','stormy','windy']).default('sunny').notNull(),
-	workerCount: int().default(0),
-	workCompleted: text(),
-	obstacles: text(),
-	materialsUsed: text(),
-	safetyNotes: text(),
-	tomorrowPlan: text(),
-	photoUrls: json(),
-	submittedById: int().notNull(),
-	submittedAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	approvedById: int(),
-	approvedAt: timestamp({ mode: 'string' }),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("uq_project_report_date").on(table.projectId, table.reportDate),
-	index("idx_cdr_projectId").on(table.projectId),
-	index("idx_cdr_reportDate").on(table.reportDate),
-]);
 
-export const constructionFieldValues = mysqlTable("construction_field_values", {
-	id: int().autoincrement().notNull(),
-	fieldId: int().notNull().references(() => constructionCustomFields.id, { onDelete: "cascade" } ),
-	taskId: int().notNull().references(() => constructionTasks.id, { onDelete: "cascade" } ),
-	value: text(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("uq_field_task").on(table.fieldId, table.taskId),
-	index("idx_cfv_taskId").on(table.taskId),
-	index("idx_cfv_fieldId").on(table.fieldId),
-]);
 
-export const constructionGoals = mysqlTable("construction_goals", {
-	id: int().autoincrement().notNull(),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	title: varchar({ length: 300 }).notNull(),
-	description: text(),
-	goalType: mysqlEnum(['completion','budget','quality','safety']).default('completion').notNull(),
-	targetValue: decimal({ precision: 10, scale: 2 }),
-	currentValue: decimal({ precision: 10, scale: 2 }).default('0'),
-	unit: varchar({ length: 50 }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	dueDate: date({ mode: 'string' }),
-	status: mysqlEnum(['on_track','at_risk','behind','completed']).default('on_track').notNull(),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("idx_cg_projectId").on(table.projectId),
-	index("idx_cg_status").on(table.status),
-]);
 
-export const constructionPhases = mysqlTable("construction_phases", {
-	id: int().autoincrement().notNull(),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	name: varchar({ length: 300 }).notNull(),
-	nameEn: varchar({ length: 300 }),
-	description: text(),
-	orderIndex: int().default(0).notNull(),
-	status: mysqlEnum(['pending','active','on_hold','completed']).default('pending').notNull(),
-	progressPercent: decimal({ precision: 5, scale: 2 }).default('0'),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	startDatePlanned: date({ mode: 'string' }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	endDatePlanned: date({ mode: 'string' }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	startDateActual: date({ mode: 'string' }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	endDateActual: date({ mode: 'string' }),
-	budgetPlanned: decimal({ precision: 15, scale: 2 }),
-	budgetActual: decimal({ precision: 15, scale: 2 }),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-	laborCost: decimal({ precision: 15, scale: 2 }),
-	issueLevel: mysqlEnum(['low','medium','high','critical']),
-	tags: json(),
-	checklist: json(),
-	attachments: json(),
-},
-(table) => [
-	index("idx_cph_projectId").on(table.projectId),
-	index("idx_cph_status").on(table.status),
-	index("idx_cph_orderIndex").on(table.orderIndex),
-]);
 
-export const constructionProjectMembers = mysqlTable("construction_project_members", {
-	id: int().autoincrement().notNull(),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	userId: int().notNull(),
-	role: mysqlEnum(['manager','supervisor','engineer','technician','subcontractor','viewer']).default('viewer').notNull(),
-	canEdit: tinyint().default(0).notNull(),
-	canDelete: tinyint().default(0).notNull(),
-	canApprove: tinyint().default(0).notNull(),
-	joinedAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	addedById: int().notNull(),
-},
-(table) => [
-	index("uq_project_member").on(table.projectId, table.userId),
-	index("idx_cpm_projectId").on(table.projectId),
-	index("idx_cpm_userId").on(table.userId),
-]);
 
-export const constructionProjects = mysqlTable("construction_projects", {
-	id: int().autoincrement().notNull(),
-	projectNumber: varchar({ length: 20 }).notNull(),
-	name: varchar({ length: 300 }).notNull(),
-	nameEn: varchar({ length: 300 }),
-	description: text(),
-	status: mysqlEnum(['planning','active','on_hold','completed','cancelled']).default('planning').notNull(),
-	priority: mysqlEnum(['low','medium','high','critical']).default('medium').notNull(),
-	siteId: int(),
-	sectionId: int(),
-	ownerId: int().notNull(),
-	managerId: int(),
-	budgetPlanned: decimal({ precision: 15, scale: 2 }),
-	budgetActual: decimal({ precision: 15, scale: 2 }),
-	startDatePlanned: varchar({ length: 10 }),
-	endDatePlanned: varchar({ length: 10 }),
-	startDateActual: varchar({ length: 10 }),
-	endDateActual: varchar({ length: 10 }),
-	progressPercent: decimal({ precision: 5, scale: 2 }).default('0'),
-	coverImageUrl: text(),
-	isArchived: tinyint().default(0).notNull(),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-	laborCost: decimal({ precision: 15, scale: 2 }),
-	issueLevel: mysqlEnum(['low','medium','high','critical']),
-	tags: json(),
-	checklist: json(),
-	attachments: json(),
-},
-(table) => [
-	index("idx_cp_status").on(table.status),
-	index("idx_cp_siteId").on(table.siteId),
-	index("idx_cp_managerId").on(table.managerId),
-	index("idx_cp_createdAt").on(table.createdAt),
-	index("projectNumber").on(table.projectNumber),
-]);
 
-export const constructionQuantityTracking = mysqlTable("construction_quantity_tracking", {
-	id: int().autoincrement().notNull(),
-	taskId: int().notNull().references(() => constructionTasks.id, { onDelete: "cascade" } ),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	materialName: varchar({ length: 300 }).notNull(),
-	unit: varchar({ length: 50 }).notNull(),
-	quantityPlanned: decimal({ precision: 12, scale: 3 }).default('0'),
-	quantityActual: decimal({ precision: 12, scale: 3 }).default('0'),
-	unitCostPlanned: decimal({ precision: 12, scale: 2 }),
-	unitCostActual: decimal({ precision: 12, scale: 2 }),
-	inventoryItemId: int(),
-	notes: text(),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("idx_cqt_taskId").on(table.taskId),
-	index("idx_cqt_projectId").on(table.projectId),
-]);
 
-export const constructionSafetyLogs = mysqlTable("construction_safety_logs", {
-	id: int().autoincrement().notNull(),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	logDate: varchar({ length: 10 }).notNull(),
-	incidentType: mysqlEnum(['near_miss','minor_injury','major_injury','property_damage','safety_violation','inspection']).notNull(),
-	severity: mysqlEnum(['low','medium','high','critical']).default('low').notNull(),
-	title: varchar({ length: 300 }).notNull(),
-	description: text().notNull(),
-	location: varchar({ length: 300 }),
-	involvedPersons: text(),
-	immediateAction: text(),
-	correctiveAction: text(),
-	photoUrls: json(),
-	reportedById: int().notNull(),
-	investigatedById: int(),
-	isClosed: tinyint().default(0).notNull(),
-	closedAt: timestamp({ mode: 'string' }),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("idx_csl_projectId").on(table.projectId),
-	index("idx_csl_logDate").on(table.logDate),
-	index("idx_csl_severity").on(table.severity),
-	index("idx_csl_incidentType").on(table.incidentType),
-]);
 
-export const constructionTaskComments = mysqlTable("construction_task_comments", {
-	id: int().autoincrement().notNull(),
-	taskId: int().notNull().references(() => constructionTasks.id, { onDelete: "cascade" } ),
-	projectId: int().notNull(),
-	userId: int().notNull(),
-	userName: varchar({ length: 200 }).notNull(),
-	userRole: varchar({ length: 50 }).notNull(),
-	comment: text().notNull(),
-	attachmentUrls: json(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("idx_ctc_taskId").on(table.taskId),
-	index("idx_ctc_projectId").on(table.projectId),
-]);
 
-export const constructionTaskDependencies = mysqlTable("construction_task_dependencies", {
-	id: int().autoincrement().notNull(),
-	taskId: int().notNull().references(() => constructionTasks.id, { onDelete: "cascade" } ),
-	dependsOnTaskId: int().notNull().references(() => constructionTasks.id, { onDelete: "cascade" } ),
-	dependencyType: mysqlEnum(['finish_to_start','start_to_start','finish_to_finish','start_to_finish']).default('finish_to_start').notNull(),
-	lagDays: int().default(0),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-},
-(table) => [
-	index("uq_task_dependency").on(table.taskId, table.dependsOnTaskId),
-	index("idx_ctd_taskId").on(table.taskId),
-	index("idx_ctd_dependsOnTaskId").on(table.dependsOnTaskId),
-]);
 
-export const constructionTasks = mysqlTable("construction_tasks", {
-	id: int().autoincrement().notNull(),
-	taskNumber: varchar({ length: 20 }).notNull(),
-	activityId: int().notNull().references(() => constructionActivities.id, { onDelete: "cascade" } ),
-	phaseId: int().notNull().references(() => constructionPhases.id, { onDelete: "cascade" } ),
-	projectId: int().notNull().references(() => constructionProjects.id, { onDelete: "cascade" } ),
-	title: varchar({ length: 300 }).notNull(),
-	description: text(),
-	status: mysqlEnum(['new','in_progress','pending_approval','pending_materials','on_hold','completed']).default('new').notNull(),
-	priority: mysqlEnum(['low','medium','high','critical']).default('medium').notNull(),
-	holdReason: mysqlEnum(['weather','pending_approval','subcontractor','administrative','other']),
-	holdNote: text(),
-	progressPercent: decimal({ precision: 5, scale: 2 }).default('0'),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	startDatePlanned: date({ mode: 'string' }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	endDatePlanned: date({ mode: 'string' }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	startDateActual: date({ mode: 'string' }),
-	// you can use { mode: 'date' }, if you want to have Date as type for this column
-	endDateActual: date({ mode: 'string' }),
-	assignedToId: int(),
-	assignedById: int(),
-	assignedAt: timestamp({ mode: 'string' }),
-	estimatedHours: decimal({ precision: 8, scale: 2 }),
-	actualHours: decimal({ precision: 8, scale: 2 }),
-	estimatedCost: decimal({ precision: 15, scale: 2 }),
-	actualCost: decimal({ precision: 15, scale: 2 }),
-	sprintPoints: int().default(0),
-	locationLat: decimal({ precision: 10, scale: 8 }),
-	locationLng: decimal({ precision: 11, scale: 8 }),
-	locationDetail: varchar({ length: 300 }),
-	isCriticalPath: tinyint().default(0).notNull(),
-	inventoryRequestId: int(),
-	completedAt: timestamp({ mode: 'string' }),
-	completedById: int(),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-	laborCost: decimal({ precision: 15, scale: 2 }),
-	issueLevel: mysqlEnum(['low','medium','high','critical']),
-	tags: json(),
-	checklist: json(),
-	attachments: json(),
-},
-(table) => [
-	index("idx_ct_projectId").on(table.projectId),
-	index("idx_ct_phaseId").on(table.phaseId),
-	index("idx_ct_activityId").on(table.activityId),
-	index("idx_ct_status").on(table.status),
-	index("idx_ct_assignedToId").on(table.assignedToId),
-	index("idx_ct_priority").on(table.priority),
-	index("idx_ct_endDatePlanned").on(table.endDatePlanned),
-	index("idx_ct_status_createdAt").on(table.status, table.createdAt),
-	index("taskNumber").on(table.taskNumber),
-]);
 
-export const constructionTimeLogs = mysqlTable("construction_time_logs", {
-	id: int().autoincrement().notNull(),
-	taskId: int().notNull().references(() => constructionTasks.id, { onDelete: "cascade" } ),
-	projectId: int().notNull(),
-	userId: int().notNull(),
-	startTime: timestamp({ mode: 'string' }),
-	endTime: timestamp({ mode: 'string' }),
-	durationMinutes: int(),
-	description: text(),
-	logType: mysqlEnum(['auto','manual']).default('manual').notNull(),
-	hourlyRate: decimal({ precision: 10, scale: 2 }),
-	totalCost: decimal({ precision: 10, scale: 2 }),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("idx_ctl_taskId").on(table.taskId),
-	index("idx_ctl_projectId").on(table.projectId),
-	index("idx_ctl_userId").on(table.userId),
-	index("idx_ctl_startTime").on(table.startTime),
-]);
 
 export const deliveryDocuments = mysqlTable("delivery_documents", {
 	id: int().autoincrement().notNull(),
@@ -3538,41 +3145,23 @@ export const improvementStatuses = [
   "new", "classified", "approved", "in_progress", "completed", "postponed", "cancelled",
 ] as const;
 
-export const constructionProjectStatuses = ["planning", "active", "on_hold", "completed", "cancelled"] as const;
 
-export const constructionPriorities = ["low", "medium", "high", "critical"] as const;
 
-export const constructionPhaseStatuses = ["pending", "active", "on_hold", "completed"] as const;
 
-export const constructionTaskStatuses = ["new", "in_progress", "pending_approval", "pending_materials", "on_hold", "completed"] as const;
 
-export const constructionHoldReasons = ["weather", "pending_approval", "subcontractor", "administrative", "other"] as const;
 
-export const constructionMemberRoles = ["manager", "supervisor", "engineer", "technician", "subcontractor", "viewer"] as const;
 
-export const constructionFieldTypes = ["text", "number", "date", "dropdown", "user", "file", "rating", "url"] as const;
 
-export const constructionTriggerTypes = ["status_change", "date_passed", "task_completed", "phase_completed", "member_overloaded", "daily_schedule"] as const;
 
-export const constructionActionTypes = ["create_purchase_order", "send_notification", "create_report", "update_status", "reassign_task", "check_inventory"] as const;
 
-export const constructionGoalTypes = ["completion", "budget", "quality", "safety"] as const;
 
-export const constructionGoalStatuses = ["on_track", "at_risk", "behind", "completed"] as const;
 
-export const constructionWeatherTypes = ["sunny", "cloudy", "rainy", "stormy", "windy"] as const;
 
-export const constructionDependencyTypes = ["finish_to_start", "start_to_start", "finish_to_finish", "start_to_finish"] as const;
 
-export const constructionChangeReasons = ["design_change", "client_request", "site_condition", "error_correction", "other"] as const;
 
-export const constructionChangeStatuses = ["pending", "approved", "rejected"] as const;
 
-export const constructionIncidentTypes = ["near_miss", "minor_injury", "major_injury", "property_damage", "safety_violation", "inspection"] as const;
 
-export const constructionSeverities = ["low", "medium", "high", "critical"] as const;
 
-export const constructionTimeLogTypes = ["auto", "manual"] as const;
 
 export const itemTypes = ["spare_part", "consumable", "tool", "food"] as const;
 

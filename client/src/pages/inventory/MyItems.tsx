@@ -99,6 +99,13 @@ export default function MyItems() {
   const { t, language } = useTranslation();
   const locale = language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-US";
   const currency = t.common.currency;
+  const stageLabels = {
+    pending_estimate: t.myItems.pricingStage,
+    approved: t.myItems.approvedStage,
+    purchased: t.poItemStatus.purchased,
+    received: t.poItemStatus.received,
+  };
+  const itemStatusLabels = { pending: t.poItemStatus.pending, estimated: t.poItemStatus.estimated, ...stageLabels };
   const utils = trpc.useUtils();
 
   const { data: myItems, isLoading, refetch } = trpc.purchaseOrders.myItems.useQuery(undefined, {
@@ -293,7 +300,7 @@ export default function MyItems() {
             <div className="flex-1 min-w-0">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-semibold text-sm truncate">{name}</h3>
-                <Badge className="shrink-0 text-[10px]">{item.status}</Badge>
+                <Badge className="shrink-0 text-[10px]">{itemStatusLabels[item.status as keyof typeof itemStatusLabels] ?? item.status}</Badge>
               </div>
               {item.description && (
                 <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">{getLocalizedItemField(item, "description", language)}</p>
@@ -327,7 +334,7 @@ export default function MyItems() {
             <div className="shrink-0 flex sm:items-center">
               {item.status === "pending" && (
                 <Button size="sm" className="w-full sm:w-auto gap-1.5 bg-amber-600 hover:bg-amber-700" onClick={() => { setEstimateDialog(item); setEstimateCost(""); }}>
-                  <DollarSign className="w-3.5 h-3.5" /> {t.purchaseOrders.estimatedUnitCost}
+                  <DollarSign className="w-3.5 h-3.5" /> {t.myItems.priceItem}
                 </Button>
               )}
               {item.status === "approved" && (
@@ -337,12 +344,12 @@ export default function MyItems() {
               )}
               {item.status === "purchased" && (
                 <Badge variant="outline" className="gap-1.5 text-purple-700 border-purple-200 bg-purple-50 whitespace-nowrap">
-                  <Truck className="w-3.5 h-3.5" /> {t.purchaseOrders.confirmPurchase}
+                  <Truck className="w-3.5 h-3.5" /> {stageLabels.purchased}
                 </Badge>
               )}
               {item.status === "received" && (
                 <Badge variant="outline" className="gap-1.5 text-green-700 border-green-200 bg-green-50 whitespace-nowrap">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> {t.purchaseOrders.receiveItem}
+                  <CheckCircle2 className="w-3.5 h-3.5" /> {stageLabels.received}
                 </Badge>
               )}
             </div>
@@ -359,7 +366,7 @@ export default function MyItems() {
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <ShoppingBag className="w-6 h-6 text-primary" /> {t.nav.myItems}
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">{t.purchaseOrders.items}</p>
+          <p className="text-sm text-muted-foreground mt-1">{t.myItems.description}</p>
 
           {/* ── مؤشر الاتصال ── */}
           <div className="flex items-center gap-2 mt-2">
@@ -417,28 +424,28 @@ export default function MyItems() {
           <CardContent className="p-3 text-center">
             <Clock className="w-5 h-5 mx-auto text-amber-600 mb-1" />
             <p className="text-2xl font-bold text-amber-800">{tabCounts.pending_estimate}</p>
-            <p className="text-[10px] text-amber-600">{t.purchaseOrders.estimatedUnitCost}</p>
+            <p className="text-[10px] text-amber-600">{stageLabels.pending_estimate}</p>
           </CardContent>
         </Card>
         <Card className="border-emerald-200 bg-emerald-50/50 cursor-pointer hover:shadow-md transition-all" onClick={() => setActiveTab("approved")}>
           <CardContent className="p-3 text-center">
             <CheckCircle2 className="w-5 h-5 mx-auto text-emerald-600 mb-1" />
             <p className="text-2xl font-bold text-emerald-800">{tabCounts.approved}</p>
-            <p className="text-[10px] text-emerald-600">{t.purchaseOrders.confirmPurchase}</p>
+            <p className="text-[10px] text-emerald-600">{stageLabels.approved}</p>
           </CardContent>
         </Card>
         <Card className="border-purple-200 bg-purple-50/50 cursor-pointer hover:shadow-md transition-all" onClick={() => setActiveTab("purchased")}>
           <CardContent className="p-3 text-center">
             <ShoppingBag className="w-5 h-5 mx-auto text-purple-600 mb-1" />
             <p className="text-2xl font-bold text-purple-800">{tabCounts.purchased}</p>
-            <p className="text-[10px] text-purple-600">{t.purchaseOrders.confirmPurchase}</p>
+            <p className="text-[10px] text-purple-600">{stageLabels.purchased}</p>
           </CardContent>
         </Card>
         <Card className="border-green-200 bg-green-50/50 cursor-pointer hover:shadow-md transition-all" onClick={() => setActiveTab("received")}>
           <CardContent className="p-3 text-center">
             <Package className="w-5 h-5 mx-auto text-green-600 mb-1" />
             <p className="text-2xl font-bold text-green-800">{tabCounts.received}</p>
-            <p className="text-[10px] text-green-600">{t.purchaseOrders.receiveItem}</p>
+            <p className="text-[10px] text-green-600">{stageLabels.received}</p>
           </CardContent>
         </Card>
       </div>
@@ -446,19 +453,19 @@ export default function MyItems() {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="grid grid-cols-4 w-full">
           <TabsTrigger value="pending_estimate" className="text-xs gap-1">
-            <Clock className="w-3 h-3" /> {t.purchaseOrders.estimatedUnitCost}
+            <Clock className="w-3 h-3" /> {stageLabels.pending_estimate}
             {tabCounts.pending_estimate > 0 && <Badge variant="secondary" className="text-[9px] h-4 px-1">{tabCounts.pending_estimate}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="approved" className="text-xs gap-1">
-            <CheckCircle2 className="w-3 h-3" /> {t.purchaseOrders.confirmPurchase}
+            <CheckCircle2 className="w-3 h-3" /> {stageLabels.approved}
             {tabCounts.approved > 0 && <Badge variant="secondary" className="text-[9px] h-4 px-1">{tabCounts.approved}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="purchased" className="text-xs gap-1">
-            <ShoppingBag className="w-3 h-3" /> {t.purchaseOrders.confirmPurchase}
+            <ShoppingBag className="w-3 h-3" /> {stageLabels.purchased}
             {tabCounts.purchased > 0 && <Badge variant="secondary" className="text-[9px] h-4 px-1">{tabCounts.purchased}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="received" className="text-xs gap-1">
-            <Package className="w-3 h-3" /> {t.purchaseOrders.receiveItem}
+            <Package className="w-3 h-3" /> {stageLabels.received}
           </TabsTrigger>
         </TabsList>
 
@@ -472,7 +479,7 @@ export default function MyItems() {
             <>
               <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-center gap-2 text-xs text-amber-800">
                 <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{t.purchaseOrders.estimatedUnitCost}</span>
+                <span>{stageLabels.pending_estimate}</span>
               </div>
               {pagedPendingEstimate.map(renderItem)}
               <Pagination total={grouped.pending_estimate.length} page={pagePendingEstimate} setPage={setPagePendingEstimate} />
@@ -490,7 +497,7 @@ export default function MyItems() {
             <>
               <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 flex items-center gap-2 text-xs text-emerald-800">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{t.purchaseOrders.confirmPurchase}</span>
+                <span>{stageLabels.approved}</span>
               </div>
               {pagedApproved.map(renderItem)}
               <Pagination total={grouped.approved.length} page={pageApproved} setPage={setPageApproved} />

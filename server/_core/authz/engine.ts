@@ -15,6 +15,7 @@
  */
 
 import { TRPCError } from "@trpc/server";
+import { isRetiredConstructionRole } from "../../../shared/construction-retirement";
 import { canReviewPurchaseItem, canResolvePurchaseItemReviewer, isRoutedPurchaseItem } from "../../../shared/purchase-item-review";
 import {
   ACTION_POLICY,
@@ -56,6 +57,7 @@ export interface POVisibilitySubject {
  * هل يملك هذا المستخدم صلاحية الاطلاع على هذا الطلب؟ (تُستخدم من getById)
  */
 export function isPOVisible(ctx: VisibilityContext, po: POVisibilitySubject): boolean {
+  if (isRetiredConstructionRole(ctx.role)) return false;
   if (BYPASS_ALL_ROLES.includes(ctx.role as Role)) return true;
 
   const rule = VISIBILITY_POLICY[ctx.role];
@@ -120,6 +122,7 @@ export interface POActionSubject {
  * لإجراءات لا تتطلب طلبًا محدَّدًا بعد (مثل create)، مرّر po كـundefined.
  */
 export function canPerformAction(action: ActionName, ctx: ActionContext, po?: POActionSubject): boolean {
+  if (isRetiredConstructionRole(ctx.role)) return false;
   if (BYPASS_ALL_ROLES.includes(ctx.role as Role)) return true;
 
   const clauses = ACTION_POLICY[action];
@@ -189,6 +192,7 @@ export function canPerformItemAction(
   subject: ItemActionSubject
 ): boolean {
   // cancelled حالة نهائية غير قابلة لإعادة التفعيل أو تغيير السجل التاريخي،
+  if (isRetiredConstructionRole(ctx.role)) return false;
   // حتى بواسطة owner/admin. أي استعادة مستقبلية يجب أن تكون بإجراء صريح مستقل.
   if (subject.itemStatus === "cancelled") return false;
 
@@ -252,6 +256,7 @@ export function canResolveCreatorReturnedItem(
   ctx: { role: string; userId: number },
   subject: { requestedById: number | null; itemStatus: string }
 ): boolean {
+  if (isRetiredConstructionRole(ctx.role)) return false;
   const isReturnedStatus = CREATOR_RETURNED_ITEM_STATUSES.includes(
     subject.itemStatus as (typeof CREATOR_RETURNED_ITEM_STATUSES)[number]
   );
@@ -279,6 +284,7 @@ export function isItemAssignedToDelegate(
   ctx: { role: string; userId: number },
   item: { delegateId: number | null | undefined }
 ): boolean {
+  if (isRetiredConstructionRole(ctx.role)) return false;
   if (BYPASS_ALL_ROLES.includes(ctx.role as Role)) return true;
   return item.delegateId === ctx.userId;
 }
@@ -319,6 +325,7 @@ export function canRequestPOItemDelegateChange(
   ctx: { role: string; userId: number },
   subject: DelegateChangeSubject
 ): boolean {
+  if (isRetiredConstructionRole(ctx.role)) return false;
   return (
     DELEGATE_CHANGE_REQUEST_ROLES.includes(ctx.role as Role) &&
     subject.delegateId === ctx.userId &&
@@ -345,6 +352,7 @@ export function canResolvePOItemDelegateChange(
   ctx: { role: string; userId: number; isActive?: number | boolean | null },
   subject: DelegateChangeSubject
 ): boolean {
+  if (isRetiredConstructionRole(ctx.role)) return false;
   if (subject.reviewRole != null) {
     return isRoutedPurchaseItem(subject) && subject.itemStatus === "pending" && !subject.batchId &&
       !!subject.delegateChangeRequestedAt && canResolvePurchaseItemReviewer(
@@ -394,6 +402,7 @@ export function canPerformItemStatusAction(
   ctx: ActionContext,
   itemStatus: string
 ): boolean {
+  if (isRetiredConstructionRole(ctx.role)) return false;
   if (BYPASS_ALL_ROLES.includes(ctx.role as Role)) return true;
   const clauses = ITEM_STATUS_ACTION_POLICY[actionName];
   if (!clauses) return false;

@@ -5,7 +5,6 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { describe, expect, it, vi } from "vitest";
 import { authorizePurchaseDocument, type PurchaseDocumentPort } from "../_core/authz/purchase-document";
-import { assertBusinessProjectAccess } from "../_core/authz/business-projects";
 import { assertBusinessTranslationAccess } from "../_core/authz/business-resources";
 import { assertMediaAccess, assertMediaInputAccess, assertMediaMutationAccess, mediaAccessPort } from "../_core/authz/media-access";
 import { router, protectedProcedure } from "../_core/trpc";
@@ -58,61 +57,30 @@ describe("Exact purchase PDF document scope", () => {
   });
 });
 
-describe("Project membership retained behind the central resource gate", () => {
-  const member = { projectId: 1, role: "viewer", canEdit: 0, canDelete: 0, canApprove: 0 };
-  const port = (membership = member) => ({ memberships: vi.fn(async () => [membership]), record: vi.fn(async (resource: string, id: number) => resource === "projects" ? { id } : { id, projectId: id === 99 ? 2 : 1, taskId: 1, dependsOnTaskId: 2 }) });
-  it.each(BUSINESS_GUARDED_ROLES)("blocks %s before legacy Construction resource lookup", async role => {
+describe("Retired project namespace", () => {
+  it.each(BUSINESS_GUARDED_ROLES)("keeps legacy Construction capability denied for %s", role => {
     expect(businessRpcAllowed(user(role), "query", "construction.tasks.getById")).toBe(false);
   });
-  it("resolves children independently of a forged allowed projectId", async () => {
-    await expect(assertBusinessProjectAccess(user(), "mutation", "construction.tasks.create", { projectId: 1, phaseId: 99, activityId: 5 }, port({ ...member, canEdit: 1 }))).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(assertBusinessProjectAccess(user(), "mutation", "construction.tasks.bulkChangeStatus", { ids: [5, 99] }, port({ ...member, canEdit: 1 }))).rejects.toMatchObject({ code: "FORBIDDEN" });
-  });
-  it("retains separate edit/delete/approval/member-management rights", async () => {
-    await expect(assertBusinessProjectAccess(user(), "mutation", "construction.tasks.update", { id: 5 }, port())).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(assertBusinessProjectAccess(user(), "mutation", "construction.tasks.update", { id: 5 }, port({ ...member, canEdit: 1 }))).resolves.toEqual([1]);
-    for (const path of ["construction.tasks.delete", "construction.changeOrders.approve", "construction.members.add"]) await expect(assertBusinessProjectAccess(user(), "mutation", path, { id: 5, projectId: 1 }, port({ ...member, canEdit: 1 }))).rejects.toMatchObject({ code: "FORBIDDEN" });
-  });
-  it("scopes aggregate/list results to explicit memberships, including no memberships", async () => {
-    for (const path of ["construction.projects.list", "construction.projects.portfolioStats", "construction.tasks.list"]) {
-      await expect(assertBusinessProjectAccess(user(), "query", path, {}, port())).resolves.toEqual([1]);
-      await expect(assertBusinessProjectAccess(user(), "query", path, {}, { ...port(), memberships: async () => [] })).resolves.toEqual([]);
-    }
-  });
-  it("keeps senior-management global access and other roles neutral", async () => {
-    const source = port();
-    for (const role of ["senior_management", "owner", "admin", "maintenance_manager"]) await expect(assertBusinessProjectAccess(user(role), "query", "construction.projects.list", {}, source)).resolves.toBeUndefined();
-    expect(source.memberships).not.toHaveBeenCalled();
-  });
-  it("denies the actual Construction RPC before its resolver", async () => {
-    const dialect = new MySqlDialect();
-    spies.db.mockResolvedValue({ select: () => {
-      let table: any, id: number;
-      const rows = () => table === schema.constructionProjectMembers ? [member] : [{ id, projectId: id === 99 ? 2 : 1 }];
-      const query: any = { from: (value: any) => { table = value; return query; }, where: (sql: any) => { id = Number(dialect.sqlToQuery(sql).params[0]); return query; }, limit: async () => rows(), then: (resolve: any, reject: any) => Promise.resolve(rows()).then(resolve, reject) };
-      return query;
-    } });
-    const resolver = vi.fn(({ ctx }: any) => ctx.businessProjectIds);
+  it("rejects a stale Construction route before invoking its resolver", async () => {
+    const resolver = vi.fn();
     const api = router({ construction: router({ tasks: router({ getById: protectedProcedure.input(z.object({ id: z.number() })).query(resolver) }) }) });
-    const caller = api.createCaller({ user: user() } as any);
-    await expect(caller.construction.tasks.getById({ id: 5 })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(caller.construction.tasks.getById({ id: 99 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(api.createCaller({ user: user("admin") } as any).construction.tasks.getById({ id: 5 })).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(resolver).not.toHaveBeenCalled();
   });
 });
 
 describe("Actual media reference lookup against an isolated metadata fixture", () => {
   it("includes inline/JSON references and ignores LIKE false positives without requiring absent optional tables", async () => {
-    const tables = [schema.purchaseOrderItems, schema.ticketConfirmations, schema.constructionDailyReports];
+    const tables = [schema.purchaseOrderItems, schema.ticketConfirmations, schema.pmExecutionResults];
     const metadata = tables.flatMap(table => Object.values(table).filter((value: any) => value?.name && value?.table === table).map((column: any) => ({ tableName: getTableName(table), columnName: column.name })));
     const key = "cmms/uploads/fixture.pdf";
     const execute = vi.fn().mockResolvedValueOnce([metadata]).mockResolvedValueOnce([[
       { kind: "po", id: 5, parentId: 1, payload: JSON.stringify([JSON.stringify([`/api/media?key=${encodeURIComponent(key)}`])]) },
       { kind: "ticket", id: 6, parentId: 2, payload: JSON.stringify([`/api/media?key=${encodeURIComponent(key)}.different`]) },
-      { kind: "construction", id: 7, parentId: 3, payload: [[key]] },
+      { kind: "pm", id: 7, parentId: 3, payload: [[key]] },
     ]]);
     spies.db.mockResolvedValue({ execute });
-    expect(await mediaAccessPort.references(key)).toEqual([{ kind: "po", id: 5, parentId: 1 }, { kind: "construction", id: 7, parentId: 3 }]);
+    expect(await mediaAccessPort.references(key)).toEqual([{ kind: "po", id: 5, parentId: 1 }, { kind: "pm", id: 7, parentId: 3 }]);
     expect(execute).toHaveBeenCalledTimes(2);
   });
   it("does not grant perpetual uploader access after a file is attached to a forbidden parent", async () => {
@@ -165,15 +133,15 @@ describe("Private storage commands, without a storage connection", () => {
     expect(send.mock.calls[1][0].input).toMatchObject({ ACL: "private", Key: "cmms/new" });
     expect(send.mock.calls[2][0].input.Key).toBe("cmms/old"); expect(result.url).toContain("/api/media?");
   });
-  it("restores an authorized backup using the private storage reader rather than a public URL", async () => {
+  it("refuses the unsupported partial restore before reading storage or changing data even for admin", async () => {
     const source = ts.createSourceFile("backups.ts", readFileSync("server/routers/system/backups.router.ts", "utf8"), ts.ScriptTarget.Latest, true);
     let expression = ""; function walk(node: ts.Node) { if (ts.isPropertyAssignment(node) && node.name.getText(source) === "restore") expression = node.initializer.getText(source); ts.forEachChild(node, walk); } walk(source);
-    const restore = vi.fn(async () => {}), getStream = vi.fn(async () => ({ stream: Readable.from([Buffer.from('{"fixture":true}')]) }));
+    const restore = vi.fn(async () => {}), getStream = vi.fn(), record = vi.fn(), audit = vi.fn();
     const procedure = vm.runInNewContext(ts.transpileModule(`(${expression})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, { z, TRPCError, protectedProcedure, Buffer,
-      db: { getBackupById: async () => ({ id: 1, fileKey: "cmms/backups/fixture", name: "fixture" }), restoreFromBackup: restore, createAuditLog: async () => {} }, storageGetStream: getStream,
+      db: { getBackupById: record, restoreFromBackup: restore, createAuditLog: audit }, storageGetStream: getStream,
     });
-    await router({ backups: router({ restore: procedure }) }).createCaller({ user: user("admin") } as any).backups.restore({ id: 1 });
-    expect(restore).toHaveBeenCalledWith({ fixture: true }); expect(getStream).toHaveBeenCalledWith("cmms/backups/fixture");
+    await expect(router({ backups: router({ restore: procedure }) }).createCaller({ user: user("admin") } as any).backups.restore({ id: 1 })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect(record).not.toHaveBeenCalled(); expect(restore).not.toHaveBeenCalled(); expect(getStream).not.toHaveBeenCalled(); expect(audit).not.toHaveBeenCalled();
   });
 });
 

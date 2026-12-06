@@ -3,6 +3,7 @@ import { isDelegateRole } from "../../../shared/delegate-role";
 import { mediaReferenceUnavailable, resolveMediaReferenceSources } from "./media-reference-sources";
 import { assertGateSecurityMediaReference } from "./gate-security-guard";
 import { authorizePurchaseAttachment, isPurchaseDocumentAttachment, isPurchasePdfApprover } from "./purchase-document";
+import { assertConstructionRoleActive } from "./construction-retirement";
 
 export type MediaActor = { id: number; role: string; isActive?: number };
 export type MediaReference = { kind: string; id: number; parentId?: number | null; entityType?: string; ownerId?: number | null };
@@ -221,21 +222,9 @@ export const mediaAccessPort: MediaAccessPort = {
       return;
     }
     if (ref.kind === "construction" || ref.kind === "construction_task") {
-      if (["maintenance_manager", "construction_procurement_manager", "senior_management"].includes(user.role)) return;
-      const connection = await db.getDb();
-      if (!connection) throw denied();
-      const { constructionProjectMembers, constructionTasks } = await import("../../../drizzle/schema");
-      const { and, eq } = await import("drizzle-orm");
-      let projectId = ref.parentId!;
-      if (ref.kind === "construction_task") {
-        const [task] = await connection.select({ projectId: constructionTasks.projectId }).from(constructionTasks).where(eq(constructionTasks.id, ref.parentId!)).limit(1);
-        if (!task) throw denied();
-        projectId = task.projectId;
-      }
-      const members = await connection.select({ id: constructionProjectMembers.id }).from(constructionProjectMembers)
-        .where(and(eq(constructionProjectMembers.projectId, projectId), eq(constructionProjectMembers.userId, user.id))).limit(1);
-      if (!members.length) throw denied();
-      return;
+      // No project-table lookup remains. Reject an explicitly supplied legacy
+      // reference; owner/admin private-file access is checked before lookup.
+      throw denied();
     }
     throw denied();
   },
@@ -244,6 +233,7 @@ export const mediaAccessPort: MediaAccessPort = {
 /** Authenticated file reads obey the same parent-document scope as its UI/API. */
 export async function assertMediaAccess(user: MediaActor | null | undefined, rawKey: unknown, port = mediaAccessPort): Promise<string> {
   if (!user || user.isActive !== 1) throw denied();
+  assertConstructionRoleActive(user.role);
   const key = normalizeMediaKey(rawKey);
   if (["owner", "admin"].includes(user.role)) return key;
   // Backups contain authentication data; the observer's read-only admin view

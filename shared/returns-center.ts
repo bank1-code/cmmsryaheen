@@ -9,7 +9,7 @@ export type ReturnsMaterialSource = (typeof RETURNS_MATERIAL_SOURCES)[number];
 // deliberately excludes technician, IT member, observer and gate security.
 export const RETURNS_CENTER_SUPPLIER_ROLES = [
   "owner", "admin", "warehouse", "delegate", "delegate_manager",
-  "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager",
+  "maintenance_manager", "general_maintenance_manager",
   "it_manager", "purchase_manager", "accountant", "senior_management", "executive_director",
   "user", "operator", "supervisor", "purchase_requester", "food_warehouse_manager", "food_warehouse_assistant",
 ] as const;

@@ -105,6 +105,9 @@ temp/
 *.sqlite
 *.sqlite3
 
+# Local analysis and private database recovery copies
+/output/
+
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
 dist/

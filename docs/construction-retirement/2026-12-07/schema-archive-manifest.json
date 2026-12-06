@@ -1,0 +1,16 @@
+{
+  "purpose": "Exact code schema snapshot before removing sixteen retired project tables; not a runnable migration",
+  "database_changes_by_this_agent": 0,
+  "files": [
+    {
+      "source": "drizzle\\schema.ts",
+      "archive": "docs/construction-retirement/2026-12-07/schema.ts.before-project-drop.txt",
+      "sha256": "9EE228C7E747EBB08B6C2C3CE649D498180B81C5635A03F4F837F0B8A5F0A668"
+    },
+    {
+      "source": "drizzle\\relations.ts",
+      "archive": "docs/construction-retirement/2026-12-07/relations.ts.before-project-drop.txt",
+      "sha256": "A94D1D9DB37CF7600F6EDCDE1800370C15DF2613914CC225928B80DB88690D7D"
+    }
+  ]
+}

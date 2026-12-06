@@ -388,7 +388,11 @@ export class Pmv2DailyReportService {
       else if (carryOver) outcome = "carryover_open";
 
       const dayNotes = (filters.technicianUserId ? relevantTechActions : dayActions)
-        .filter((action) => String(action.note || "").trim().length > 0)
+        // Material/audit events store structured payloads in note. Only the
+        // execution actions represent technician notes; retain their text even
+        // when a technician deliberately writes JSON as a human note.
+        .filter((action) => ["start_execution", "resume_execution", "submit_result"].includes(String(action.action))
+          && String(action.note || "").trim().length > 0)
         .map((action) => ({
           actionId: Number(action.id),
           taskItemId: Number(action.taskItemId),

@@ -36,15 +36,6 @@ export const MEDIA_REFERENCE_SOURCES = [
   ["ocrJobs", "warehouse", "id", "createdById", ["imageUrl"]],
   ["pmWorkOrders", "pm", "id", "assignedToId", ["completionPhotoUrl"]],
   ["pmExecutionResults", "pm", "workOrderId", null, ["photoUrl"]],
-  ["constructionProjects", "construction", "id", null, ["coverImageUrl", "attachments"]],
-  ["constructionPhases", "construction", "projectId", null, ["attachments"]],
-  ["constructionActivities", "construction", "projectId", null, ["attachments"]],
-  ["constructionTasks", "construction", "projectId", null, ["attachments"]],
-  ["constructionDailyReports", "construction", "projectId", null, ["photoUrls"]],
-  ["constructionSafetyLogs", "construction", "projectId", null, ["photoUrls"]],
-  ["constructionChangeOrders", "construction", "projectId", null, ["attachmentUrls"]],
-  ["constructionTaskComments", "construction", "projectId", null, ["attachmentUrls"]],
-  ["constructionFieldValues", "construction_task", "taskId", null, ["value"]],
 ] as const satisfies readonly MediaSourceDefinition[];
 
 export type ResolvedMediaSource = {

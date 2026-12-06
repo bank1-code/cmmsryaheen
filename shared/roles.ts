@@ -17,6 +17,7 @@ import { delegateDirectoryPageAllowed } from "./delegate-directory-policy";
 import { isOwnerAdminOnlyPage, isOwnerOrAdminRole } from "./restricted-module-policy";
 import { isDelegateRole } from "./delegate-role";
 import { canAccessReturnsCenter, RETURNS_CENTER_PATH } from "./returns-center";
+import { isRetiredConstructionPage, isRetiredConstructionRole } from "./construction-retirement";
 export { isDelegateRole } from "./delegate-role";
 
 export const APP_ROLE = {
@@ -30,6 +31,7 @@ export const APP_ROLE = {
   IT_MEMBER: "it_member",
   MAINTENANCE_MANAGER: "maintenance_manager",
   GENERAL_MAINTENANCE_MANAGER: "general_maintenance_manager",
+  // Historical database/label compatibility only; this role is retired.
   CONSTRUCTION_PROCUREMENT_MANAGER: "construction_procurement_manager",
   SUPERVISOR: "supervisor",
   PURCHASE_MANAGER: "purchase_manager",
@@ -72,7 +74,6 @@ export const PMV2_ALL_TEAM_EXECUTION_ROLES = [
   APP_ROLE.ADMIN,
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
 ] as const;
 
 export function canRoleExecuteAllPmv2Teams(role?: string | null): boolean {
@@ -105,7 +106,6 @@ export const CATALOG_MODULE_ROLES = [
   APP_ROLE.ADMIN,
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.WAREHOUSE,
   APP_ROLE.IT_MANAGER,
   APP_ROLE.SENIOR_MANAGEMENT,
@@ -126,7 +126,6 @@ export function canCreateCatalogItem(role?: string | null): boolean {
     APP_ROLE.ADMIN,
     APP_ROLE.MAINTENANCE_MANAGER,
     APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-    APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
     APP_ROLE.WAREHOUSE,
     APP_ROLE.IT_MANAGER,
     APP_ROLE.SENIOR_MANAGEMENT,
@@ -141,7 +140,6 @@ export function canCreateCatalogItemFromPurchaseOrder(actor?: {
   return Number(actor?.isActive) === 1 && !!actor?.role && ([
     APP_ROLE.OWNER,
     APP_ROLE.ADMIN,
-    APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   ] as readonly string[]).includes(actor.role);
 }
 
@@ -171,7 +169,6 @@ export function canManageCatalogItemLifecycle(role?: string | null): boolean {
 export function canDeactivateCatalogItem(role?: string | null): boolean {
   return role === APP_ROLE.IT_MANAGER
     || role === APP_ROLE.SENIOR_MANAGEMENT
-    || role === APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER
     || canManageCatalogItemLifecycle(role);
 }
 
@@ -216,7 +213,6 @@ export type MaintenanceInspectionResultStatus =
 export const MAINTENANCE_MANAGER_FAMILY = [
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
 ] as const;
 
 /** Roles that retain the reports/tickets/triage module. */
@@ -226,10 +222,8 @@ export const TICKET_MAINTENANCE_MANAGER_ROLES = [
 ] as const;
 
 /** Legacy construction-workflow family; standalone Catalog access is defined separately above. */
-export const CONSTRUCTION_MAINTENANCE_MANAGER_ROLES = [
-  APP_ROLE.MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
-] as const;
+/** Legacy export kept for imports; the retired department has no active grant. */
+export const CONSTRUCTION_MAINTENANCE_MANAGER_ROLES = [] as const;
 
 /** Both derived roles retain purchase-order manager behavior. */
 export const PURCHASE_MAINTENANCE_MANAGER_ROLES = MAINTENANCE_MANAGER_FAMILY;
@@ -245,7 +239,6 @@ export const PURCHASE_SUPPLY_TRACKING_MANAGER_ROLES = [
   APP_ROLE.WAREHOUSE,
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
 ] as const;
 
 export const PURCHASE_SUPPLY_TRACKING_ROLES = [
@@ -289,32 +282,14 @@ const GENERAL_MANAGER_DENIED_PREFIXES = [
   "/external-maintenance",
 ] as const;
 
-const CONSTRUCTION_MANAGER_DENIED_PREFIXES = [
-  "/scan-asset",
-  "/tag",
-  // ⚠️ 2026-08-13: أُزيلت "/tickets/inbox" من هذه القائمة عمدًا — قرار صريح من
-  // صاحب المشروع بتمكين مدير الإنشاءات والمشتريات من استعراض صندوق البلاغات
-  // العام وكل البلاغات (بلا اقتصار على جهته)، على أن يبقى استعراضًا فقط خارج
-  // نطاقه. "/triage" يبقى محجوبًا عمدًا — لم يُطلب منح صلاحية الفرز/التصنيف
-  // لبلاغات خارج جهته، هذا قرار منفصل لم يُحسم بعد. راجع
-  // docs/CONSTRUCTION_MANAGER_TICKET_READ_ACCESS.md.
-  "/triage",
-  "/inventory",
-  "/inventory-operations",
-  "/warehouse",
-  "/documents",
-  "/item-tracker",
-  "/purchase-cycle",
-  "/external-maintenance",
-] as const;
-
 function matchesPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
 export function canRoleAccessPath(role: string | null | undefined, path: string): boolean {
-  if (!role) return false;
+  if (!role || isRetiredConstructionRole(role)) return false;
   const normalizedPath = path.split(/[?#]/, 1)[0] || "/";
+  if (isRetiredConstructionPage(normalizedPath)) return false;
   if (matchesPrefix(normalizedPath, YOUR_WORK_PATH)) return normalizedPath === YOUR_WORK_PATH && canAccessYourWork(role);
   if (isDelegateRole(role) && matchesPrefix(normalizedPath, "/documents")) return false;
   if (normalizedPath === RETURNS_CENTER_PATH) return canAccessReturnsCenter(role);
@@ -329,7 +304,7 @@ export function canRoleAccessPath(role: string | null | undefined, path: string)
   if (isBusinessGuardedRole(role)) return businessPageAllowed(role, normalizedPath);
   if (matchesPrefix(normalizedPath, "/inventory-settlement-review")) return role === APP_ROLE.OWNER || role === APP_ROLE.ADMIN;
   if (matchesPrefix(normalizedPath, "/delegate-pricing-bundles")) return isDelegateRole(role) || ["owner", "admin", "accountant"].includes(role);
-  if (matchesPrefix(normalizedPath, "/operational-issues")) return ["owner", "admin", "warehouse", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "it_manager"].includes(role);
+  if (matchesPrefix(normalizedPath, "/operational-issues")) return ["owner", "admin", "warehouse", "maintenance_manager", "general_maintenance_manager", "it_manager"].includes(role);
   if (role === APP_ROLE.TECHNICIAN) return technicianPageAllowed(normalizedPath);
   if (matchesPrefix(normalizedPath, "/maintenance-team-tickets")) {
     return canReadTicketTeamExecution(role);
@@ -362,21 +337,12 @@ export function canRoleAccessPath(role: string | null | undefined, path: string)
   if (role === APP_ROLE.GENERAL_MAINTENANCE_MANAGER) {
     return !GENERAL_MANAGER_DENIED_PREFIXES.some((prefix) => matchesPrefix(normalizedPath, prefix));
   }
-  if (role === APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER) {
-    // القائمة والتفاصيل الرقمية متاحة بنطاق الخادم، وإنشاء بلاغ جديد متاح
-    // حتى يستطيع مدير الإنشاءات إنشاء بلاغه الشخصي ثم تعديله قبل الفرز.
-    // الفرز العام وبقية مسارات /tickets/* تبقى محجوبة.
-    if (normalizedPath === "/tickets" || normalizedPath === "/tickets/inbox" || normalizedPath === "/tickets/new") return true;
-    if (/^\/tickets\/\d+$/.test(normalizedPath)) return true;
-    if (normalizedPath.startsWith("/tickets/")) return false;
-    return !CONSTRUCTION_MANAGER_DENIED_PREFIXES.some((prefix) => matchesPrefix(normalizedPath, prefix));
-  }
   return true;
 }
 
 /** Purchase-form quantity reference; does not grant inventory page or movement access. */
 export function canRoleReadPurchaseCatalogStock(role?: string | null): boolean {
-  return role === APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER || canRoleAccessPath(role, "/inventory");
+  return canRoleAccessPath(role, "/inventory");
 }
 
 /** One IT team; roles retain separate procurement authority. */

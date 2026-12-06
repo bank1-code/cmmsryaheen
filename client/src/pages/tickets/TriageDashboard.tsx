@@ -125,7 +125,6 @@ export default function TriageDashboard() {
 
   const emptyMultiAssignments = () => ({
     [MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL]: { selected: false, managerId: "", organizationalTitle: "" },
-    [MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION]: { selected: false, managerId: "", organizationalTitle: "" },
     [MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT]: { selected: false, managerId: "", organizationalTitle: "" },
   });
 
@@ -752,7 +751,6 @@ export default function TriageDashboard() {
                   <SelectTrigger><SelectValue placeholder={t.workflow.ticket.chooseResponsibleDepartment} /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL}>{t.workflow.ticket.departmentGeneral}</SelectItem>
-                    <SelectItem value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION}>{t.workflow.ticket.departmentConstruction}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -797,7 +795,6 @@ export default function TriageDashboard() {
                   </p>
                   {[
                     { key: MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL, label: t.workflow.ticket.departmentGeneral },
-                    { key: MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION, label: t.workflow.ticket.departmentConstruction },
                     { key: MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT, label: t.workflow.ticket.departmentIt },
                   ].map(({ key, label }) => {
                     const a = multiAssignments[key] || { selected: false, managerId: "", organizationalTitle: "" };
@@ -833,18 +830,6 @@ export default function TriageDashboard() {
                             ) : key === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT ? (
                               <p className="text-xs text-sky-700 dark:text-sky-300">{t.workflow.ticket.itAutoAssigned}</p>
                             ) : null}
-                            {key === MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION && (
-                              <div className="space-y-1">
-                                <Label className="text-xs">{t.workflow.ticket.constructionTitleRequired}</Label>
-                                <Input
-                                  value={a.organizationalTitle}
-                                  maxLength={300}
-                                  onChange={(e) => updateAssignment(key, { organizationalTitle: e.target.value })}
-                                  placeholder={t.workflow.ticket.constructionTitlePlaceholder}
-                                />
-                                <p className="text-[11px] text-muted-foreground">{t.workflow.ticket.constructionTitleOnly}</p>
-                              </div>
-                            )}
                             <p className="text-[11px] text-muted-foreground">{t.workflow.ticket.tasksAssignedLater}</p>
 
                           </div>
@@ -971,7 +956,6 @@ export default function TriageDashboard() {
                   <SelectTrigger><SelectValue placeholder={t.workflow.ticket.chooseResponsibleDepartment} /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL}>{t.workflow.ticket.departmentGeneral}</SelectItem>
-                    <SelectItem value={MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION}>{t.workflow.ticket.departmentConstruction}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -985,7 +969,6 @@ export default function TriageDashboard() {
                   </p>
                   {[
                     { key: MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL, label: t.workflow.ticket.departmentGeneral },
-                    { key: MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION, label: t.workflow.ticket.departmentConstruction },
                     { key: MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT, label: t.workflow.ticket.departmentIt },
                   ].map(({ key, label }) => {
                     const a = multiAssignments[key] || { selected: false, managerId: "", organizationalTitle: "" };
@@ -1021,18 +1004,6 @@ export default function TriageDashboard() {
                             ) : key === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT ? (
                               <p className="text-xs text-sky-700 dark:text-sky-300">{t.workflow.ticket.itAutoAssigned}</p>
                             ) : null}
-                            {key === MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION && (
-                              <div className="space-y-1">
-                                <Label className="text-xs">{t.workflow.ticket.constructionTitleRequired}</Label>
-                                <Input
-                                  value={a.organizationalTitle}
-                                  maxLength={300}
-                                  onChange={(e) => updateAssignment(key, { organizationalTitle: e.target.value })}
-                                  placeholder={t.workflow.ticket.constructionTitlePlaceholder}
-                                />
-                                <p className="text-[11px] text-muted-foreground">{t.workflow.ticket.constructionTitleOnly}</p>
-                              </div>
-                            )}
                             <p className="text-[11px] text-muted-foreground">{t.workflow.ticket.tasksAssignedLater}</p>
 
                           </div>

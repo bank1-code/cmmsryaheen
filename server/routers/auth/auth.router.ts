@@ -11,6 +11,7 @@ import { generateTwoFactorSecret, verifyTwoFactorToken, verifyBackupCode, hashBa
 import { rateLimiters } from "../../_core/rateLimiter";
 import { sdk } from "../../_core/sdk";
 import { getTwoFactorEnforcementStatus } from "../../_core/twoFactorEnforcement";
+import { assertConstructionRoleActive } from "../../_core/authz/construction-retirement";
 
 export const authRouter = router({
   me: publicProcedure.query(opts => {
@@ -44,6 +45,7 @@ export const authRouter = router({
     if (!valid) {
       throw new TRPCError({ code: "UNAUTHORIZED", message: "اسم المستخدم أو كلمة المرور غير صحيحة" });
     }
+    assertConstructionRoleActive(user.role);
     const sessionToken = await sdk.createSessionToken(user.openId, { name: user.name || user.username || "", expiresInMs: dailySessionLifetimeMs() });
     const cookieOptions = getSessionCookieOptions(ctx.req);
     ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: dailySessionLifetimeMs() });

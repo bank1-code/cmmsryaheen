@@ -10,8 +10,7 @@ import {
 } from "@shared/task-assignment-ui-policy";
 
 export function supportsTeamTaskAssignmentDepartment(department?: string | null): boolean {
-  return department === "maintenance_report_department_general"
-    || department === "maintenance_report_department_construction";
+  return department === "maintenance_report_department_general";
 }
 
 export function TeamAssignmentSlot(props: { enabled: boolean; ticketId: number; taskId: number; hasNamedAssignment: boolean; onChanged: () => void; children: ReactNode }) {

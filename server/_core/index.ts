@@ -25,6 +25,7 @@ import { technicianHttpAllowed } from "../../shared/technician-policy";
 import { businessHttpAllowed } from "../../shared/business-role-policy";
 import { gateSecurityHttpAllowed } from "../../shared/gate-security-policy";
 import { assertMediaAccess } from "./authz/media-access";
+import { isRetiredConstructionRoleError } from "./authz/construction-retirement";
 import { requireCatalogIntegrationToken } from "./db/catalog-integration-tokens";
 import { registerCatalogIntegrationRoutes } from "../services/catalog/catalogIntegrationRoutes";
 import { registerPscmReferenceRoutes } from "../services/pscm/reference-routes";
@@ -41,7 +42,6 @@ import { runPmv2SchedulerJob } from "../jobs/pmv2-scheduler";
 import { runPMWorkOrderReminderJob } from "../jobs/pm-reminder";
 import { runSlaOverduePushJob } from "../jobs/sla-overdue-push";
 import { runBackupCleanupJob } from "../jobs/backup-cleanup";
-import { runConstructionAutomation } from "../jobs/construction-automation";
 import {
   API_RATE_LIMIT,
   SESSION_CHECK_RATE_LIMIT,
@@ -109,7 +109,7 @@ const EXPORT_ALLOWED_ROLES = new Set([
   // ⚠️ كان مكتوبًا "accounting" (خطأ إملائي — لا يوجد دور بهذا الاسم بالنظام
   // إطلاقًا؛ الصحيح "accountant")، ما كان يعطّل صلاحية التصدير عن المحاسب
   // بصمت رغم أن النية الواضحة منحه إياها. صُحّح بتاريخ 2026-07-28.
-  "owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "supervisor", "senior_management", "accountant"
+  "owner", "admin", "maintenance_manager", "general_maintenance_manager", "supervisor", "senior_management", "accountant"
 ]);
 
 /**
@@ -135,6 +135,7 @@ async function requireAuthMiddleware(req: any, res: any, next: any) {
     req.authenticatedUser = user;
     next();
   } catch (error) {
+    if (isRetiredConstructionRoleError(error)) return res.status(403).json({ error: error.message });
     if (!isSessionAuthenticationError(error)) {
       console.error("[Auth] Protected HTTP route authentication unavailable", error);
       return res.status(503).json({ error: "تعذر التحقق من الجلسة مؤقتًا" });
@@ -157,6 +158,7 @@ function makeRequireExportRole(allowedRoles: Set<string>) {
       req.authenticatedUser = user;
       next();
     } catch (error) {
+      if (isRetiredConstructionRoleError(error)) return res.status(403).json({ error: error.message });
       if (!isSessionAuthenticationError(error)) {
         console.error("[Auth] Export authentication unavailable", error);
         return res.status(503).json({ error: "تعذر التحقق من الجلسة مؤقتًا" });
@@ -1321,12 +1323,6 @@ async function startServer() {
     setInterval(runBackupCleanupJob, ONE_DAY_MS);
   }, 25000);
 
-  // Construction Automation Engine: runs every 5 minutes
-  const FIVE_MINUTES = 5 * 60 * 1000;
-  setTimeout(() => {
-    runConstructionAutomation();
-    setInterval(runConstructionAutomation, FIVE_MINUTES);
-  }, 30000);
   }
 
   const DATABASE_STARTUP_RETRY_DELAYS_MS = [5000, 10000, 20000, 30000] as const;

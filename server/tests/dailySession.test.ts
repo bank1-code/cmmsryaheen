@@ -43,6 +43,15 @@ describe("03:00 Riyadh daily session policy", () => {
 });
 
 describe("production SDK daily token boundary", () => {
+  it("revokes a still-valid signed cookie as soon as its persisted role is retired without changing its user", async () => {
+    const value = await token();
+    await expect(sdk.authenticateRequest(request(value))).resolves.toEqual(user);
+    f.lookup.mockResolvedValue({ ...user, role: "construction_procurement_manager" });
+    await expect(sdk.authenticateRequest(request(value))).rejects.toMatchObject({ code: "FORBIDDEN", message: expect.stringContaining("أُلغي دور") });
+    f.lookup.mockResolvedValue({ ...user, role: "technician" });
+    await expect(sdk.authenticateRequest(request(value))).resolves.toMatchObject({ id: user.id, role: "technician" });
+    expect(f.lookup).toHaveBeenCalledTimes(3);
+  });
   it("issues a real signed token with iat and next-cutoff exp even when callers request one year", async () => {
     const value = await token();
     const payload = decodeJwt(value);

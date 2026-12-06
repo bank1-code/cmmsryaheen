@@ -314,7 +314,7 @@ afterEach(() => {
 });
 
 describe("Team ticket list URL state", () => {
-  it("defaults to open oldest and chooses the construction manager's department", () => {
+  it("defaults to open oldest without activating a retired-role department", () => {
     expect(readTicketListState("", "owner")).toMatchObject({
       department: D.GENERAL,
       status: "open",
@@ -323,7 +323,7 @@ describe("Team ticket list URL state", () => {
     });
     expect(
       readTicketListState("", "construction_procurement_manager").department
-    ).toBe(D.CONSTRUCTION);
+    ).toBe(D.GENERAL);
   });
   it("defaults IT accounts to their department and keeps the IT executor separate from team filters", () => {
     for (const role of ["it_manager", "it_member"]) {
@@ -408,10 +408,10 @@ describe("Team ticket list URL state", () => {
   });
 });
 describe("Team ticket search and department tabs", () => {
-  it("renders three department tabs, filters and scoped data with unchanged execution props", () => {
+  it("renders surviving general/IT tabs, filters and scoped data with unchanged execution props", () => {
     const html = render();
-    expect(html.match(/role="tab"/g) || []).toHaveLength(3);
-    expect(html).toContain("الإنشاءات");
+    expect(html.match(/role="tab"/g) || []).toHaveLength(2);
+    expect(html).not.toContain(`value="${D.CONSTRUCTION}"`);
     expect(html).toContain("الصيانة العامة");
     expect(html).toContain("فريق الكهرباء");
     expect(html).toContain("MT-OLD-009");
@@ -533,7 +533,7 @@ describe("Team ticket search and department tabs", () => {
     state.role = "warehouse";
     state.search = `?department=${D.IT}&executorId=71`;
     const html = render();
-    expect(html.match(/role="tab"/g) || []).toHaveLength(2);
+    expect(html.match(/role="tab"/g) || []).toHaveLength(1);
     expect(html).not.toContain("تقنية المعلومات");
     expect(state.query.at(-1).input).toMatchObject({
       department: D.GENERAL,
@@ -617,12 +617,11 @@ describe("Team ticket search and department tabs", () => {
       page: 1,
     });
   });
-  it("auto-selects construction only for the initial unfiltered empty default, never for a search", () => {
+  it("never auto-selects the retired department when general is empty, even if historical counts exist", () => {
     state.data.departmentCounts.general = 0;
     render();
-    expect(new URLSearchParams(state.search).get("department")).toBe(
-      D.CONSTRUCTION
-    );
+    expect(new URLSearchParams(state.search).get("department")).toBeNull();
+    expect(state.navigation).toHaveLength(0);
     state.values = [];
     state.effects = [];
     state.navigation = [];

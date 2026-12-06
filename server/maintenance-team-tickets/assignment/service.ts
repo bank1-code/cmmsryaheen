@@ -33,14 +33,7 @@ export class TicketTeamAssignmentService {
     if (c.parent.workflowModel !== "department_tasks" || ["closed", "requester_confirmed"].includes(c.parent.status) || c.task.status === "cancelled")
       throw new TeamTicketError("CONFLICT", "لا يمكن إسناد مهمة ملغاة أو بلاغ مغلق أو خارج خطة الجهات");
     const general = c.department.department === "maintenance_report_department_general";
-    const construction = c.department.department === "maintenance_report_department_construction";
-    if (!general && !construction) throw new TeamTicketError("INVALID", "إسناد الفريق متاح لجهة الصيانة العامة أو الإنشاءات فقط");
-    if (actor.role === "construction_procurement_manager" && (!construction || c.department.responsibleManagerId !== actor.id))
-      throw new TeamTicketError("FORBIDDEN", "مهمة الإنشاءات خارج مسؤوليتك");
-    if (construction && !["owner", "admin", "construction_procurement_manager"].includes(actor.role))
-      throw new TeamTicketError("FORBIDDEN", "إسناد فريق الإنشاءات للمسؤول المخوّل فقط");
-    if (general && actor.role === "construction_procurement_manager")
-      throw new TeamTicketError("FORBIDDEN", "مدير الإنشاءات لا يدير مهام الصيانة العامة");
+    if (!general) throw new TeamTicketError("INVALID", "إسناد الفريق الجديد متاح لجهة الصيانة العامة فقط؛ الجهة السابقة تحتاج معالجة صريحة");
     if (actor.role === "general_maintenance_manager" && c.department.responsibleManagerId !== actor.id)
       throw new TeamTicketError("FORBIDDEN", "المهمة خارج مسؤوليتك");
     if (!Number.isInteger(c.department.responsibleManagerId) || c.department.responsibleManagerId <= 0) throw new TeamTicketError("INVALID", "يجب تحديد مسؤول الجهة أولًا");

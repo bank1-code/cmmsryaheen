@@ -33,7 +33,6 @@ const denyRolesMiddleware = (deniedRoles: string[]) => {
 export const managerProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.PURCHASE_MANAGER,
   APP_ROLE.OWNER,
   APP_ROLE.ADMIN,
@@ -44,7 +43,6 @@ export const managerProcedure = roleMiddleware([
  * router explicitly loads the ticket and applies the per-ticket routing guard.
  */
 export const ticketProcedure = denyRolesMiddleware([
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
 ]);
 
 /**
@@ -59,7 +57,6 @@ export const ticketProcedure = denyRolesMiddleware([
 export const ticketTriageProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.OWNER,
   APP_ROLE.ADMIN,
 ]);
@@ -68,7 +65,6 @@ export const ticketTriageProcedure = roleMiddleware([
 export const ticketManagerProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.OWNER,
   APP_ROLE.ADMIN,
 ]);
@@ -82,7 +78,6 @@ export const ticketManagerProcedure = roleMiddleware([
 export const ticketScopedWorkflowManagerProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.IT_MANAGER,
   APP_ROLE.IT_MEMBER,
   APP_ROLE.OWNER,
@@ -94,7 +89,6 @@ export const ticketScopedClosureProcedure = roleMiddleware([
   APP_ROLE.SUPERVISOR,
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.IT_MANAGER,
   APP_ROLE.IT_MEMBER,
   APP_ROLE.OWNER,
@@ -105,7 +99,6 @@ export const supervisorProcedure = roleMiddleware([
   APP_ROLE.SUPERVISOR,
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.OWNER,
   APP_ROLE.ADMIN,
 ]);
@@ -133,7 +126,6 @@ export const managementProcedure = roleMiddleware([
 export const ideaTriageProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
 ]);
 
 export const warehouseProcedure = roleMiddleware([
@@ -178,7 +170,6 @@ export const delegateProcedure = roleMiddleware([
 const CATALOG_READ_ROLES = [
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.PURCHASE_MANAGER,
   APP_ROLE.PURCHASE_REQUESTER,
   APP_ROLE.IT_MANAGER,
@@ -221,7 +212,6 @@ export const catalogReferenceReadProcedure = roleMiddleware([
 export const catalogProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.WAREHOUSE,
   APP_ROLE.SENIOR_MANAGEMENT,
 ]).use(({ ctx, next }) => {
@@ -235,7 +225,6 @@ export const catalogProcedure = roleMiddleware([
 export const catalogViewProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.WAREHOUSE,
   APP_ROLE.SENIOR_MANAGEMENT,
 ]).use(({ ctx, next }) => {
@@ -249,7 +238,6 @@ export const catalogViewProcedure = roleMiddleware([
 export const catalogItemManagerProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.WAREHOUSE,
   APP_ROLE.IT_MANAGER,
   APP_ROLE.SENIOR_MANAGEMENT,
@@ -264,7 +252,6 @@ export const catalogItemManagerProcedure = roleMiddleware([
 export const catalogItemReadProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.WAREHOUSE,
   APP_ROLE.IT_MANAGER,
   APP_ROLE.SENIOR_MANAGEMENT,
@@ -298,10 +285,9 @@ export const catalogItemDeactivateProcedure = roleMiddleware([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.WAREHOUSE,
   APP_ROLE.IT_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.SENIOR_MANAGEMENT,
 ]).use(({ ctx, next }) => {
-  if ([APP_ROLE.IT_MANAGER, APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER, APP_ROLE.SENIOR_MANAGEMENT].includes(ctx.user.role as any) && ctx.user.isActive !== 1) {
+  if ([APP_ROLE.IT_MANAGER, APP_ROLE.SENIOR_MANAGEMENT].includes(ctx.user.role as any) && ctx.user.isActive !== 1) {
     throw new TRPCError({ code: "FORBIDDEN", message: "الحساب غير نشط" });
   }
   return next({ ctx });
@@ -327,11 +313,7 @@ export const catalogAdminProcedure = roleMiddleware([
   return next({ ctx });
 });
 
-/** Standalone Construction module is restricted to owner/admin. */
-export const constructionProcedure = roleMiddleware([]);
-
 /** Both derived roles explicitly exclude warehouse/inventory modules. */
 export const inventoryReadProcedure = denyRolesMiddleware([
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
 ]);

@@ -43,9 +43,7 @@ export function readTicketListState(
     (requestedDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT &&
       canSeeItTicketTab(role))
       ? requestedDepartment
-      : role === "construction_procurement_manager"
-        ? MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION
-        : role === "it_manager" || role === "it_member"
+      : role === "it_manager" || role === "it_member"
           ? MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT
           : MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL;
   const status = params.get("status");

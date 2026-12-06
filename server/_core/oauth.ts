@@ -4,6 +4,7 @@ import type { Express, Request, Response } from "express";
 import * as db from "./db";
 import { getSessionCookieOptions } from "./cookies";
 import { sdk } from "./sdk";
+import { assertConstructionRoleActive, isRetiredConstructionRoleError } from "./authz/construction-retirement";
 
 function getQueryParam(req: Request, key: string): string | undefined {
   const value = req.query[key];
@@ -29,6 +30,8 @@ export function registerOAuthRoutes(app: Express) {
         return;
       }
 
+      const existingUser = await db.getUserByOpenId(userInfo.openId);
+      assertConstructionRoleActive(existingUser?.role);
       await db.upsertUser({
         openId: userInfo.openId,
         name: userInfo.name || null,
@@ -57,6 +60,10 @@ export function registerOAuthRoutes(app: Express) {
 
       res.redirect(302, "/");
     } catch (error) {
+      if (isRetiredConstructionRoleError(error)) {
+        res.status(403).json({ error: error.message });
+        return;
+      }
       console.error("[OAuth] Callback failed", error);
       res.status(500).json({ error: "OAuth callback failed" });
     }

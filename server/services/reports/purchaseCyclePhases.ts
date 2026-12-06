@@ -56,6 +56,88 @@ export interface PurchaseOrderForPhases {
   managementApprovedAt?: string | Date | null;
 }
 
+type ApprovalTimestamp = string | Date | null;
+export interface PurchaseApprovalBatch {
+  id: number; purchaseOrderId: number; status: string;
+  submittedAt?: ApprovalTimestamp;
+  accountingApprovedAt?: ApprovalTimestamp; accountingApprovedById?: number | null;
+  managementApprovedAt?: ApprovalTimestamp; managementApprovedById?: number | null;
+}
+export interface PurchaseItemFinancialEvidence {
+  itemId: number; itemName: string; itemStatus: string;
+  source: "batch" | "legacy" | "missing";
+  batchStatus: string | null;
+  pricingSubmittedAt: Date | null;
+  accountingApprovedAt: Date | null; accountingApprovedBy: string | null;
+  managementApprovedAt: Date | null; managementApprovedBy: string | null;
+}
+function approvalDate(value: ApprovalTimestamp | undefined): Date | null {
+  if (!value) return null;
+  const date = new Date(value instanceof Date ? value.getTime() : value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+/** A batch-bound item never borrows another batch or the order's summary approval. */
+export function purchaseItemFinancialEvidence(
+  po: PurchaseOrderForPhases & { id: number; accountingApprovedById?: number | null; managementApprovedById?: number | null },
+  item: { id: number; purchaseOrderId: number; itemName: string; status: string; batchId?: number | null; reviewRole?: string | null },
+  batches: ReadonlyMap<number, PurchaseApprovalBatch>,
+  users: ReadonlyMap<number, string>,
+): PurchaseItemFinancialEvidence {
+  const batch = item.batchId == null ? undefined : batches.get(Number(item.batchId));
+  const belongs = item.purchaseOrderId === po.id;
+  const matched = belongs && batch?.purchaseOrderId === po.id ? batch : undefined;
+  // Historical unbatched items retain their recorded whole-order approvals.
+  // A newly routed, not-yet-priced sibling has no such approval evidence.
+  const legacy = belongs && item.batchId == null && item.reviewRole == null;
+  const source = matched ?? (legacy ? po : null);
+  const name = (id: number | null | undefined) => id == null ? null : users.get(Number(id)) || null;
+  return {
+    itemId: item.id, itemName: item.itemName, itemStatus: item.status,
+    source: matched ? "batch" : legacy ? "legacy" : "missing",
+    batchStatus: matched?.status ?? null,
+    pricingSubmittedAt: approvalDate(matched?.submittedAt),
+    accountingApprovedAt: approvalDate(source?.accountingApprovedAt),
+    accountingApprovedBy: name(source?.accountingApprovedById),
+    managementApprovedAt: approvalDate(source?.managementApprovedAt),
+    managementApprovedBy: name(source?.managementApprovedById),
+  };
+}
+
+function financialOrderPhases(
+  evidence: readonly PurchaseItemFinancialEvidence[],
+  reviewStart: number | null,
+  poStatus: string,
+  now: number,
+): { accounting: PurchaseOrderPhase; management: PurchaseOrderPhase } {
+  const phase = (stage: "accounting" | "management"): PurchaseOrderPhase => {
+    // A later rejection does not erase an earlier recorded approval; an item
+    // rejected before this stage does not keep the remaining items pending.
+    const active = evidence.filter(item => !["rejected", "cancelled"].includes(item.itemStatus)
+      || (stage === "accounting" ? item.accountingApprovedAt : item.managementApprovedAt) !== null);
+    const dates = active.map(item => stage === "accounting" ? item.accountingApprovedAt : item.managementApprovedAt);
+    const completed = dates.filter((date): date is Date => date !== null);
+    const allDone = active.length > 0 && completed.length === active.length;
+    const prior = active.flatMap(item => item.accountingApprovedAt ? [item.accountingApprovedAt.getTime()] : []);
+    const start = stage === "accounting" ? reviewStart : prior.length ? Math.min(...prior) : null;
+    const end = allDone ? Math.max(...completed.map(date => date.getTime())) : null;
+    const current = active.length > 0 && (completed.length > 0 || active.some(item => item.batchStatus === `pending_${stage}`) || poStatus === `pending_${stage}`);
+    const next = active.length > 0 && (stage === "accounting" ? poStatus === "pending_estimate" : poStatus === "pending_accounting");
+    const status = computeStageStatus(end, current, next);
+    const actors = active.map(item => ({ itemName: item.itemName,
+      name: (stage === "accounting" ? item.accountingApprovedBy : item.managementApprovedBy) || "لم يتم التعيين" }));
+    return {
+      phase: stage === "accounting" ? "موافقة الحسابات" : "موافقة الإدارة",
+      startAt: start == null ? null : new Date(start), endAt: end == null ? null : new Date(end),
+      durationHours: start != null && end != null && end >= start ? msToHours(end - start)
+        : status === "قيد التنفيذ" && start != null && now >= start ? msToHours(now - start) : null,
+      actor: Array.from(new Set(actors.map(actor => actor.name))).join("، ") || "لم يتم التعيين",
+      actors, status,
+    };
+  };
+  return { accounting: phase("accounting"), management: phase("management") };
+}
+
 /**
  * يحسب مراحل طلب الشراء الأربع (على مستوى الطلب ككل، لا الصنف):
  * إنشاء الطلب، مراجعة الأصناف، موافقة الحسابات، موافقة الإدارة.
@@ -72,6 +154,7 @@ export function computePurchaseOrderPhases(
     accountingApprovedBy?: string | null;
     managementApprovedBy?: string | null;
     itemReviews?: Array<{ itemName: string; status: string; reviewRole?: string | null; reviewedById?: number | null; reviewedAt?: string | Date | null; reviewerName?: string | null }>;
+    itemFinancialEvidence?: readonly PurchaseItemFinancialEvidence[];
   }
 ): PurchaseOrderPhase[] {
   const NOT_ASSIGNED = "لم يتم التعيين";
@@ -90,6 +173,8 @@ export function computePurchaseOrderPhases(
   const reviewActors = routedReviews.length ? routedReviews.map(item => ({ itemName: item.itemName, name: item.reviewerName || reviewRoles[item.reviewRole || ""] || NOT_ASSIGNED })) : [{ itemName: "", name: names.reviewedBy || NOT_ASSIGNED }];
   const accountingStatus = computeStageStatus(po.accountingApprovedAt, po.status === "pending_accounting", po.status === "pending_estimate");
   const managementStatus = computeStageStatus(po.managementApprovedAt, po.status === "pending_management", po.status === "pending_accounting");
+  const financial = names.itemFinancialEvidence
+    ? financialOrderPhases(names.itemFinancialEvidence, accountingReviewStart, po.status, now) : null;
 
   return [
     {
@@ -112,7 +197,7 @@ export function computePurchaseOrderPhases(
       actors: reviewActors,
       status: reviewStatus,
     },
-    {
+    financial?.accounting ?? {
       phase: "موافقة الحسابات",
       startAt: accountingReviewStart ? new Date(accountingReviewStart) : null,
       endAt: t1 ? new Date(t1) : null,
@@ -123,7 +208,7 @@ export function computePurchaseOrderPhases(
       actors: [{ itemName: "", name: names.accountingApprovedBy || NOT_ASSIGNED }],
       status: accountingStatus,
     },
-    {
+    financial?.management ?? {
       phase: "موافقة الإدارة",
       startAt: t1 ? new Date(t1) : null,
       endAt: t2 ? new Date(t2) : null,

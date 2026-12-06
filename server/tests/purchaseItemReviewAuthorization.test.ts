@@ -31,7 +31,7 @@ const item = (extra: any = {}) => ({ id: 101, purchaseOrderId: 10, reviewRole: "
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(db.getPurchaseItemReviewScopeRows).mockResolvedValue([]); vi.mocked(db.getPurchaseOrderById).mockResolvedValue(order() as any); vi.mocked(db.getPurchaseOrdersByIds).mockResolvedValue([order()] as any); vi.mocked(db.getFullPOItemsForPOs).mockResolvedValue([]); });
 
 describe("Routed purchase item write boundaries", () => {
-  it.each(["general_maintenance_manager", "construction_procurement_manager", "senior_management"])("allows only %s on its selected pending items, independently of the mixed header", role => {
+  it.each(["general_maintenance_manager", "senior_management"])("allows only surviving %s on its selected pending items, independently of the mixed header", role => {
     expect(() => assertCanReviewPurchaseOrderItems(actor(role), order(10, "pending_accounting"), [item({ reviewRole: role })])).not.toThrow();
     for (const action of ["editItem", "deleteItem", "cancelItem"] as const) {
       expect(() => assertCanPerformPurchaseItemReviewAction(action, actor(role), order(10, "pending_estimate"), item({ reviewRole: role }))).not.toThrow();
@@ -65,7 +65,8 @@ describe("Routed purchase item write boundaries", () => {
   });
   it("keeps creator-returned item resolution and historical unrouted reviews", () => {
     expect(() => assertCanPerformPurchaseItemReviewAction("editItem", actor("purchase_requester", 99), order(10, "pending_estimate"), item({ status: "needs_item_revision", reviewedById: 7 }))).not.toThrow();
-    for (const role of ["maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "purchase_manager", "food_warehouse_manager", "owner", "admin"]) expect(() => assertCanReviewPurchaseOrderItems({ id: 7, role }, order(), [item({ reviewRole: null })])).not.toThrow();
+    for (const role of ["maintenance_manager", "general_maintenance_manager", "purchase_manager", "food_warehouse_manager", "owner", "admin"]) expect(() => assertCanReviewPurchaseOrderItems({ id: 7, role }, order(), [item({ reviewRole: null })])).not.toThrow();
+    expect(() => assertCanReviewPurchaseOrderItems({ id: 7, role: "construction_procurement_manager" }, order(), [item({ reviewRole: null })])).toThrow();
     expect(() => assertCanReviewPurchaseOrderItems(actor("senior_management"), order(), [item({ reviewRole: null })])).toThrow();
   });
   it("resolves a routed delegate-change request for the exact active item reviewer", () => {

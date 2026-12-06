@@ -1848,7 +1848,8 @@ export const purchaseOrdersRouter = router({
           await tx.delete(purchaseOrderItems).where(and(eq(purchaseOrderItems.id, existing.id), eq(purchaseOrderItems.purchaseOrderId, input.id)));
         }
       }
-      for (const [itemIndex, item] of input.items.entries()) {
+      for (let itemIndex = 0; itemIndex < input.items.length; itemIndex++) {
+        const item = input.items[itemIndex];
         const existing = item.id ? currentItems.find((entry: any) => entry.id === item.id) : null;
         if (existing && ["cancelled", "rejected"].includes(existing.status)) continue;
         const values = {
@@ -2785,7 +2786,7 @@ list: protectedProcedure.input(z.object({
   // نطاق التفاصيل. فلتر requestedById الاختياري يبقى متاحًا فقط للأدوار التي
   // كانت تدعمه أصلًا (الأدوار كاملة الصلاحية + أدوار الاعتماد/الاستلام).
   const supportsRequestedByIdFilter =
-    ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "purchase_manager", "accountant", "senior_management", "executive_director", "warehouse"].includes(role);
+    ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "purchase_manager", "accountant", "senior_management", "executive_director", "warehouse"].includes(role);
 
   const allPOs = await db.getPurchaseOrders({
     status: input?.status,
@@ -3561,7 +3562,7 @@ list: protectedProcedure.input(z.object({
     const po = await db.getPurchaseOrderById(input.id);
     if (!po) throw new TRPCError({ code: "NOT_FOUND", message: "طلب الشراء غير موجود" });
     const isAdminOrOwner = ctx.user.role === "admin" || ctx.user.role === "owner";
-    if (!isAdminOrOwner && !["maintenance_manager", "general_maintenance_manager", "construction_procurement_manager"].includes(ctx.user.role)) {
+    if (!isAdminOrOwner && !["maintenance_manager", "general_maintenance_manager"].includes(ctx.user.role)) {
       throw new TRPCError({ code: "FORBIDDEN", message: "ليس لديك صلاحية لتعديل طلب الشراء" });
     }
     // مدير الصيانة يستطيع التعديل فقط قبل خروج الطلب من نطاقه المباشر.

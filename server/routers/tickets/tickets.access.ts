@@ -1,5 +1,6 @@
 import { isItTeamRole, isTicketReporterRole } from "@shared/roles";
 import { TRPCError } from "@trpc/server";
+import { isRetiredConstructionRole, isRetiredConstructionDepartment } from "@shared/construction-retirement";
 import {
   APP_ROLE,
   MAINTENANCE_INSPECTION_WORKFLOW_STATUS,
@@ -57,7 +58,7 @@ export interface TicketItemVisibilitySubject {
 }
 
 export function isRoleDeniedFromTickets(role: string): boolean {
-  return ROLES_DENIED_FROM_TICKETS.includes(role as any);
+  return isRetiredConstructionRole(role) || ROLES_DENIED_FROM_TICKETS.includes(role as any);
 }
 
 export function isConstructionTicketAssignedToUser(
@@ -65,6 +66,7 @@ export function isConstructionTicketAssignedToUser(
   ticket: TicketVisibilitySubject,
   items?: TicketItemVisibilitySubject[],
 ): boolean {
+  if (isRetiredConstructionRole(user.role)) return false;
   if (user.role !== APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER) return false;
 
   const ticketLevelMatch =
@@ -161,6 +163,7 @@ export async function assertTicketReadable(
   message = "ليس لديك صلاحية للاطلاع على هذا البلاغ",
   source: TicketReadPort = db,
 ): Promise<void> {
+  if (isRetiredConstructionRole(user.role)) throw new TRPCError({ code: "FORBIDDEN", message });
   if (isTicketVisible(user, ticket)) return;
 
   const items = await source.getTicketItems(ticket.id);
@@ -202,6 +205,7 @@ export function canManageTicketWorkflow(
   user: TicketAccessUser,
   ticket: TicketVisibilitySubject,
 ): boolean {
+  if (isRetiredConstructionRole(user.role) || isRetiredConstructionDepartment(ticket.maintenanceResponsibleDepartment)) return false;
   if ([APP_ROLE.OWNER, APP_ROLE.ADMIN].includes(user.role as any)) return true;
 
   // IT is a separate, scoped workflow owner. Only the exact IT manager routed
@@ -250,6 +254,7 @@ export function canManageTicketItemWorkflow(
   user: TicketAccessUser,
   item: TicketItemVisibilitySubject,
 ): boolean {
+  if (isRetiredConstructionRole(user.role) || isRetiredConstructionDepartment(item.responsibleDepartment)) return false;
   if ([APP_ROLE.OWNER, APP_ROLE.ADMIN].includes(user.role as any)) return true;
   if (item.responsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) {
     return isItTeamRole(user.role) && item.assignedToId === user.id;
@@ -272,6 +277,7 @@ export function assertTicketItemWorkflowManageable(
   item: TicketItemVisibilitySubject,
   message = "ليس لديك صلاحية لتنفيذ إجراء على هذا البند",
 ): void {
+  if (isRetiredConstructionRole(user.role) || isRetiredConstructionDepartment(item.responsibleDepartment)) throw new TRPCError({ code: "FORBIDDEN", message });
   if (item.responsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) {
     if (canManageTicketItemWorkflow(user, item)) return;
     throw new TRPCError({ code: "FORBIDDEN", message: "هذه المهمة مسندة إلى عضو آخر" });
@@ -286,6 +292,7 @@ export function isTicketReadOnlyForUser(
   user: TicketAccessUser,
   ticket: TicketVisibilitySubject,
 ): boolean {
+  if (isRetiredConstructionRole(user.role) || isRetiredConstructionDepartment(ticket.maintenanceResponsibleDepartment)) return true;
   if (ticket.maintenanceResponsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) {
     if ([APP_ROLE.OWNER, APP_ROLE.ADMIN].includes(user.role as any)) return false;
     // IT manager owns the routed ticket structurally; workflow mutations themselves
@@ -311,7 +318,6 @@ export function isTicketReadOnlyForUser(
 const INSPECTION_MANAGER_ROLES = [
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.IT_MANAGER,
   APP_ROLE.IT_MEMBER,
   APP_ROLE.ADMIN,
@@ -323,6 +329,7 @@ export function isAssignedInspectionTechnician(
   user: TicketAccessUser,
   ticket: TicketVisibilitySubject,
 ): boolean {
+  if (isRetiredConstructionDepartment(ticket.maintenanceResponsibleDepartment)) return false;
   return user.role === APP_ROLE.TECHNICIAN && ticket.assignedToId === user.id;
 }
 
@@ -331,6 +338,7 @@ export async function isAssignedTicketTechnicianForWorkflow(
   user: TicketAccessUser,
   ticket: TicketVisibilitySubject & { id: number },
 ): Promise<boolean> {
+  if (isRetiredConstructionDepartment(ticket.maintenanceResponsibleDepartment)) return false;
   if (user.role !== APP_ROLE.TECHNICIAN) return false;
   if (ticket.assignedToId === user.id || ticket.assignedTechnicianId === user.id) return true;
   if (!ticket.sourceTaskId) return false;
@@ -345,6 +353,7 @@ export function canRecordTicketInspection(
   user: TicketAccessUser,
   ticket: TicketVisibilitySubject,
 ): boolean {
+  if (isRetiredConstructionRole(user.role) || isRetiredConstructionDepartment(ticket.maintenanceResponsibleDepartment)) return false;
   if (ticket.status !== "under_inspection") return false;
   if (isAssignedInspectionTechnician(user, ticket)) return true;
   if (user.role === APP_ROLE.SUPERVISOR) return canManageTicketWorkflow(user, ticket);
@@ -397,6 +406,7 @@ export function canSelectTicketItemMaintenancePath(
   ticket: TicketVisibilitySubject,
   item: TicketItemVisibilitySubject & { status: string },
 ): boolean {
+  if (isRetiredConstructionRole(user.role) || isRetiredConstructionDepartment(item.responsibleDepartment)) return false;
   return (
     item.status === "under_inspection" &&
     ticket.inspectionWorkflowStatus === MAINTENANCE_INSPECTION_WORKFLOW_STATUS.APPROVED &&

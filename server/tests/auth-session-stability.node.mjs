@@ -27,7 +27,9 @@ assert.doesNotMatch(authenticateBlock, /updateLastSignedIn/);
 assert.match(authRouter, /await db\.updateLastSignedIn\(user\.openId\)/);
 
 // tRPC context preserves dependency failures so protected procedures do not emit false UNAUTHORIZED.
-assert.match(context, /authFailure\?: "dependency" \| null/);
+assert.match(context, /authFailure\?: "dependency" \| "retired_role" \| null/);
+assert.match(context, /isRetiredConstructionRoleError\(error\)/);
+assert.match(context, /authFailure = "retired_role"/);
 assert.match(context, /isSessionAuthenticationError\(error\)/);
 assert.match(context, /authFailure = "dependency"/);
 assert.match(trpc, /ctx\.authFailure === "dependency"/);

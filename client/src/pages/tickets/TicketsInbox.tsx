@@ -333,9 +333,6 @@ export default function TicketsInbox() {
           {showAllTab && (
             <TabsTrigger value={TICKET_LIST_TAB.ALL}>{t.nav.tickets}</TabsTrigger>
           )}
-          {showConstructionTab && (
-            <TabsTrigger value={TICKET_LIST_TAB.CONSTRUCTION}>{t.nav.construction.tickets}</TabsTrigger>
-          )}
         </TabsList>
       </Tabs>
 

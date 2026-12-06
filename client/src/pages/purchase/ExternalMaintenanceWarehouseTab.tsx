@@ -118,7 +118,6 @@ const RECIPIENT_ROLES = new Set([
   "supervisor",
   "maintenance_manager",
   "general_maintenance_manager",
-  "construction_procurement_manager",
   "it_manager", "it_member",
   "admin",
   "owner",

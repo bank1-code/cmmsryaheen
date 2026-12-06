@@ -49,6 +49,7 @@ import { ENV } from '../env';
 
 import { getDb } from "./client";
 import { TICKET_CLOSED_STATUSES } from "../../../shared/ticketUiRules";
+import { groupReadRows, readScopeChunks } from "../authz/read-batch";
 
 const closedTicketStatuses = Array.from(TICKET_CLOSED_STATUSES) as (typeof tickets.$inferSelect)["status"][];
 
@@ -61,69 +62,75 @@ export async function getTechnicianPerformance(filters?: { dateFrom?: Date; date
 
   const dateFrom = filters?.dateFrom;
   const dateTo = filters?.dateTo;
-  const siteId = filters?.siteId;
-  const sectionId = filters?.sectionId;
   const technicianName = filters?.technicianName?.trim().toLowerCase();
-
-  // Build date condition helper
   const withDateFilter = (baseConditions: any[], dateField: any) => {
     const conds = [...baseConditions];
     if (dateFrom) conds.push(gte(dateField, dateFrom));
     if (dateTo) conds.push(lte(dateField, dateTo));
     return conds;
   };
+  const siteSection: any[] = [];
+  if (filters?.siteId) siteSection.push(eq(tickets.siteId, filters.siteId));
+  if (filters?.sectionId) siteSection.push(eq(tickets.sectionId, filters.sectionId));
 
-  // Build site/section condition for tickets
-  const siteSecCond = () => {
-    const c: any[] = [];
-    if (siteId) c.push(eq(tickets.siteId, siteId));
-    if (sectionId) c.push(eq(tickets.sectionId, sectionId));
-    return c;
-  };
-
-  // Get all technicians (filtered by name if provided)
   let techs = await db.select().from(users).where(eq(users.role, "technician" as any));
-  if (technicianName) {
-    techs = techs.filter(t => (t.name || "").toLowerCase().includes(technicianName));
-  }
+  if (technicianName) techs = techs.filter(tech => (tech.name || "").toLowerCase().includes(technicianName));
+  if (techs.length === 0) return [];
 
-  const results = [];
-  for (const tech of techs) {
-    const baseCond = [eq(tickets.assignedToId, tech.id), ...siteSecCond()];
-    const dateFilteredCond = withDateFilter(baseCond, tickets.createdAt);
+  // Retain the original six calendar windows independently of the report period.
+  const trendPeriods = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date();
+    date.setMonth(date.getMonth() - (5 - index));
+    return {
+      month: date.toISOString().slice(0, 7),
+      start: new Date(date.getFullYear(), date.getMonth(), 1),
+      end: new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59),
+    };
+  });
+  const createdCondition = and(...withDateFilter([], tickets.createdAt));
+  const completedCondition = and(createdCondition, or(eq(tickets.status, "repaired"), eq(tickets.status, "verified"), inArray(tickets.status, closedTicketStatuses)));
+  const conditionalCount = (condition: any) => sql<number>`SUM(CASE WHEN ${condition ?? sql`TRUE`} THEN 1 ELSE 0 END)`.mapWith(Number);
+  const metricColumns: Record<string, ReturnType<typeof conditionalCount>> = {
+    totalAssigned: conditionalCount(createdCondition),
+    completed: conditionalCount(completedCondition),
+    inProgress: conditionalCount(and(createdCondition, eq(tickets.status, "in_progress"))),
+  };
+  trendPeriods.forEach((period, index) => {
+    metricColumns[`monthlyAssigned${index}`] = conditionalCount(and(gte(tickets.createdAt, period.start), lte(tickets.createdAt, period.end)));
+    metricColumns[`monthlyCompleted${index}`] = conditionalCount(and(inArray(tickets.status, closedTicketStatuses), gte(tickets.closedAt, period.start), lte(tickets.closedAt, period.end)));
+  });
 
-    // Total assigned tickets (within date range)
-    const [totalAssigned] = await db.select({ cnt: count() }).from(tickets).where(and(...dateFilteredCond));
+  const techIds = techs.map(tech => tech.id);
+  const category = sql<string>`COALESCE(${centerCategories.name}, ${tickets.category})`;
+  // Three reads per bounded ID chunk, rather than seventeen reads per technician.
+  // No authorization result or report data is cached beyond this invocation.
+  const [metrics, closures, breakdowns] = await Promise.all([
+    readScopeChunks(techIds, ids => db.select({ technicianId: tickets.assignedToId, ...metricColumns })
+      .from(tickets).where(and(inArray(tickets.assignedToId, ids), ...siteSection)).groupBy(tickets.assignedToId)),
+    readScopeChunks(techIds, ids => db.select({ technicianId: tickets.assignedToId, createdAt: tickets.createdAt, closedAt: tickets.closedAt })
+      .from(tickets).where(and(...withDateFilter([
+        inArray(tickets.assignedToId, ids), inArray(tickets.status, closedTicketStatuses), ...siteSection,
+      ], tickets.closedAt)))),
+    readScopeChunks(techIds, ids => db.select({ technicianId: tickets.assignedToId, priority: tickets.priority, category, quantity: count() })
+      .from(tickets).leftJoin(centerCategories, eq(tickets.categoryId, centerCategories.id))
+      .where(and(inArray(tickets.assignedToId, ids), ...siteSection, createdCondition))
+      .groupBy(tickets.assignedToId, tickets.priority, category).orderBy(asc(sql`MIN(${tickets.id})`))),
+  ]);
+  const metricsByTech = new Map(metrics.map(row => [Number(row.technicianId), row as Record<string, number | null>]));
+  const closuresByTech = groupReadRows(closures, row => Number(row.technicianId));
+  const breakdownsByTech = groupReadRows(breakdowns, row => Number(row.technicianId));
 
-    // Preserve repair/verification completion; confirmation remains closed too.
-    const [completed] = await db.select({ cnt: count() }).from(tickets).where(
-      and(...dateFilteredCond, or(eq(tickets.status, "repaired"), eq(tickets.status, "verified"), inArray(tickets.status, closedTicketStatuses)))
-    );
-
-    // In progress tickets within date range
-    const [inProgress] = await db.select({ cnt: count() }).from(tickets).where(
-      and(...dateFilteredCond, eq(tickets.status, "in_progress"))
-    );
-
-    // Closed tickets with resolution time within date range
-    const closedCond = withDateFilter([eq(tickets.assignedToId, tech.id), inArray(tickets.status, closedTicketStatuses), ...siteSecCond()], tickets.closedAt);
-    const closedTickets = await db.select({
-      id: tickets.id,
-      createdAt: tickets.createdAt,
-      closedAt: tickets.closedAt,
-      priority: tickets.priority,
-      category: sql<string>`COALESCE(${centerCategories.name}, ${tickets.category})`,
-    }).from(tickets)
-      .leftJoin(centerCategories, eq(tickets.categoryId, centerCategories.id))
-      .where(and(...closedCond));
-
-    // Calculate avg resolution time in hours
+  const results = techs.map(tech => {
+    const metric = metricsByTech.get(tech.id);
+    const totalAssignedCount = Number(metric?.totalAssigned || 0);
+    const completedCount = Number(metric?.completed || 0);
+    const inProgressCount = Number(metric?.inProgress || 0);
     let totalHours = 0;
     let resolvedCount = 0;
     const resolutionTimes: number[] = [];
-    for (const t of closedTickets) {
-      if (t.closedAt && t.createdAt) {
-        const hours = (new Date(t.closedAt).getTime() - new Date(t.createdAt).getTime()) / (1000 * 60 * 60);
+    for (const ticket of closuresByTech.get(tech.id) || []) {
+      if (ticket.closedAt && ticket.createdAt) {
+        const hours = (new Date(ticket.closedAt).getTime() - new Date(ticket.createdAt).getTime()) / (1000 * 60 * 60);
         totalHours += hours;
         resolvedCount++;
         resolutionTimes.push(hours);
@@ -132,45 +139,18 @@ export async function getTechnicianPerformance(filters?: { dateFrom?: Date; date
     const avgResolutionHours = resolvedCount > 0 ? totalHours / resolvedCount : 0;
     const minResolutionHours = resolutionTimes.length > 0 ? Math.min(...resolutionTimes) : 0;
     const maxResolutionHours = resolutionTimes.length > 0 ? Math.max(...resolutionTimes) : 0;
-
-    // Tickets by priority (within date range)
     const priorityBreakdown: Record<string, number> = {};
-    const allTechTickets = await db
-      .select({ priority: tickets.priority, category: sql<string>`COALESCE(${centerCategories.name}, ${tickets.category})` })
-      .from(tickets)
-      .leftJoin(centerCategories, eq(tickets.categoryId, centerCategories.id))
-      .where(and(...dateFilteredCond));
-    allTechTickets.forEach(t => { priorityBreakdown[t.priority] = (priorityBreakdown[t.priority] || 0) + 1; });
-
-    // Tickets by category (within date range)
-    const catBreak: Record<string, number> = {};
-    allTechTickets.forEach(t => { catBreak[t.category] = (catBreak[t.category] || 0) + 1; });
-
-    // Monthly trend (last 6 months or within date range)
-    const monthlyTrend: { month: string; completed: number; assigned: number }[] = [];
-    const trendMonths = 6;
-    for (let i = trendMonths - 1; i >= 0; i--) {
-      const d = new Date();
-      d.setMonth(d.getMonth() - i);
-      const monthStr = d.toISOString().slice(0, 7);
-      const monthStart = new Date(d.getFullYear(), d.getMonth(), 1);
-      const monthEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
-
-      const [assigned] = await db.select({ cnt: count() }).from(tickets).where(
-        and(eq(tickets.assignedToId, tech.id), gte(tickets.createdAt, monthStart), lte(tickets.createdAt, monthEnd), ...siteSecCond())
-      );
-      const [comp] = await db.select({ cnt: count() }).from(tickets).where(
-        and(eq(tickets.assignedToId, tech.id), inArray(tickets.status, closedTicketStatuses), gte(tickets.closedAt, monthStart), lte(tickets.closedAt, monthEnd), ...siteSecCond())
-      );
-      monthlyTrend.push({ month: monthStr, assigned: assigned?.cnt || 0, completed: comp?.cnt || 0 });
+    const categoryBreakdown: Record<string, number> = {};
+    for (const row of breakdownsByTech.get(tech.id) || []) {
+      priorityBreakdown[row.priority] = (priorityBreakdown[row.priority] || 0) + Number(row.quantity);
+      categoryBreakdown[row.category] = (categoryBreakdown[row.category] || 0) + Number(row.quantity);
     }
-
-    // Completion rate
-    const totalAssignedCount = totalAssigned?.cnt || 0;
-    const completedCount = completed?.cnt || 0;
+    const monthlyTrend = trendPeriods.map((period, index) => ({
+      month: period.month,
+      assigned: Number(metric?.[`monthlyAssigned${index}`] || 0),
+      completed: Number(metric?.[`monthlyCompleted${index}`] || 0),
+    }));
     const completionRate = totalAssignedCount > 0 ? Math.round((completedCount / totalAssignedCount) * 100) : 0;
-
-    // Performance score (0-100)
     let score = 0;
     if (totalAssignedCount > 0) {
       const rateScore = completionRate * 0.4;
@@ -178,27 +158,24 @@ export async function getTechnicianPerformance(filters?: { dateFrom?: Date; date
       const volumeScore = Math.min(100, totalAssignedCount * 5) * 0.3;
       score = Math.round(rateScore + speedScore + volumeScore);
     }
-
-    results.push({
+    return {
       technician: { id: tech.id, name: tech.name, email: tech.email, phone: (tech as any).phone, department: (tech as any).department },
       totalAssigned: totalAssignedCount,
       completed: completedCount,
-      inProgress: inProgress?.cnt || 0,
-      pending: totalAssignedCount - completedCount - (inProgress?.cnt || 0),
+      inProgress: inProgressCount,
+      pending: totalAssignedCount - completedCount - inProgressCount,
       completionRate,
       avgResolutionHours: Math.round(avgResolutionHours * 10) / 10,
       minResolutionHours: Math.round(minResolutionHours * 10) / 10,
       maxResolutionHours: Math.round(maxResolutionHours * 10) / 10,
       priorityBreakdown,
-      categoryBreakdown: catBreak,
+      categoryBreakdown,
       monthlyTrend,
       performanceScore: score,
-    });
-  }
-
+    };
+  });
   return results.sort((a, b) => b.performanceScore - a.performanceScore);
 }
-
 // ============================================================
 // EXTERNAL TECHNICIAN PERFORMANCE
 // ============================================================

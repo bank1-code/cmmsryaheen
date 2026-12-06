@@ -2,7 +2,7 @@
 export const YOUR_WORK_PATH = "/your-work";
 export const YOUR_WORK_ROLES = [
   "user", "operator", "admin", "owner", "it_manager", "it_member", "maintenance_manager",
-  "general_maintenance_manager", "construction_procurement_manager", "supervisor", "purchase_requester",
+  "general_maintenance_manager", "supervisor", "purchase_requester",
   "accountant", "senior_management", "executive_director", "warehouse", "food_warehouse_manager", "food_warehouse_assistant",
 ] as const;
 export function yourWorkRpcAllowed(actor: YourWorkIdentity | null | undefined, type: string, path: string): boolean {

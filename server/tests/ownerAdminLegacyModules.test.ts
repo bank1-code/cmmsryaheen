@@ -6,10 +6,6 @@ import { protectedProcedure, router } from "../_core/trpc";
 const roles = Object.values(APP_ROLE);
 const allowed = new Set([APP_ROLE.OWNER, APP_ROLE.ADMIN]);
 const pagePaths = [
-  "/construction",
-  "/construction/projects",
-  "/construction/projects/7/edit",
-  "/construction/reports",
   "/preventive",
   "/preventive/7",
   "/predictive",
@@ -21,21 +17,16 @@ describe("owner/admin-only legacy modules", () => {
     for (const path of pagePaths) expect(canRoleAccessPath(role, path), `${role}:${path}`).toBe(allowed.has(role as any));
   });
 
-  it.each(roles)("enforces Construction and Preventive RPC access for %s", async role => {
-    const constructionResolver = vi.fn(() => "construction");
+  it.each(roles)("enforces the remaining Preventive RPC access for %s", async role => {
     const preventiveResolver = vi.fn(() => "preventive");
     const api = router({
-      construction: router({ projects: router({ list: protectedProcedure.query(constructionResolver) }) }),
       preventive: router({ listPlans: protectedProcedure.query(preventiveResolver) }),
     });
     const caller = api.createCaller({ user: { id: 1, role, isActive: 1 } } as any);
     if (allowed.has(role as any)) {
-      await expect(caller.construction.projects.list()).resolves.toBe("construction");
       await expect(caller.preventive.listPlans()).resolves.toBe("preventive");
     } else {
-      await expect(caller.construction.projects.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(caller.preventive.listPlans()).rejects.toMatchObject({ code: "FORBIDDEN" });
-      expect(constructionResolver).not.toHaveBeenCalled();
       expect(preventiveResolver).not.toHaveBeenCalled();
     }
   });

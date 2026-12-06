@@ -73,7 +73,7 @@ describe("technician completion classification through actual SQL and returned r
       priorityBreakdown: { high: 6 }, categoryBreakdown: { Electrical: 6 } });
     expect(result.monthlyTrend.find(row => row.month === "2026-12")).toEqual({ month: "2026-12", assigned: 6, completed: 2 });
     const clauses = completedPredicates();
-    expect(clauses).toHaveLength(8); // completed cohort, resolution cohort and the six existing monthly closure cohorts.
+    expect(clauses).toHaveLength(2); // grouped count/trend metrics and the bounded resolution cohort.
     expect(clauses.every(query => query.params.includes("closed"))).toBe(true);
     expect(clauses.some(query => query.params.includes("repaired") && query.params.includes("verified"))).toBe(true);
   });

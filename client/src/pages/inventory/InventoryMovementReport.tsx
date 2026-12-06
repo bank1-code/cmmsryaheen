@@ -27,6 +27,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { downloadReportFile, openReportPrintView } from "@/lib/reportExport";
 import { filterStockCardItems, resolveStockCardItemFromSearch } from "@/lib/stockCardItemSearch";
 import { trpc } from "@/lib/trpc";
+import { createReportTimestampFormatter } from "@/lib/reportTimestamp";
 
 const PAGE_SIZE = 50;
 
@@ -90,7 +91,7 @@ export default function InventoryMovementReport() {
   const quantityFormat = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }), [locale]);
   const costFormat = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 }), [locale]);
   const valueFormat = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [locale]);
-  const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }), [locale]);
+  const formatMovementDate = useMemo(() => createReportTimestampFormatter(language), [language]);
   const formatMovementQuantity = (direction: "in" | "out") => {
     if (!report) return "—";
     if (mode === "stockCard") {
@@ -347,7 +348,7 @@ export default function InventoryMovementReport() {
                           <TableHead>{copy.table.date}</TableHead><TableHead>{copy.table.item}</TableHead><TableHead>{copy.table.warehouse}</TableHead><TableHead>{copy.table.type}</TableHead><TableHead>{copy.table.direction}</TableHead><TableHead>{copy.table.lot}</TableHead><TableHead className="text-center">{copy.table.quantity}</TableHead><TableHead className="text-center">{copy.table.unitCost}</TableHead><TableHead className="text-center">{copy.table.totalCost}</TableHead><TableHead>{copy.table.reference}</TableHead><TableHead>{copy.table.reason}</TableHead>
                         </TableRow></TableHeader>
                         <TableBody>{visibleRows.map((row: any) => <TableRow key={row.transactionId}>
-                          <TableCell className="min-w-[170px] whitespace-nowrap">{dateFormat.format(new Date(row.createdAt))}</TableCell>
+                          <TableCell className="min-w-[170px] whitespace-nowrap">{formatMovementDate(row.createdAt)}</TableCell>
                           <TableCell className="min-w-[230px]"><p className="font-medium">{row.itemName}</p><p className="font-mono text-[11px] text-muted-foreground" dir="ltr">{row.internalCode || "—"}</p></TableCell>
                           <TableCell className="min-w-[180px]">{rowWarehouseName(row)}</TableCell>
                           <TableCell>{movementBadge(row.transactionType)}</TableCell>

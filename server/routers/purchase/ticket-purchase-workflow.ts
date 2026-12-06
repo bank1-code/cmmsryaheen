@@ -8,11 +8,11 @@ import {
 import * as db from "../../_core/db";
 import { activePathBItemsAfterReplacement } from "../../supplier-return-followup/path-b-replacement";
 import { assertTicketWorkflowManageable, assertTicketItemWorkflowManageable } from "../tickets/tickets.access";
+import { isRetiredConstructionDepartment } from "@shared/construction-retirement";
 
 export const PATH_B_TICKET_PURCHASE_CREATOR_ROLES = new Set<string>([
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.IT_MANAGER,
   APP_ROLE.ADMIN,
   APP_ROLE.OWNER,
@@ -87,6 +87,10 @@ export async function assertCanCreateTicketLinkedPurchaseOrder(
   }
 
   const relevantPath = item ? item.maintenancePath : ticket.maintenancePath;
+  const relevantDepartment = item ? item.responsibleDepartment : ticket.maintenanceResponsibleDepartment;
+  if (isRetiredConstructionDepartment(relevantDepartment)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "أوقفت جهة الإنشاءات؛ يلزم تعيين الجهة المسؤولة صراحة قبل إنشاء طلب شراء جديد" });
+  }
   const relevantStatus = item ? item.status : ticket.status;
 
   if (relevantPath !== "B") {

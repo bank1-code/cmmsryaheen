@@ -9,7 +9,7 @@ const rejectionPhotoKey = z.string().trim().min(1).max(500)
 export type SpecificationActor = { id: number; role: string; isActive?: number | boolean };
 const active = (actor?: SpecificationActor | null) => !!actor && Number.isSafeInteger(actor.id) && actor.id > 0 && (actor.isActive === 1 || actor.isActive === true);
 export function canReviewPurchaseSpecifications(actor?: SpecificationActor | null): boolean {
-  return active(actor) && ["owner", "admin", CONSTRUCTION_SPECIFICATION_ROLE].includes(actor!.role);
+  return active(actor) && ["owner", "admin"].includes(actor!.role);
 }
 export function canViewPurchaseSpecifications(actor?: SpecificationActor | null): boolean {
   return canReviewPurchaseSpecifications(actor) || (active(actor) && actor!.role === "senior_management");

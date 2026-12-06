@@ -10,7 +10,7 @@ export const externalFollowupListInput = z.object({
 export const externalFollowupDetailInput = z.object({ jobId: z.number().int().positive() }).strict();
 export type ExternalFollowupListInput = z.infer<typeof externalFollowupListInput>;
 export function canReadExternalFollowupRole(role?: string | null): boolean {
-  return isDelegateRole(role) || ["warehouse", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "senior_management", "owner", "admin"].includes(role || "");
+  return isDelegateRole(role) || ["warehouse", "maintenance_manager", "general_maintenance_manager", "senior_management", "owner", "admin"].includes(role || "");
 }
 /** A narrow new read; it does not change ordinary PO/ticket/document permissions. */
 export function externalFollowupRpcAllowed(user: { id: number; role: string; isActive?: number } | null | undefined, type: string, path: string): boolean {

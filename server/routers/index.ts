@@ -84,7 +84,6 @@ import { pmPlansRouter } from "./system/pmPlans.router";
 import { catalogRouter } from "./catalog/catalog.router";
 import { catalogIntegrationTokensRouter } from "./catalog/integration-tokens.router";
 import { improvementIdeasRouter } from "./improvement-ideas/improvement-ideas.router";
-import { constructionRouter } from "./construction/index";
 import { externalMaintenanceRouter } from "./external-maintenance/external-maintenance.router";
 import { pmv2Router } from "./pmv2";
 import { pscmFulfillmentRouter } from "./purchase/pscm-fulfillment.router";
@@ -179,9 +178,6 @@ purchaseOrders: router({
 
   // ── مركز التحسين والتطوير ──
   improvementIdeas: improvementIdeasRouter,
-
-  // ── وحدة الإنشاءات ──
-  construction: constructionRouter,
 
   externalMaintenance: externalMaintenanceRouter,
 

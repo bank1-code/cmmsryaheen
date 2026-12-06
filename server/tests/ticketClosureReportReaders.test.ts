@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Only these in-memory ports may be touched. Importing live DB/env is a test failure.
 const data = vi.hoisted(() => ({
   getTickets: vi.fn(), getAllUsers: vi.fn(), getAllSites: vi.fn(),
-  getTicketHistory: vi.fn(), getSections: vi.fn(), listAssets: vi.fn(),
+  historyRowsForTicket: vi.fn(), getTicketHistoriesByTicketIds: vi.fn(), getSections: vi.fn(), listAssets: vi.fn(),
   listPMWorkOrders: vi.fn(),
 }));
 vi.mock("../_core/db", () => data);
@@ -48,7 +48,11 @@ beforeEach(() => {
   data.getTickets.mockResolvedValue([]);
   data.getAllUsers.mockResolvedValue([{ id: 1, name: "مقدم البلاغ" }, { id: 2, name: "الفني" }]);
   data.getAllSites.mockResolvedValue([{ id: 1, name: "الموقع" }]);
-  data.getTicketHistory.mockResolvedValue([]);
+  data.historyRowsForTicket.mockResolvedValue([]);
+  // Fixture lookup only; the production router must use the single batched port.
+  data.getTicketHistoriesByTicketIds.mockImplementation(async (ids: number[]) =>
+    (await Promise.all(ids.map(async ticketId => (await data.historyRowsForTicket(ticketId))
+      .map((row: any) => ({ ...row, ticketId }))))).flat());
   data.getSections.mockResolvedValue([{ id: 11, name: "القسم الأول", siteId: 1 }]);
   data.listAssets.mockResolvedValue([]);
   data.listPMWorkOrders.mockResolvedValue([]);
@@ -104,7 +108,7 @@ describe("Maintenance cycle closure and post-closure history", () => {
       history("closed", "2026-11-25T12:00:00Z", "repaired"),
       history("repaired", "2026-11-25T11:00:00Z", "in_progress"),
     ];
-    data.getTicketHistory.mockResolvedValue(records);
+    data.historyRowsForTicket.mockResolvedValue(records);
     const result = await caller().reports.maintenanceCycleReport({});
     const row = result.tickets[0];
     expect(row.isClosed).toBe(true);
@@ -123,7 +127,7 @@ describe("Maintenance cycle closure and post-closure history", () => {
 
   it("caps a prior work interval at closedAt even when no matching closed history entry exists", async () => {
     data.getTickets.mockResolvedValue([ticket(1, "requester_confirmed", { closedAt: date("2026-11-25T12:00:00Z") })]);
-    data.getTicketHistory.mockResolvedValue([
+    data.historyRowsForTicket.mockResolvedValue([
       history("in_progress", "2026-11-25T08:00:00Z"),
       history("verified", "2026-11-26T09:00:00Z"),
       history("requester_confirmed", "2026-11-28T15:00:00Z", "closed"),
@@ -138,7 +142,7 @@ describe("Maintenance cycle closure and post-closure history", () => {
 
   it.each(["closed", "requester_confirmed"])("does not invent a work duration when %s is the only history event", async status => {
     data.getTickets.mockResolvedValue([ticket(1, status, { closedAt: date("2026-11-25T12:00:00Z") })]);
-    data.getTicketHistory.mockResolvedValue([history(status, "2026-11-28T15:00:00Z")]);
+    data.historyRowsForTicket.mockResolvedValue([history(status, "2026-11-28T15:00:00Z")]);
     const result = await caller().reports.maintenanceCycleReport({});
     expect(result.tickets[0].phases[0]).toMatchObject({ durationHours: null, endAt: null });
     expect(result.tickets[0].bottleneck).toBeNull();
@@ -147,7 +151,7 @@ describe("Maintenance cycle closure and post-closure history", () => {
 
   it("keeps active history timing and an unfinished final phase unchanged", async () => {
     data.getTickets.mockResolvedValue([ticket(1, "in_progress")]);
-    data.getTicketHistory.mockResolvedValue([
+    data.historyRowsForTicket.mockResolvedValue([
       history("assigned", "2026-11-25T08:00:00Z"),
       history("in_progress", "2026-11-25T10:00:00Z"),
     ]);
@@ -165,7 +169,7 @@ describe("Maintenance cycle closure and post-closure history", () => {
     ]);
     const result = await caller().reports.maintenanceCycleReport({ status: "requester_confirmed", ticketId: 2, dateFrom: "2026-11-01", dateTo: "2026-11-30" });
     expect(result.tickets.map(row => row.ticketId)).toEqual([2]);
-    expect(data.getTicketHistory.mock.calls).toEqual([[2]]);
+    expect(data.getTicketHistoriesByTicketIds.mock.calls).toEqual([[[2]]]);
     expect(data.getTickets.mock.calls).toEqual([[]]);
   });
 
@@ -179,7 +183,7 @@ describe("Maintenance cycle closure and post-closure history", () => {
       ticket(1, "requester_confirmed", { closedAt: date("2026-11-25T12:00:00Z") }),
       ticket(2, status, { closedAt }),
     ]);
-    data.getTicketHistory.mockImplementation(async (id: number) => id === 1 ? [
+    data.historyRowsForTicket.mockImplementation(async (id: number) => id === 1 ? [
       history("in_progress", "2026-11-25T08:00:00Z"),
       history("closed", "2026-11-25T12:00:00Z"),
       history("requester_confirmed", "2026-11-28T15:00:00Z", "closed"),
@@ -207,7 +211,7 @@ describe("Maintenance cycle closure and post-closure history", () => {
 
   it("returns null completion averages when all final records lack a trustworthy closedAt", async () => {
     data.getTickets.mockResolvedValue([ticket(1, "requester_confirmed"), ticket(2, "closed", { closedAt: date("invalid") })]);
-    data.getTicketHistory.mockResolvedValue([
+    data.historyRowsForTicket.mockResolvedValue([
       history("assigned", "2026-11-25T08:00:00Z"),
       history("in_progress", "2026-11-25T20:00:00Z"),
     ]);

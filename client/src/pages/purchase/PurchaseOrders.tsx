@@ -66,7 +66,7 @@ const PO_STATUS_COLORS: Record<string, string> = {
 };
 
 // الأدوار التي تملك صلاحية رؤية فلتر المستخدم
-const FULL_ACCESS_ROLES = ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "purchase_manager", "senior_management", "executive_director", "accountant", "warehouse"];
+const FULL_ACCESS_ROLES = ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "purchase_manager", "senior_management", "executive_director", "accountant", "warehouse"];
 
 type PurchaseOrdersHistoryState = {
   statusFilter: string;
@@ -149,7 +149,7 @@ export default function PurchaseOrders() {
   // مدير الصيانة دوره إشرافي ويتابع جميع الطلبات بغض النظر عن منشئها، لذلك
   // يبدأ من العرض الكامل. المندوب يبدأ بأصنافه، وبقية الأدوار تبدأ بانتظار إجرائها.
   const [selectedView, setView] = useState<"actionable" | "items" | "tracking" | "supply" | "completed" | "returns" | "specifications" | "external" | "external_followup" | "all">(workSpecificationView ? "specifications" : savedHistoryState?.view ?? "actionable");
-  const canReviewSpecifications = ["construction_procurement_manager", "admin", "owner"].includes(user?.role || "");
+  const canReviewSpecifications = ["admin", "owner"].includes(user?.role || "");
   const canViewSpecifications = canReviewSpecifications || user?.role === "senior_management";
   const [specificationPage, setSpecificationPage] = useState(workSpecificationView && Number.isSafeInteger(workFocusPage) && workFocusPage > 0 && workFocusPage <= 100000 ? workFocusPage : 1);
   const specifications = trpc.purchaseSpecifications.list.useQuery({ page: specificationPage, pageSize: PAGE_SIZE }, { enabled: canViewSpecifications, retry: false, ...independentReadOptions });
@@ -169,7 +169,7 @@ export default function PurchaseOrders() {
     if (specificationPage > lastPage) setSpecificationPage(lastPage);
   }, [specifications.data?.total, specificationPage]);
   // Old saved views remain valid for other roles; delegates enter their existing item queue.
-  const canViewReturns = ["delegate", "delegate_manager", "admin", "owner", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "it_manager", "purchase_manager", "accountant", "senior_management", "executive_director", "user", "operator", "technician", "it_member", "supervisor", "purchase_requester", "food_warehouse_manager", "food_warehouse_assistant"].includes(user?.role || "");
+  const canViewReturns = ["delegate", "delegate_manager", "admin", "owner", "maintenance_manager", "general_maintenance_manager", "it_manager", "purchase_manager", "accountant", "senior_management", "executive_director", "user", "operator", "technician", "it_member", "supervisor", "purchase_requester", "food_warehouse_manager", "food_warehouse_assistant"].includes(user?.role || "");
   const returnStatus = trpc.supplierReturns.status.useQuery(undefined, { enabled: canViewReturns });
   const canViewDelegateExternal = isDelegateRole(authenticatedUser?.role) && Number(authenticatedUser?.isActive) === 1;
   const canViewFollowup = canViewExternalFollowup(authenticatedUser);
@@ -180,7 +180,7 @@ export default function PurchaseOrders() {
     if (view === "specifications" && user?.role && !canViewSpecifications) setView("actionable");
   }, [view, user?.role, canViewSpecifications]);
   useEffect(() => {
-    if (["maintenance_manager", "general_maintenance_manager", "construction_procurement_manager"].includes(user?.role || "")) {
+    if (["maintenance_manager", "general_maintenance_manager"].includes(user?.role || "")) {
       setView("all");
     }
   }, [user?.role]);
@@ -195,7 +195,6 @@ export default function PurchaseOrders() {
   const canAccessMyItemsTracking = ![
     "maintenance_manager",
     "general_maintenance_manager",
-    "construction_procurement_manager",
   ].includes(user?.role || "");
   useEffect(() => {
     if (view === "supply" && user?.role && !canAccessSupplyTracking) setView("actionable");
@@ -376,7 +375,6 @@ export default function PurchaseOrders() {
     "admin",
     "maintenance_manager",
     "general_maintenance_manager",
-    "construction_procurement_manager",
     "purchase_manager",
     "food_warehouse_manager",
   ].includes(user.role);
@@ -749,7 +747,7 @@ export default function PurchaseOrders() {
   // ── [PB] تحديد الطلبات للتجميع ──
   // متاح فقط لأدوار المراجعة، وفقط على الطلبات بحالة pending_review غير
   // المنتمية لحزمة — نفس شرط الخادم بالضبط (purchase-packages.router.ts).
-  const canGroup = user && ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "purchase_manager", "food_warehouse_manager"].includes(user.role);
+  const canGroup = user && ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "purchase_manager", "food_warehouse_manager"].includes(user.role);
   const [selectedForPackage, setSelectedForPackage] = useState<number[]>([]);
 
   const isGroupable = (po: any) => po.status === "pending_review" && !po.packageId && (
@@ -1668,7 +1666,7 @@ export default function PurchaseOrders() {
                           };
 
                           // الأدمن/مدير الصيانة/الإدارة العليا: يشوفون تفصيل كل مندوب على حدة (سطر منفصل لكل واحد)
-                          const canSeeAllDelegates = ["admin", "owner", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "senior_management"].includes(user?.role || "");
+                          const canSeeAllDelegates = ["admin", "owner", "maintenance_manager", "general_maintenance_manager", "senior_management"].includes(user?.role || "");
                           if (canSeeAllDelegates && breakdown.length > 1) {
                             return (
                               <span className="block w-full text-amber-700 mt-1 space-y-0.5">

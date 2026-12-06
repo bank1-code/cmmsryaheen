@@ -241,7 +241,7 @@ export function computeActionablePOs(
     // القائمة طلبًا لا يملك المستخدم صلاحية فعلية للتصرف به.
     const isEligibleDelegateChangeResolver =
       ["owner", "admin"].includes(ctx.role) ||
-      (["maintenance_manager", "general_maintenance_manager", "construction_procurement_manager"].includes(ctx.role) &&
+      (["maintenance_manager", "general_maintenance_manager"].includes(ctx.role) &&
         (po.reviewedById === null || po.reviewedById === undefined || po.reviewedById === ctx.id));
     const delegateChangeItems = poItems.filter((i) => i.reviewRole != null
       ? canResolvePOItemDelegateChange({ role: ctx.role, userId: ctx.id, isActive: ctx.isActive }, {

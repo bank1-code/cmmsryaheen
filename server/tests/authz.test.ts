@@ -12,7 +12,7 @@ import {
   canRequestPOItemDelegateChange,
   canResolvePOItemDelegateChange,
 } from "../_core/authz/engine";
-import { PO_STATUS, ROLE } from "../_core/authz/policy";
+import { PO_STATUS, ROLE, ACTIVE_ROLES } from "../_core/authz/policy";
 
 // ══════════════════════════════════════════════════════════════════════════
 // اختبارات الحارس المركزي — تطابق جدول الصلاحيات المعتمد (v2 + تضييق الحسابات)
@@ -131,7 +131,7 @@ describe("engine.isPOVisible — نطاق الرؤية لكل دور", () => {
   });
 
   it("كل دور يملك صلاحية الإنشاء يمكنه رؤية طلبه الشخصي في جميع الحالات", () => {
-    for (const role of Object.values(ROLE)) {
+    for (const role of ACTIVE_ROLES) {
       expect(canPerformAction("create", { role, userId: 77 })).toBe(true);
       for (const status of Object.values(PO_STATUS)) {
         expect(isPOVisible({ role, userId: 77 }, po(status, 77))).toBe(true);

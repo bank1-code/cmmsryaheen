@@ -1,0 +1,143 @@
+export async function getTechnicianPerformance(filters?: { dateFrom?: Date; dateTo?: Date; siteId?: number; sectionId?: number; technicianName?: string }) {
+  const db = await getDb();
+  if (!db) return [];
+
+  const dateFrom = filters?.dateFrom;
+  const dateTo = filters?.dateTo;
+  const siteId = filters?.siteId;
+  const sectionId = filters?.sectionId;
+  const technicianName = filters?.technicianName?.trim().toLowerCase();
+
+  // Build date condition helper
+  const withDateFilter = (baseConditions: any[], dateField: any) => {
+    const conds = [...baseConditions];
+    if (dateFrom) conds.push(gte(dateField, dateFrom));
+    if (dateTo) conds.push(lte(dateField, dateTo));
+    return conds;
+  };
+
+  // Build site/section condition for tickets
+  const siteSecCond = () => {
+    const c: any[] = [];
+    if (siteId) c.push(eq(tickets.siteId, siteId));
+    if (sectionId) c.push(eq(tickets.sectionId, sectionId));
+    return c;
+  };
+
+  // Get all technicians (filtered by name if provided)
+  let techs = await db.select().from(users).where(eq(users.role, "technician" as any));
+  if (technicianName) {
+    techs = techs.filter(t => (t.name || "").toLowerCase().includes(technicianName));
+  }
+
+  const results = [];
+  for (const tech of techs) {
+    const baseCond = [eq(tickets.assignedToId, tech.id), ...siteSecCond()];
+    const dateFilteredCond = withDateFilter(baseCond, tickets.createdAt);
+
+    // Total assigned tickets (within date range)
+    const [totalAssigned] = await db.select({ cnt: count() }).from(tickets).where(and(...dateFilteredCond));
+
+    // Preserve repair/verification completion; confirmation remains closed too.
+    const [completed] = await db.select({ cnt: count() }).from(tickets).where(
+      and(...dateFilteredCond, or(eq(tickets.status, "repaired"), eq(tickets.status, "verified"), inArray(tickets.status, closedTicketStatuses)))
+    );
+
+    // In progress tickets within date range
+    const [inProgress] = await db.select({ cnt: count() }).from(tickets).where(
+      and(...dateFilteredCond, eq(tickets.status, "in_progress"))
+    );
+
+    // Closed tickets with resolution time within date range
+    const closedCond = withDateFilter([eq(tickets.assignedToId, tech.id), inArray(tickets.status, closedTicketStatuses), ...siteSecCond()], tickets.closedAt);
+    const closedTickets = await db.select({
+      id: tickets.id,
+      createdAt: tickets.createdAt,
+      closedAt: tickets.closedAt,
+      priority: tickets.priority,
+      category: sql<string>`COALESCE(${centerCategories.name}, ${tickets.category})`,
+    }).from(tickets)
+      .leftJoin(centerCategories, eq(tickets.categoryId, centerCategories.id))
+      .where(and(...closedCond));
+
+    // Calculate avg resolution time in hours
+    let totalHours = 0;
+    let resolvedCount = 0;
+    const resolutionTimes: number[] = [];
+    for (const t of closedTickets) {
+      if (t.closedAt && t.createdAt) {
+        const hours = (new Date(t.closedAt).getTime() - new Date(t.createdAt).getTime()) / (1000 * 60 * 60);
+        totalHours += hours;
+        resolvedCount++;
+        resolutionTimes.push(hours);
+      }
+    }
+    const avgResolutionHours = resolvedCount > 0 ? totalHours / resolvedCount : 0;
+    const minResolutionHours = resolutionTimes.length > 0 ? Math.min(...resolutionTimes) : 0;
+    const maxResolutionHours = resolutionTimes.length > 0 ? Math.max(...resolutionTimes) : 0;
+
+    // Tickets by priority (within date range)
+    const priorityBreakdown: Record<string, number> = {};
+    const allTechTickets = await db
+      .select({ priority: tickets.priority, category: sql<string>`COALESCE(${centerCategories.name}, ${tickets.category})` })
+      .from(tickets)
+      .leftJoin(centerCategories, eq(tickets.categoryId, centerCategories.id))
+      .where(and(...dateFilteredCond));
+    allTechTickets.forEach(t => { priorityBreakdown[t.priority] = (priorityBreakdown[t.priority] || 0) + 1; });
+
+    // Tickets by category (within date range)
+    const catBreak: Record<string, number> = {};
+    allTechTickets.forEach(t => { catBreak[t.category] = (catBreak[t.category] || 0) + 1; });
+
+    // Monthly trend (last 6 months or within date range)
+    const monthlyTrend: { month: string; completed: number; assigned: number }[] = [];
+    const trendMonths = 6;
+    for (let i = trendMonths - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setMonth(d.getMonth() - i);
+      const monthStr = d.toISOString().slice(0, 7);
+      const monthStart = new Date(d.getFullYear(), d.getMonth(), 1);
+      const monthEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
+
+      const [assigned] = await db.select({ cnt: count() }).from(tickets).where(
+        and(eq(tickets.assignedToId, tech.id), gte(tickets.createdAt, monthStart), lte(tickets.createdAt, monthEnd), ...siteSecCond())
+      );
+      const [comp] = await db.select({ cnt: count() }).from(tickets).where(
+        and(eq(tickets.assignedToId, tech.id), inArray(tickets.status, closedTicketStatuses), gte(tickets.closedAt, monthStart), lte(tickets.closedAt, monthEnd), ...siteSecCond())
+      );
+      monthlyTrend.push({ month: monthStr, assigned: assigned?.cnt || 0, completed: comp?.cnt || 0 });
+    }
+
+    // Completion rate
+    const totalAssignedCount = totalAssigned?.cnt || 0;
+    const completedCount = completed?.cnt || 0;
+    const completionRate = totalAssignedCount > 0 ? Math.round((completedCount / totalAssignedCount) * 100) : 0;
+
+    // Performance score (0-100)
+    let score = 0;
+    if (totalAssignedCount > 0) {
+      const rateScore = completionRate * 0.4;
+      const speedScore = avgResolutionHours > 0 ? Math.max(0, (1 - avgResolutionHours / (30 * 24)) * 100) * 0.3 : 0;
+      const volumeScore = Math.min(100, totalAssignedCount * 5) * 0.3;
+      score = Math.round(rateScore + speedScore + volumeScore);
+    }
+
+    results.push({
+      technician: { id: tech.id, name: tech.name, email: tech.email, phone: (tech as any).phone, department: (tech as any).department },
+      totalAssigned: totalAssignedCount,
+      completed: completedCount,
+      inProgress: inProgress?.cnt || 0,
+      pending: totalAssignedCount - completedCount - (inProgress?.cnt || 0),
+      completionRate,
+      avgResolutionHours: Math.round(avgResolutionHours * 10) / 10,
+      minResolutionHours: Math.round(minResolutionHours * 10) / 10,
+      maxResolutionHours: Math.round(maxResolutionHours * 10) / 10,
+      priorityBreakdown,
+      categoryBreakdown: catBreak,
+      monthlyTrend,
+      performanceScore: score,
+    });
+  }
+
+  return results.sort((a, b) => b.performanceScore - a.performanceScore);
+}

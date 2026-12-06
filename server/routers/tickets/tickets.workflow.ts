@@ -2,6 +2,7 @@ import { assertLegacyTeamExecutionAllowed } from "../maintenance-teams/execution
 import { notifyItTeamArrival, assertActiveItUser } from "./it-team.service";
 import { isItTeamRole } from "@shared/roles";
 import { TRPCError } from "@trpc/server";
+import { isRetiredConstructionDepartment } from "@shared/construction-retirement";
 import { z } from "zod";
 import { router, protectedProcedure, ticketProcedure, ticketManagerProcedure, ticketScopedWorkflowManagerProcedure, supervisorProcedure,
   ticketTriageProcedure, warehouseProcedure, accountantProcedure, managementProcedure } from "../_shared/procedures";
@@ -32,7 +33,7 @@ const responsibleDepartmentSchema = z.enum([
   MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL,
   MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION,
   MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT,
-]);
+]).refine(department => !isRetiredConstructionDepartment(department), "تم إيقاف جهة الإنشاءات؛ اختر جهة متاحة صراحة");
 
 const inspectionSeveritySchema = z.enum(["low", "medium", "high", "critical"]);
 const inspectionSubmissionSchema = z.enum(["save_draft", "submit"]);
@@ -42,7 +43,6 @@ const inspectionActorRoles = new Set<string>([
   APP_ROLE.SUPERVISOR,
   APP_ROLE.MAINTENANCE_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.IT_MANAGER,
   APP_ROLE.IT_MEMBER,
   APP_ROLE.ADMIN,
@@ -417,6 +417,7 @@ function canManageDepartmentPlan(actor: { id: number; role: string }, department
   return department.responsibleManagerId === actor.id && actor.role === APP_ROLE.GENERAL_MAINTENANCE_MANAGER;
 }
 function assertCanManageDepartmentPlan(actor: { id: number; role: string }, department: any) {
+  if (isRetiredConstructionDepartment(department?.department)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "تم إيقاف جهة الإنشاءات؛ يلزم قرار صريح لمعالجة العمل السابق" });
   if (!canManageDepartmentPlan(actor, department)) throw new TRPCError({ code: "FORBIDDEN", message: "ليس لديك صلاحية لإدارة مهام هذه الجهة" });
 }
 

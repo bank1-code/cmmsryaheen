@@ -13,6 +13,8 @@ import { assertBusinessTranslationAccess } from "../_core/authz/business-resourc
 import { assertCanViewPurchaseOrder, createPurchaseOrderReadScope } from "../_core/authz/guard";
 import { canRoleAccessPath, APP_ROLE, isDelegateRole } from "../../shared/roles";
 import { observerHttpAllowed } from "../../shared/observer-policy";
+import { assertConstructionRoleActive, isRetiredConstructionRoleError } from "../_core/authz/construction-retirement";
+import { isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "../../shared/construction-retirement";
 import { technicianHttpAllowed } from "../../shared/technician-policy";
 
 const spies = vi.hoisted(() => ({ audit: vi.fn(async () => [1]), write: vi.fn(async () => 1), po: vi.fn(), repair: vi.fn(), batches: vi.fn(async () => [{ id: 10 }]) }));
@@ -33,7 +35,7 @@ function expression(file: string, property: string, variable?: string) {
   walk(source); if (!found) throw Error(`Missing actual handler ${file}:${property}`); return found;
 }
 const evaluate = (code: string, scope: object) => vm.runInNewContext(ts.transpileModule(`(${code})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, scope);
-const common = { z, TRPCError, protectedProcedure, inventoryReadProcedure, accountantProcedure, managementProcedure, warehouseProcedure, isDelegateRole };
+const common = { z, TRPCError, protectedProcedure, inventoryReadProcedure, accountantProcedure, managementProcedure, warehouseProcedure, isDelegateRole, isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE };
 const fixtureUser = { id: 1, name: "Fixture", role: "admin", passwordHash: "fixture-only-secret", signatureUrl: null };
 const api = router({
   audit: router({ list: evaluate(expression("server/routers/system/audit.router.ts", "list"), { ...common, db: { getAuditLogsEnhanced: spies.audit } }) }),
@@ -153,9 +155,13 @@ describe("Preserved action boundaries", () => {
     expect(() => assertBusinessRpc(identity("senior_management"), "mutation", "purchaseOrders.approveManagement")).not.toThrow();
     for (const path of ["purchaseOrders.approveManagement", "purchaseOrders.approveManagementBatch", "purchasePackages.approveManagementSubmission", "purchaseOrders.reject"]) expect(() => assertBusinessRpc(identity("executive_director"), "mutation", path)).toThrow();
   });
-  it.each(Object.values(APP_ROLE).filter(role => !BUSINESS_GUARDED_ROLES.includes(role as any)))("leaves the new policy neutral for %s", role => {
+  it.each(Object.values(APP_ROLE).filter(role => !isRetiredConstructionRole(role) && !BUSINESS_GUARDED_ROLES.includes(role as any)))("leaves the new policy neutral for %s", role => {
     expect(() => assertBusinessRpc(identity(role), "mutation", "future.action")).not.toThrow();
     expect(businessHttpAllowed(identity(role), "GET", "/api/export/audit-log")).toBe(true);
+  });
+  it("revokes the retired Construction identity rather than substituting an active business role", () => {
+    expect(() => assertBusinessRpc(identity(APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER), "mutation", "future.action")).toThrow();
+    expect(businessHttpAllowed(identity(APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER), "GET", "/api/export/audit-log")).toBe(false);
   });
   it("preserves every currently visible sidebar destination for these roles", () => {
     const source = ast("client/src/components/layout/DashboardLayout.tsx"); let sections: ts.ArrayLiteralExpression | undefined;
@@ -197,7 +203,7 @@ describe("Authenticated HTTP and current-session boundary", () => {
     class SessionAuthenticationError extends Error {}
     let stored = identity(role, 1);
     const lookup = vi.fn(async () => stored);
-    const authenticate = evaluate(`async function ${method.replace(/^async\s+/, "")}`, { db: { getUserByOpenId: lookup }, COOKIE_NAME: "fixture-cookie", SessionAuthenticationError, isBusinessGuardedRole, Date, console });
+    const authenticate = evaluate(`async function ${method.replace(/^async\s+/, "")}`, { db: { getUserByOpenId: lookup }, COOKIE_NAME: "fixture-cookie", SessionAuthenticationError, isBusinessGuardedRole, assertConstructionRoleActive, Date, console });
     const sdk = { parseCookies: () => new Map([["fixture-cookie", "signed-cookie"]]), verifySession: async () => ({ openId: "persisted-user" }) };
     await expect(authenticate.call(sdk, { headers: {} })).resolves.toMatchObject({ role, isActive: 1 });
     stored = identity(role, 0);
@@ -208,7 +214,7 @@ describe("Authenticated HTTP and current-session boundary", () => {
     it.each(BUSINESS_GUARDED_ROLES)(`${name} closes audit export for %s and keeps allowed document/upload paths`, async role => {
       const source = ast("server/_core/index.ts");
       const declaration = source.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name)!;
-      const scope = { sdk: { authenticateRequest: async () => identity(role) }, observerHttpAllowed, technicianHttpAllowed, businessHttpAllowed, isSessionAuthenticationError: () => false, console };
+      const scope = { sdk: { authenticateRequest: async () => identity(role) }, observerHttpAllowed, technicianHttpAllowed, businessHttpAllowed, isSessionAuthenticationError: () => false, isRetiredConstructionRoleError, console };
       const middleware = name === "makeRequireExportRole" ? evaluate(declaration.getText(source), scope)(new Set([role])) : evaluate(declaration.getText(source), scope);
       const next = vi.fn(), json = vi.fn(), status = vi.fn(() => ({ json }));
       await middleware({ method: "GET", path: "/api/export/audit-log" }, { status }, next);

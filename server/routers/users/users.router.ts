@@ -8,6 +8,7 @@ import { detectLanguage } from "../../services/translation/translation";
 import { queueTranslation } from "../../services/translation/translationEngine";
 import { localizeNamedRecords } from "../../services/translation/localizedMasterData";
 import { canCreateUserRole } from "../../../shared/business-role-policy";
+import { isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "../../../shared/construction-retirement";
 
 export const usersRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
@@ -32,6 +33,7 @@ export const usersRouter = router({
     if (ctx.user.role !== "owner" && ctx.user.role !== "admin") {
       throw new TRPCError({ code: "FORBIDDEN", message: "فقط المالك يمكنه تغيير الأدوار" });
     }
+    if (isRetiredConstructionRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
     const oldUser = await db.getUserById(input.userId);
     await db.updateUserRole(input.userId, input.role);
     await db.createAuditLog({ userId: ctx.user.id, action: "update_role", entityType: "user", entityId: input.userId, oldValues: { role: oldUser?.role }, newValues: { role: input.role } });
@@ -51,6 +53,7 @@ export const usersRouter = router({
     if (ctx.user.role !== "owner" && ctx.user.role !== "admin") {
       throw new TRPCError({ code: "FORBIDDEN", message: "فقط المالك يمكنه تعديل المستخدمين" });
     }
+    if (isRetiredConstructionRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
     const oldUser = await db.getUserById(input.id);
     if (!oldUser) throw new TRPCError({ code: "NOT_FOUND", message: "المستخدم غير موجود" });
     const { id, ...updateData } = input;
@@ -99,6 +102,7 @@ export const usersRouter = router({
     department: z.string().optional(),
   })).mutation(async ({ input, ctx }) => {
     // دور "مستودع" مسموح له بالإضافة فقط (بدون تعديل/حذف/تغيير أدوار — مقيّدة بباقي الدوال أدناه)
+    if (isRetiredConstructionRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
     if (!canCreateUserRole(ctx.user.role, input.role)) {
       throw new TRPCError({ code: "FORBIDDEN", message: "ليس لديك صلاحية إنشاء مستخدمين" });
     }

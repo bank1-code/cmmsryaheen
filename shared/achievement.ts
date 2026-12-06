@@ -1,3 +1,5 @@
+import { parseExternalTimestamp } from "./externalMaintenanceReturnTime";
+
 export type AchievementItem = {
   id: number; itemName: string; poNumber: string; quantity: number; unit?: string | null;
   status: string; orderStatus: string; reviewRole?: string | null; submittedAt?: Date | string | null; reviewStartedAt?: Date | string | null;
@@ -13,7 +15,10 @@ export type AchievementItem = {
 
 export function achievementMillis(value: unknown): number | null {
   if (!value) return null;
-  const time = typeof value === "number" ? value : value instanceof Date ? value.getTime() : new Date(String(value)).getTime();
+  // SQL timestamps are UTC without an offset. Keep achievement ages and the
+  // Riyadh timeline independent of the browser zone; explicit instants stay intact.
+  const time = typeof value === "number" ? value
+    : (parseExternalTimestamp(value instanceof Date ? value : String(value))?.getTime() ?? NaN);
   return Number.isFinite(time) ? time : null;
 }
 

@@ -66,6 +66,7 @@ export const nfcRouter = router({
         assetNumber: asset.assetNumber,
         name: localizedAsset?.name || asset.name,
         siteId: asset.siteId,
+        sectionId: asset.sectionId,
         locationDetail: asset.locationDetail,
         photoUrl: asset.photoUrl,
       },

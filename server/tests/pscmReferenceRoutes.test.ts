@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import express from "express";
 import { describe, expect, it, vi } from "vitest";
-import { PURCHASE_REVIEW_ROLES } from "../../shared/purchase-item-review";
+import { PURCHASE_NEW_REVIEW_ROLES as PURCHASE_REVIEW_ROLES } from "../../shared/purchase-item-review";
 import { purchaseReviewRoleLabels } from "../../shared/purchase-review-role-labels";
 import { registerPscmReferenceRoutes } from "../services/pscm/reference-routes";
 import type { ReferenceDatabase } from "../services/pscm/reference-data";

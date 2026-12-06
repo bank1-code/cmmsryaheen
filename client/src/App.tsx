@@ -87,12 +87,6 @@ import WarehouseIssue from "@/pages/inventory/WarehouseIssue";
 import WarehouseReturnsList from "@/pages/inventory/WarehouseReturnsList";
 import WarehouseReturnFollowup from "@/pages/purchase/WarehouseReturnFollowup";
 import ReturnsCenter from "@/pages/returns/ReturnsCenter";
-import ConstructionDashboard from "@/pages/construction/ConstructionDashboard";
-import ProjectsList from "@/pages/construction/ProjectsList";
-import ProjectDetail from "@/pages/construction/ProjectDetail";
-import ProjectForm from "@/pages/construction/ProjectForm";
-import ConstructionReports from "@/pages/construction/ConstructionReports";
-import ConstructionTickets from "@/pages/construction/ConstructionTickets";
 
 function CatalogRoute() {
   const { catalogEnabled, isLoading } = useCatalogMode();
@@ -199,14 +193,6 @@ function Router() {
             <Route path="/returns-center" component={ReturnsCenter} />
             <Route path="/inspection-dashboard" component={Dashboard} />
             <Route path="/catalog" component={CatalogRoute} />
-            {/* Construction Module */}
-            <Route path="/construction/tickets" component={ConstructionTickets} />
-            <Route path="/construction" component={ConstructionDashboard} />
-            <Route path="/construction/projects" component={ProjectsList} />
-            <Route path="/construction/projects/new" component={ProjectForm} />
-            <Route path="/construction/projects/:id/edit" component={ProjectForm} />
-            <Route path="/construction/projects/:id" component={ProjectDetail} />
-            <Route path="/construction/reports" component={ConstructionReports} />
             <Route path="/404" component={NotFound} />
             <Route component={NotFound} />
           </Switch>

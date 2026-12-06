@@ -43,7 +43,7 @@ describe("Purchase review form operation boundaries without DB/environment impor
     expect(() => captured.schema.parse({ id: 1, items: [{ itemName: "A", quantity: 1, deliveryLeadDays: 4, reviewRole: "accountant" }] })).toThrow();
   });
   it("requires a selected route for every active item, while preserving terminal history", () => {
-    for (const selected of review.PURCHASE_REVIEW_ROLES) expect(() => requirePurchaseReviewSelection([{ itemName: "A", reviewRole: selected }])).not.toThrow();
+    for (const selected of review.PURCHASE_NEW_REVIEW_ROLES) expect(() => requirePurchaseReviewSelection([{ itemName: "A", reviewRole: selected }])).not.toThrow();
     expect(() => requirePurchaseReviewSelection([{ reviewRole: role }, { reviewRole: null }])).toThrow("2");
     expect(() => requirePurchaseReviewSelection([{ status: "cancelled", reviewRole: null }, { reviewRole: role }])).not.toThrow();
   });

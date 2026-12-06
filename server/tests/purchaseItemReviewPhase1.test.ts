@@ -3,7 +3,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { TRPCError } from "@trpc/server";
 import { describe, expect, it, vi } from "vitest";
-import { PURCHASE_REVIEW_ROLES, canReviewPurchaseItem, canResolvePurchaseItemReviewer, isPendingPurchaseItemReview, isRoutedPurchaseItem, purchaseReviewRoleSchema } from "../../shared/purchase-item-review";
+import { PURCHASE_REVIEW_ROLES, PURCHASE_NEW_REVIEW_ROLES, canReviewPurchaseItem, canResolvePurchaseItemReviewer, isPendingPurchaseItemReview, isRoutedPurchaseItem, purchaseReviewRoleSchema } from "../../shared/purchase-item-review";
 import { reviewRoutedPurchaseItems, type PurchaseItemReviewPort } from "../services/purchase-item-review";
 
 const actor = { id: 11, role: "general_maintenance_manager", isActive: 1, name: "مراجع مباشر", signatureUrl: "cmms/current-reviewer.png" };
@@ -38,7 +38,7 @@ function fixture(items = [item(1), item(2, "construction_procurement_manager")],
 const approve = (id: number) => ({ id, action: "approve", delegateId: 99 });
 
 describe("Routed purchase review identity and explicit role scope", () => {
-  it.each(PURCHASE_REVIEW_ROLES)("allows only its pending unreviewed items for %s", role => {
+  it.each(PURCHASE_NEW_REVIEW_ROLES)("allows only its pending unreviewed items for active reviewer %s", role => {
     const user = { ...actor, role };
     expect(canReviewPurchaseItem(user, item(1, role))).toBe(true);
     for (const other of PURCHASE_REVIEW_ROLES.filter(value => value !== role)) expect(canReviewPurchaseItem(user, item(1, other))).toBe(false);
@@ -119,10 +119,10 @@ describe("Transaction-bound subset review without changing unrelated workflow", 
     expect(f.state.order).toMatchObject({ status: "pending_estimate", reviewedById: 11, reviewedAt: "2026-11-03 10:00:00", reviewerSignatureSnapshot: actor.signatureUrl });
   });
   it("stamps mixed actual reviewers per item and records the header completion without inventing one reviewer", async () => {
-    const f = fixture(); await f.run([approve(1)]);
-    const second = f.state.users.find((user: any) => user.id === 12);
+    const f = fixture([item(1), item(2, "senior_management")]); await f.run([approve(1)]);
+    const second = f.state.users.find((user: any) => user.id === 13);
     await f.run([approve(2)], second);
-    expect(f.state.items.map((row: any) => row.reviewedById)).toEqual([11, 12]);
+    expect(f.state.items.map((row: any) => row.reviewedById)).toEqual([11, 13]);
     expect(f.state.order).toMatchObject({ status: "pending_estimate", reviewedById: null, reviewedAt: "2026-11-03 10:00:00" });
   });
   it.each(["pending_estimate", "pending_accounting", "pending_management", "approved", "partial_purchase", "purchased", "received"])("late review preserves advanced header stage %s and untouched item price/batch", async status => {

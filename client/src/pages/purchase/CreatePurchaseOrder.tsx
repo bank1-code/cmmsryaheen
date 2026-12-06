@@ -34,7 +34,7 @@ import { getLocalizedCatalogDescription, getLocalizedCatalogName, getLocalizedCa
 import { getLocalizedName } from "@/hooks/useTranslatedField";
 import { WarehousePurchaseQuantities } from "../maintenance-teams/WarehousePurchaseQuantities";
 import { MAX_TICKET_PURCHASE_QUANTITY, validWarehouseExtra } from "@shared/maintenance-team-tickets/purchase-quantities";
-import { PURCHASE_REVIEW_ROLES, purchaseReviewRoleSchema, type PurchaseReviewRole } from "@shared/purchase-item-review";
+import { PURCHASE_NEW_REVIEW_ROLES, purchaseReviewRoleSchema, type NewPurchaseReviewRole as PurchaseReviewRole } from "@shared/purchase-item-review";
 
 type ItemForm = {
   sourceType: "catalog" | "manual";
@@ -98,7 +98,7 @@ export default function CreatePurchaseOrder() {
   const { t, language, dir } = useTranslation();
   const { user, authenticatedUser } = useAuth();
   const canCreateCatalogFromOrder = catalogEnabled && canCreateCatalogItemFromPurchaseOrder(authenticatedUser);
-  const defaultReviewRole: PurchaseReviewRole | "" = user?.role === "construction_procurement_manager" ? "construction_procurement_manager" : "";
+  const defaultReviewRole: PurchaseReviewRole | "" = "";
   const searchStr = useSearch();
   const params = new URLSearchParams(searchStr);
   const supplierReturnPlanId = Number(params.get("supplierReturnPlanId"));
@@ -933,7 +933,7 @@ const handleCatalogSelect = (catalogItem: any) => {
           <Label htmlFor={`purchase-item-${idx}-reviewRole`}>{t.purchaseOrders.reviewRoleLabel} *</Label>
           <Select value={item.reviewRole} onValueChange={value => updateItem(idx, "reviewRole", value)}>
             <SelectTrigger id={`purchase-item-${idx}-reviewRole`} aria-invalid={Boolean(itemErrors.reviewRole)} className={cn(itemErrors.reviewRole && "border-destructive focus:ring-destructive")}><SelectValue placeholder={t.purchaseOrders.reviewRolePlaceholder} /></SelectTrigger>
-            <SelectContent>{PURCHASE_REVIEW_ROLES.map(role => <SelectItem key={role} value={role}>{role === "general_maintenance_manager" ? t.purchaseOrders.reviewRoleGeneral : role === "construction_procurement_manager" ? t.purchaseOrders.reviewRoleConstruction : t.purchaseOrders.reviewRoleOther}</SelectItem>)}</SelectContent>
+            <SelectContent>{PURCHASE_NEW_REVIEW_ROLES.map(role => <SelectItem key={role} value={role}>{role === "general_maintenance_manager" ? t.purchaseOrders.reviewRoleGeneral : t.purchaseOrders.reviewRoleOther}</SelectItem>)}</SelectContent>
           </Select>
           {itemErrors.reviewRole && <p className="text-xs text-destructive">{itemErrors.reviewRole}</p>}
         </div>

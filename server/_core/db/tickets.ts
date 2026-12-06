@@ -46,6 +46,8 @@ import {
 } from "../../../drizzle/schema";
 import { ENV } from '../env';
 import { MAINTENANCE_RESPONSIBLE_DEPARTMENT } from "@shared/roles";
+import { TICKET_CLOSED_STATUSES } from "@shared/ticketUiRules";
+import { readScopeChunks } from "../authz/read-batch";
 
 
 import { getDb } from "./client";
@@ -97,7 +99,9 @@ type TicketListFilters = { status?: string; priority?: string; siteId?: number; 
 function buildTicketsWhere(filters?: TicketListFilters) {
   const conditions: any[] = [];
   if (filters?.status) {
-    conditions.push(filters.status === "open" ? ne(tickets.status, "closed" as any) : eq(tickets.status, filters.status as any));
+    conditions.push(filters.status === "open" ? openCondition()
+      : filters.status === "closed" ? inArray(tickets.status, Array.from(TICKET_CLOSED_STATUSES) as any)
+      : eq(tickets.status, filters.status as any));
   }
   if (filters?.priority) {
     conditions.push(eq(tickets.priority, filters.priority as any));
@@ -580,6 +584,15 @@ export async function getTicketHistory(ticketId: number) {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(ticketStatusHistory).where(eq(ticketStatusHistory.ticketId, ticketId)).orderBy(desc(ticketStatusHistory.createdAt));
+}
+
+/** Histories for already scoped report rows, bounded independently of row count. */
+export async function getTicketHistoriesByTicketIds(ticketIds: number[]) {
+  if (ticketIds.length === 0) return [];
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return readScopeChunks(ticketIds, ids => db.select().from(ticketStatusHistory)
+    .where(inArray(ticketStatusHistory.ticketId, ids)).orderBy(desc(ticketStatusHistory.createdAt)));
 }
 
 

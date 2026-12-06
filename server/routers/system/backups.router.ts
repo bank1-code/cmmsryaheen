@@ -1,8 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { router, protectedProcedure, managerProcedure } from "../_shared/procedures";
+import { router, protectedProcedure } from "../_shared/procedures";
 import * as db from "../../_core/db";
-import { storagePut, storageGetStream } from "../../_core/storage";
+import { storagePut } from "../../_core/storage";
 
 export const backupsRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
@@ -56,27 +56,13 @@ export const backupsRouter = router({
   })).mutation(async ({ input, ctx }) => {
     if (!["owner", "admin"].includes(ctx.user.role)) throw new TRPCError({ code: "FORBIDDEN", message: "ليس لديك صلاحية" });
     
-    const backup = await db.getBackupById(input.id);
-    if (!backup) throw new TRPCError({ code: "NOT_FOUND", message: "النسخة الاحتياطية غير موجودة" });
-
-    // Download backup file
-    const { stream } = await storageGetStream(backup.fileKey);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as any) chunks.push(Buffer.from(chunk));
-    const backupData = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-
-    // Restore data
-    await db.restoreFromBackup(backupData);
-
-    await db.createAuditLog({
-      userId: ctx.user.id,
-      action: "restore_backup",
-      entityType: "backup",
-      entityId: input.id,
-      newValues: { name: backup.name, restoredAt: new Date().toISOString() },
+    // The legacy export includes only eleven tables. Restoring it would leave
+    // current inventory/material/workflow references inconsistent. Keep the RPC
+    // explicitly unavailable before loading a file or touching persisted data.
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "الاستعادة غير متاحة: هذا تصدير جزئي لبيانات النظام وليس نسخة شاملة قابلة للاستعادة.",
     });
-
-    return { success: true, name: backup.name };
   }),
 
   delete: protectedProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }) => {
