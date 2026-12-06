@@ -322,12 +322,17 @@ export class SqlTicketTeamAssignmentRepository implements TeamAssignmentReposito
       await db.execute(sql`SELECT n.id,n.assignmentId,n.materialRound,n.catalogItemId,n.itemNameSnapshot,n.originalItemName,n.unitSnapshot,n.requestedQuantity,n.usedQuantity,
       n.createdAt AS requestCreatedAt,u.name AS requestCreatorName,
       COALESCE(d.issued,0) AS issued,COALESCE(d.returned,0) AS returned,
+      COALESCE(d.deliveryCount,0) AS deliveryCount,COALESCE(d.usageCount,0) AS usageCount,
+      COALESCE(d.physicalPendingReturn,0) AS physicalPendingReturn,
       CASE WHEN (SELECT COUNT(*) FROM inventory v WHERE v.warehouseId=n.warehouseId AND v.linkedItemId=n.catalogItemId)=1
       THEN COALESCE((SELECT LEAST(FLOOR(v.quantity),COALESCE((SELECT SUM(FLOOR(${specificationAvailableSql("l", sql`v.id`, sql`b.quantity`)})) FROM inventory_lot_balances b INNER JOIN inventory_lots l ON l.id=b.lotId WHERE b.inventoryId=v.id AND b.quantity>0 AND l.catalogItemId=n.catalogItemId AND COALESCE(NULLIF(l.issueUnit,''),NULLIF(v.issueUnit,''),v.unit)=n.unitSnapshot),0)) FROM inventory v INNER JOIN warehouses w ON w.id=v.warehouseId AND w.isActive=1 WHERE v.warehouseId=n.warehouseId AND v.linkedItemId=n.catalogItemId AND COALESCE(v.isFrozen,0)=0 AND COALESCE(NULLIF(v.issueUnit,''),v.unit)=n.unitSnapshot),0) ELSE 0 END AS available,
       a.materialRound AS currentRound
       FROM ticket_team_material_needs n INNER JOIN ticket_team_assignments a ON a.id=n.assignmentId
       LEFT JOIN users u ON u.id=n.requestedById
-      LEFT JOIN (SELECT needId,SUM(issuedQuantity) AS issued,SUM(returnedQuantity) AS returned FROM ticket_team_delivery_links GROUP BY needId) d ON d.needId=n.id
+      LEFT JOIN (SELECT needId,SUM(issuedQuantity) AS issued,SUM(returnedQuantity) AS returned,
+        COUNT(*) AS deliveryCount,COUNT(usedQuantity) AS usageCount,
+        SUM(CASE WHEN usedQuantity IS NOT NULL THEN GREATEST(0,issuedQuantity-usedQuantity-returnedQuantity) ELSE 0 END) AS physicalPendingReturn
+        FROM ticket_team_delivery_links GROUP BY needId) d ON d.needId=n.id
       WHERE n.assignmentId IN (${sql.join(
         tickets.map(t => sql`${t.assignmentId}`),
         sql`,`
@@ -432,9 +437,14 @@ export class SqlTicketTeamAssignmentRepository implements TeamAssignmentReposito
           const issued = Number(n.issued) + (adjustment?.issued ?? 0);
           const returned = Number(n.returned) + (adjustment?.returned ?? 0);
           const left = Number(n.requestedQuantity) - issued;
+          // Manual and replacement usage is recorded on the actual deliveries;
+          // need.usedQuantity deliberately remains NULL. This sum is only an
+          // existence signal for routing, never a quantity in the need's unit.
+          // Unknown usage on any delivery cannot be inferred as a return.
+          const hasPhysicalUsage = Number(n.deliveryCount) > 0 && Number(n.usageCount) === Number(n.deliveryCount);
           const pendingReturn =
             n.usedQuantity == null
-              ? adjustment?.usageComplete ? adjustment.pendingReturn : 0
+              ? hasPhysicalUsage ? Number(n.physicalPendingReturn) : adjustment?.usageComplete ? adjustment.pendingReturn : 0
               : issued - Number(n.usedQuantity) - returned;
           if (pendingReturn > 0) return entry("returns");
           if (
