@@ -151,7 +151,7 @@ describe("Personal purchase work reuses actual role and record guards", () => {
   it("offers pending specification decisions to decision roles, never senior view-only", async () => {
     const spec = vi.fn(async () => ({ rows: [{ id: 30, poNumber: "PR-1", itemName: "Material", receivedAt: "2026-11-28 09:00:00" }], total: 1 }));
     const p = port([], [], { specifications: spec });
-    expect((await readYourWorkPurchases(ctx(user("construction_procurement_manager")), p))[0]).toMatchObject({ key: "specification:30", href: "/purchase-orders?workView=specifications&focusId=30&focusPage=1" });
+    expect((await readYourWorkPurchases(ctx(user("owner")), p))[0]).toMatchObject({ key: "specification:30", href: "/purchase-orders?workView=specifications&focusId=30&focusPage=1" });
     expect(await readYourWorkPurchases(ctx(user("senior_management")), p)).toEqual([]); expect(spec).toHaveBeenCalledTimes(1);
   });
   it("offers only rejected warehouse return handoffs and ready creator choices", async () => {
@@ -168,7 +168,7 @@ describe("Personal purchase work reuses actual role and record guards", () => {
   });
   it("rejects excluded/inactive original identities before any source read, including admin projections", async () => {
     const p = port();
-    for (const role of ["delegate", "delegate_manager", "purchase_manager", "technician", "gate_security", "observer"]) {
+    for (const role of ["delegate", "delegate_manager", "construction_procurement_manager", "technician", "gate_security", "observer"]) {
       await expect(readYourWorkPurchases({ ...ctx(user(role)), user: user("admin") }, p)).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
     await expect(readYourWorkPurchases(ctx({ ...user(), isActive: 0 }), p)).rejects.toMatchObject({ code: "FORBIDDEN" });

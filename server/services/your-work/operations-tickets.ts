@@ -10,9 +10,9 @@ import { readScopeChunks } from "../../_core/authz/read-batch";
 import type { YourWorkItem } from "../../../shared/your-work";
 import { operationCapability, operationIds, operationItem, operationRows, privilegedOperationActor, type OperationsActor, type OperationsDatabase } from "./operations-port";
 
-const managers = ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "supervisor", "it_manager", "it_member"];
+const managers = ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "supervisor", "it_manager", "it_member", "purchase_manager"];
 const workflowManagers = ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "it_manager", "it_member"];
-const closureRoles = [...workflowManagers, "supervisor"];
+const closureRoles = [...workflowManagers, "supervisor", "purchase_manager"];
 const candidateStatuses = new Set(["pending_triage", "under_inspection", "ready_for_closure", "repaired", "verified", "closed", "department_planning", "in_progress", "assigned"]);
 const personallyResponsible = (actor: OperationsActor, managerId: any) => privilegedOperationActor(actor) || !managerId || Number(managerId) === actor.id;
 /** Read-side mirror of tickets.workflow.canManageDepartmentPlan; it does not grant a new workflow permission. */
@@ -26,7 +26,7 @@ function ticketScope(actor: OperationsActor) {
   if (privilegedOperationActor(actor)) return sql`TRUE`;
   if (actor.role === "construction_procurement_manager") return sql`((t.status='pending_triage' AND t.reportedById=${actor.id}) OR t.maintenanceResponsibleManagerId=${actor.id} OR i.responsibleManagerId=${actor.id})`;
   if (actor.role === "general_maintenance_manager" || actor.role === "maintenance_manager") return sql`(t.status='pending_triage' OR ((t.maintenanceResponsibleManagerId IS NULL OR t.maintenanceResponsibleManagerId=${actor.id}) AND (i.responsibleManagerId IS NULL OR i.responsibleManagerId=${actor.id})))`;
-  if (actor.role === "supervisor") return sql`(t.supervisorId=${actor.id} OR t.maintenanceResponsibleManagerId=${actor.id})`;
+  if (["supervisor", "purchase_manager"].includes(actor.role)) return sql`(t.supervisorId=${actor.id} OR t.maintenanceResponsibleManagerId=${actor.id})`;
   if (isItTeamRole(actor.role)) return sql`(t.assignedToId=${actor.id} OR t.reportedById=${actor.id})`;
   return sql`t.reportedById=${actor.id} AND t.status='closed'`;
 }

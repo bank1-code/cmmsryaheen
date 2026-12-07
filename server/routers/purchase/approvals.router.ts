@@ -853,10 +853,12 @@ export const approvalsRouter = router({
     // مدير المستودع الغذائي: مقيّد إضافيًا بطلبات مساعد المستودع الغذائي أو
     // طلباته هو شخصياً فقط — هذا قيد ملكية خاص بالدور، غير معرَّف بـpolicy.ts
     // العام (نفس نمط getById لهذا الدور)، فيُفحص هنا إضافةً على فحص الحارس.
-    if (ctx.user.role === "food_warehouse_manager") {
+    if (ctx.user.role === "food_warehouse_manager" || ctx.user.role === "warehouse") {
       const requester = po.requestedById ? await db.getUserById(po.requestedById) : null;
       const isOwnRequest = po.requestedById === ctx.user.id;
-      const isAssistantRequest = (requester as any)?.role === "food_warehouse_assistant";
+      const isAssistantRequest = ctx.user.role === "warehouse"
+        ? ["warehouse", "food_warehouse_manager", "food_warehouse_assistant"].includes((requester as any)?.role)
+        : (requester as any)?.role === "food_warehouse_assistant";
       if (!isOwnRequest && !isAssistantRequest) {
         throw new TRPCError({ code: "FORBIDDEN", message: "لا يمكنك اعتماد هذا الطلب" });
       }
@@ -895,6 +897,13 @@ export const approvalsRouter = router({
         });
       },
     })) : await db.withTransaction(async (tx: any) => {
+      const lockedOrder = (await tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, input.poId)).limit(1).for("update"))[0];
+      if (!lockedOrder) throw new TRPCError({ code: "NOT_FOUND", message: "طلب الشراء غير موجود" });
+      assertCanPerformPOAction("reviewItems", ctx.user, lockedOrder);
+      if (ctx.user.role === "warehouse") {
+        const [requester] = await tx.select({ role: users.role }).from(users).where(eq(users.id, lockedOrder.requestedById)).limit(1).for("update");
+        if (!requester || !["warehouse", "food_warehouse_manager", "food_warehouse_assistant"].includes(requester.role)) throw new TRPCError({ code: "FORBIDDEN", message: "المراجعة مقصورة على طلبات مستخدمي المستودع" });
+      }
       const dbItems = await db.getPOItems(input.poId, tx);
       const reviewableItems = dbItems.filter(
         (item: any) => !["cancelled", "rejected"].includes(item.status)

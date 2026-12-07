@@ -47,6 +47,7 @@ const inspectionActorRoles = new Set<string>([
   APP_ROLE.IT_MEMBER,
   APP_ROLE.ADMIN,
   APP_ROLE.OWNER,
+  APP_ROLE.PURCHASE_MANAGER,
 ]);
 
 function legacyTicketPurchaseWorkflowDisabled(): never {

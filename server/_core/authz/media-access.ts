@@ -156,7 +156,7 @@ export const mediaAccessPort: MediaAccessPort = {
     if (ref.kind === "reference") return;
     if (ref.kind === "warehouse" || ref.kind === "receipt") { if (user.role !== "warehouse") throw denied(); return; }
     if (ref.kind === "inventory" || ref.kind === "delivery") {
-      if (!isDelegateRole(user.role) && !["warehouse", "senior_management", "executive_director", "maintenance_manager", "purchase_requester", "food_warehouse_manager", "food_warehouse_assistant"].includes(user.role)) throw denied();
+      if (!isDelegateRole(user.role) && !["warehouse", "senior_management", "executive_director", "maintenance_manager", "purchase_requester", "food_warehouse_manager", "food_warehouse_assistant", "purchase_manager"].includes(user.role)) throw denied();
       return;
     }
     if (ref.kind === "pm") {

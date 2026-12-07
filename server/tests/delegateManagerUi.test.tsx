@@ -134,7 +134,7 @@ function detailHandler(name: string) {
 describe("Manager delegate UI parity without global permissions", () => {
   it("adds the translated role to admin user creation/edit options while warehouse cannot create it", () => {
     for (const translation of [ar, en, ur]) expect(translation.roles.delegate_manager).toBeTruthy();
-    expect(ar.roles.delegate_manager).toBe("مسئول المناديب");
+    expect(ar.roles.delegate_manager).toBe("مندوب المشتريات");
     expect(canCreateUserRole("admin", "delegate_manager")).toBe(true); expect(canCreateUserRole("warehouse", "delegate_manager")).toBe(false);
   });
   it("matches delegate document sections/defaults without exposing stock or approved accounting documents", () => {

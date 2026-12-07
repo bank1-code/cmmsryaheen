@@ -1,5 +1,6 @@
 import { trpc } from "@/lib/trpc";
 import { canCreateUserRole } from "@shared/business-role-policy";
+import { isAssignableRole } from "@shared/role-consolidation";
 import { isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "@shared/construction-retirement";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent } from "@/components/ui/card";
@@ -579,7 +580,7 @@ export default function UsersPage() {
               <Select value={editForm.role} onValueChange={v => setEditForm(f => ({ ...f, role: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {Object.keys(t.roles).filter(k => !isRetiredConstructionRole(k)).map(k => (
+                  {Object.keys(t.roles).filter(isAssignableRole).map(k => (
                     <SelectItem key={k} value={k}>{getRoleLabel(k)}</SelectItem>
                   ))}
                 </SelectContent>

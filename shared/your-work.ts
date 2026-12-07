@@ -4,7 +4,7 @@ export const YOUR_WORK_ROLES = [
   "user", "operator", "admin", "owner", "it_manager", "it_member", "maintenance_manager",
   "general_maintenance_manager", "supervisor", "purchase_requester",
   "accountant", "senior_management", "executive_director", "warehouse", "food_warehouse_manager", "food_warehouse_assistant",
-] as const;
+ "purchase_manager"] as const;
 export function yourWorkRpcAllowed(actor: YourWorkIdentity | null | undefined, type: string, path: string): boolean {
   if (path !== "yourWork" && !path.startsWith("yourWork.")) return true;
   return path === "yourWork.list" && type === "query" && canReadYourWork(actor);

@@ -51,7 +51,7 @@ describe("Purchase review form operation boundaries without DB/environment impor
     const users = [...review.PURCHASE_REVIEW_ROLES.map((role, i) => ({ id: i + 10, role, isActive: 1 })),
       { id: 20, role: "owner", isActive: 1 }, { id: 21, role: "admin", isActive: 1 },
       { id: 22, role, isActive: 0 }, { id: 23, role: "maintenance_manager", isActive: 1 }];
-    expect(purchaseReviewRecipients(users, [{ reviewRole: role }], 10).map(user => user.id)).toEqual([20, 21]);
+    expect(purchaseReviewRecipients(users, [{ reviewRole: role }], 10).map(user => user.id)).toEqual([20, 21, 23]);
     expect(purchaseReviewRecipients(users, [{ reviewRole: "senior_management" }], 99).map(user => user.id)).toEqual([12, 20, 21]);
   });
   it("contains legacy whole-request resets only for independently routed requests", () => {

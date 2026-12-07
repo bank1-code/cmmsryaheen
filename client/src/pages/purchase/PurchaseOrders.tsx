@@ -169,7 +169,7 @@ export default function PurchaseOrders() {
     if (specificationPage > lastPage) setSpecificationPage(lastPage);
   }, [specifications.data?.total, specificationPage]);
   // Old saved views remain valid for other roles; delegates enter their existing item queue.
-  const canViewReturns = ["delegate", "delegate_manager", "admin", "owner", "maintenance_manager", "general_maintenance_manager", "it_manager", "purchase_manager", "accountant", "senior_management", "executive_director", "user", "operator", "technician", "it_member", "supervisor", "purchase_requester", "food_warehouse_manager", "food_warehouse_assistant"].includes(user?.role || "");
+  const canViewReturns = ["delegate", "delegate_manager", "admin", "owner", "maintenance_manager", "general_maintenance_manager", "it_manager", "purchase_manager", "accountant", "senior_management", "executive_director", "user", "operator", "technician", "it_member", "supervisor", "purchase_requester", "food_warehouse_manager", "food_warehouse_assistant", "warehouse"].includes(user?.role || "");
   const returnStatus = trpc.supplierReturns.status.useQuery(undefined, { enabled: canViewReturns });
   const canViewDelegateExternal = isDelegateRole(authenticatedUser?.role) && Number(authenticatedUser?.isActive) === 1;
   const canViewFollowup = canViewExternalFollowup(authenticatedUser);
@@ -377,7 +377,7 @@ export default function PurchaseOrders() {
     "general_maintenance_manager",
     "purchase_manager",
     "food_warehouse_manager",
-  ].includes(user.role);
+   "warehouse"].includes(user.role);
   const isReviewerGroupingActionRole = isLegacyReviewerGroupingActionRole || user?.role === "senior_management";
   const needsActionablePackageCards = isReviewerGroupingActionRole;
   const { data: actionablePackageCards = [], isLoading: actionablePackageCardsLoading } =
@@ -747,7 +747,7 @@ export default function PurchaseOrders() {
   // ── [PB] تحديد الطلبات للتجميع ──
   // متاح فقط لأدوار المراجعة، وفقط على الطلبات بحالة pending_review غير
   // المنتمية لحزمة — نفس شرط الخادم بالضبط (purchase-packages.router.ts).
-  const canGroup = user && ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "purchase_manager", "food_warehouse_manager"].includes(user.role);
+  const canGroup = user && ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "purchase_manager", "food_warehouse_manager", "warehouse"].includes(user.role);
   const [selectedForPackage, setSelectedForPackage] = useState<number[]>([]);
 
   const isGroupable = (po: any) => po.status === "pending_review" && !po.packageId && (

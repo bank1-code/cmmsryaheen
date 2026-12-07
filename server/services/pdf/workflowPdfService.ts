@@ -297,13 +297,11 @@ export async function generateWorkflowGuidePDF(): Promise<Buffer> {
     sectionTitle("8. Role Summary & Quick Reference");
 
     const roles = [
-      ["supervisor", "Eng. Khaled", "Triage tickets, approve POs, close Path A tickets"],
-      ["maintenance_manager", "Legacy Manager", "Original full maintenance-manager capabilities"],
-      ["general_maintenance_manager", "General Maintenance", "Tickets, triage and maintenance operations; no warehouse/catalog/construction modules"],
-      ["construction_procurement_manager", "Construction & Procurement", "Purchasing, catalog and construction; no tickets, triage, asset scan or warehouse modules"],
+      ["purchase_manager", "Branch Manager", "Report tickets, supervise repairs, create and review purchase requests"],
+      ["maintenance_manager", "General Maintenance", "Manage tickets, maintenance teams, scheduled maintenance and purchase review"],
       ["technician", "Field Staff", "Execute repairs, upload after-repair photos"],
       ["gate_security", "Gate Guard", "Approve asset exit/entry for Path C"],
-      ["delegate", "Procurement", "Confirm purchases, upload receipts, transport assets"],
+      ["delegate_manager", "Procurement Delegate", "Price assigned items, reassign owned items, purchase and transport assets"],
       ["warehouse", "Warehouse", "Receive purchased items, confirm delivery to technician"],
       ["owner", "Owner", "Full system access, all operations"],
       ["admin", "System Admin", "Full system access, user management"],

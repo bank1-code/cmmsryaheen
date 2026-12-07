@@ -242,7 +242,7 @@ export async function prepareExternalMaintenanceJob(input: {
     // Serialize with a warehouse return / manager route decision. The router's
     // earlier read is not authorization for a later write after the path changed.
     await assertExternalActor(tx, input.warehousePreparedById, ["warehouse", "admin", "owner"]);
-    await assertExternalActor(tx, input.delegateId, ["delegate"]);
+    await assertExternalActor(tx, input.delegateId, ["delegate", "delegate_manager"]);
     const { ticket: freshTicket, item: freshItem } = await lockExternalSource(tx, input.ticketId, input.ticketItemId);
     const existingRows = await tx.select()
       .from(externalMaintenanceJobs)
@@ -314,7 +314,7 @@ export async function decideExternalMaintenanceDelegateReceipt(input: {
   const reason = input.reason?.trim() || null;
   if (input.decision === "reject" && (!reason || reason.length > 4000)) throw new Error("EXTERNAL_DELEGATE_REJECTION_REASON_REQUIRED");
   return withTransaction(async tx => {
-    await assertExternalActor(tx, input.delegateId, ["delegate"]);
+    await assertExternalActor(tx, input.delegateId, ["delegate", "delegate_manager"]);
     const [observed] = await tx.select().from(externalMaintenanceJobs).where(eq(externalMaintenanceJobs.id, input.jobId)).limit(1);
     if (!observed || Number(observed.delegateId) !== input.delegateId) throw new Error("EXTERNAL_DELEGATE_RECEIPT_FORBIDDEN");
     await lockExternalSource(tx, Number(observed.ticketId), observed.ticketItemId == null ? null : Number(observed.ticketItemId));
@@ -367,7 +367,7 @@ export async function approveExternalMaintenanceGateExit(input: {
       .where(eq(externalMaintenanceJobs.id, input.jobId)).limit(1);
     if (!observed) throw new Error("EXTERNAL_JOB_NOT_FOUND");
     if (!observed.delegateId) throw new Error("EXTERNAL_JOB_DELEGATE_REQUIRED");
-    await assertExternalActor(tx, Number(observed.delegateId), ["delegate"]);
+    await assertExternalActor(tx, Number(observed.delegateId), ["delegate", "delegate_manager"]);
     const { ticket, item } = await lockExternalSource(tx, Number(observed.ticketId), observed.ticketItemId == null ? null : Number(observed.ticketItemId));
     const [job] = await tx.select().from(externalMaintenanceJobs)
       .where(eq(externalMaintenanceJobs.id, input.jobId)).limit(1).for("update");

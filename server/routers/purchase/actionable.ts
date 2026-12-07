@@ -22,6 +22,7 @@
  */
 
 import { canPerformAction, canPerformItemAction, canResolvePOItemDelegateChange } from "../../_core/authz/engine";
+import { mergedRoleCanReviewOwnRequest } from "../../../shared/role-consolidation";
 import { PO_STATUS, ROUTED_REVIEW_BLOCKED_PO_STATUSES, type ActionName } from "../../_core/authz/policy";
 import { canReviewPurchaseItem, isRoutedPurchaseItem } from "../../../shared/purchase-item-review";
 import { hasCommittedPurchaseItemReview } from "../../../shared/purchaseItemReviewWorkflow";
@@ -164,7 +165,7 @@ function describeStageAction(ctx: UserCtx, po: POInput): { reason: string; actio
   }
 
   // باقي الأدوار: يظهر الطلب فقط إن كان الدور يملك هذا الإجراء فعلًا
-  const canAct = canPerformAction(stage.action, { role: ctx.role, userId: ctx.id }, { status: po.status });
+  const canAct = canPerformAction(stage.action, { role: ctx.role, userId: ctx.id }, po);
   return canAct ? { reason: stage.ownReason, actionLabel: stage.actionLabel } : null;
 }
 
@@ -222,7 +223,7 @@ export function computeActionablePOs(
         actionLabel: "اعتمد", itemsSummary });
     }
 
-    const myReviewItems = !(ROUTED_REVIEW_BLOCKED_PO_STATUSES as readonly string[]).includes(po.status)
+    const myReviewItems = mergedRoleCanReviewOwnRequest(ctx.role, ctx.id, po.requestedById) && !(ROUTED_REVIEW_BLOCKED_PO_STATUSES as readonly string[]).includes(po.status)
       ? poItems.filter(item => canReviewPurchaseItem(ctx, item)) : [];
     if (myReviewItems.length) {
       result.push({

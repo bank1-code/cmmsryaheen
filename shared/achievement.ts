@@ -38,7 +38,7 @@ export function achievementStatus(item: AchievementItem): { text: string; since:
     case "pending_review": return { text: `بانتظار مراجعة الصنف${item.reviewRole === "general_maintenance_manager" ? " لدى الصيانة العامة" : item.reviewRole === "construction_procurement_manager" ? " لدى الإنشاءات" : item.reviewRole === "senior_management" ? " لدى الإدارة العليا" : ""}`, since: item.reviewStartedAt };
     case "needs_item_revision": return { text: "بانتظار تعديل الصنف", since: null, reason: item.itemRevisionNote };
     case "pending": return item.delegateName
-      ? { text: `عند ${item.delegateRole === "delegate_manager" ? "مسؤول المناديب" : "المندوب"} ${item.delegateName}، بانتظار التسعير`, since: item.delegateWaitStartedAt }
+      ? { text: `عند ${"مندوب المشتريات"} ${item.delegateName}، بانتظار التسعير`, since: item.delegateWaitStartedAt }
       : { text: "بانتظار إسناد الصنف أو تسعيره", since: null };
     case "estimated":
       if (item.batchStatus === "pending_accounting") return { text: "بانتظار اعتماد الحسابات", since: item.pricingSubmittedAt };

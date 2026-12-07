@@ -66,7 +66,7 @@ const PieTooltip = ({ active, payload }: any) => {
 
 export default function CostReport() {
   const { user } = useAuth();
-  const allowed = ["owner", "admin", "observer", "accountant", "warehouse", "senior_management", "executive_director", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "supervisor", "it_manager"].includes(user?.role || "");
+  const allowed = ["owner", "admin", "observer", "accountant", "warehouse", "senior_management", "executive_director", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "supervisor", "it_manager", "purchase_manager"].includes(user?.role || "");
   const status = trpc.materialCosts.status.useQuery(undefined, { enabled: allowed });
   const [tab, setTab] = useState<string | null>(null);
   if (!allowed) return <LegacyCostReport />;

@@ -1,5 +1,6 @@
 import { canAccessYourWork, YOUR_WORK_PATH } from "./your-work";
 import { isRetiredConstructionRole, retiredConstructionRpcAllowed } from "./construction-retirement";
+import { isAssignableRole } from "./role-consolidation";
 import { isRetiredLegacyMaintenancePage, isRetiredLegacyMaintenanceRpc } from "./legacy-maintenance-retirement";
 /** Central capability boundary for the reviewed business roles.
  * Exact path/type grants are deliberately additive to existing ownership,
@@ -131,6 +132,7 @@ const warehouseOversightQueries = [
   ...paths("purchaseOrders", "searchItemNames trackItem"),
 ];
 const warehouseMutations = [
+  "purchaseOrders.reviewItems", "purchasePackages.create", "purchasePackages.addOrder", "purchasePackages.removeOrder", "purchasePackages.delete", "purchasePackages.submitPackageBatch",
   "warehouseRequestDocuments.recordPrint",
   ...paths("supplierReturns", "create command confirmRefund"),
   "externalMaintenance.returnForRouteReview",
@@ -215,7 +217,7 @@ export function businessPageAllowed(role: BusinessRole, rawPath: string): boolea
 
 /** The existing warehouse "add account" permission is limited to technicians. */
 export const canCreateUserRole = (actorRole: string, newRole: string): boolean =>
-  !isRetiredConstructionRole(actorRole) && !isRetiredConstructionRole(newRole)
+  !isRetiredConstructionRole(actorRole) && isAssignableRole(newRole)
   && (actorRole === "owner" || actorRole === "admin" || (actorRole === "warehouse" && newRole === "technician"));
 
 export const businessHomePath = (role: BusinessRole) => role === "warehouse" ? "/inventory"

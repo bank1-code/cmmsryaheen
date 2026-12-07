@@ -14,6 +14,7 @@
 
 import * as db from "../db";
 import { isDelegateRole } from "../../../shared/delegate-role";
+import { mergedRoleCanReviewOwnRequest } from "../../../shared/role-consolidation";
 import { TRPCError } from "@trpc/server";
 import { canReviewPurchaseItem, canResolvePurchaseItemReviewer, isRoutedPurchaseItem } from "../../../shared/purchase-item-review";
 import {
@@ -57,6 +58,7 @@ async function buildVisibilityContext(user: MinimalCtxUser): Promise<VisibilityC
   if (user.role === "food_warehouse_manager") {
     ctx.assistantUserIds = await db.getUserIdsByRole("food_warehouse_assistant");
   }
+  if (user.role === "warehouse") ctx.assistantUserIds = await db.getUserIdsByRole("warehouse");
   if (isDelegateRole(user.role)) {
     const items = await db.getPOItemsByDelegate(user.id);
     ctx.delegateAssignedPoIds = Array.from(new Set(items.map((i: any) => i.purchaseOrderId)));
@@ -249,6 +251,7 @@ export function assertCanReviewPurchaseOrderItems(
   user: MinimalCtxUser, po: POActionSubject & { id?: number },
   items: Array<{ id?: number; purchaseOrderId?: number; reviewRole?: string | null; reviewedById?: number | null; reviewedAt?: string | Date | null; status?: string }>,
 ): void {
+  if (!mergedRoleCanReviewOwnRequest(user.role, user.id, po.requestedById)) throw new TRPCError({ code: "FORBIDDEN", message: "يجب أن يراجع طلبك مستخدم آخر مخوّل" });
   if (!items.length || (ROUTED_REVIEW_BLOCKED_PO_STATUSES as readonly string[]).includes(po.status)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "هذه الأصناف غير متاحة للمراجعة في المرحلة الحالية" });
   }

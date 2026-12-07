@@ -2825,7 +2825,7 @@ list: protectedProcedure.input(z.object({
     .mutation(async({ctx,input})=>{
       const actor=ctx.authenticatedUser??ctx.user;
       const result=await db.withTransaction(tx=>assignOwnDelegateItem(tx,actor,input));
-      try { await db.createNotification({userId:result.delegateId,title:"تم إسناد صنف شراء لك",message:`تم إسناد الصنف #${result.itemId} إليك بواسطة مسئول المناديب، وهو بانتظار التسعير.`,type:"info",relatedPoId:input.purchaseOrderId}); }
+      try { await db.createNotification({userId:result.delegateId,title:"تم إسناد صنف شراء لك",message:`تم إسناد الصنف #${result.itemId} إليك بواسطة مندوب المشتريات، وهو بانتظار التسعير.`,type:"info",relatedPoId:input.purchaseOrderId}); }
       catch(error){console.error("[DelegateManagerAssignment] notification failed",error);}
       return result;
     }),

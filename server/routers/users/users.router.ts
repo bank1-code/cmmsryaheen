@@ -9,6 +9,7 @@ import { queueTranslation } from "../../services/translation/translationEngine";
 import { localizeNamedRecords } from "../../services/translation/localizedMasterData";
 import { canCreateUserRole } from "../../../shared/business-role-policy";
 import { isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "../../../shared/construction-retirement";
+import { isAssignableRole, ROLE_MERGED_MESSAGE } from "../../../shared/role-consolidation";
 
 export const usersRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
@@ -35,6 +36,7 @@ export const usersRouter = router({
     }
     if (isRetiredConstructionRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
     const oldUser = await db.getUserById(input.userId);
+    if (!isAssignableRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: ROLE_MERGED_MESSAGE });
     await db.updateUserRole(input.userId, input.role);
     await db.createAuditLog({ userId: ctx.user.id, action: "update_role", entityType: "user", entityId: input.userId, oldValues: { role: oldUser?.role }, newValues: { role: input.role } });
     // Invalidate user cache
@@ -55,6 +57,7 @@ export const usersRouter = router({
     }
     if (isRetiredConstructionRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
     const oldUser = await db.getUserById(input.id);
+    if (input.role !== undefined && !isAssignableRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: ROLE_MERGED_MESSAGE });
     if (!oldUser) throw new TRPCError({ code: "NOT_FOUND", message: "المستخدم غير موجود" });
     const { id, ...updateData } = input;
     await db.updateUser(id, updateData);

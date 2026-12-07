@@ -1212,7 +1212,7 @@ export default function Inventory() {
                   onValueChange={setDeliverToId}
                   placeholder="اختر الفني..."
                   options={(allUsers as any[])
-                    .filter((u: any) => ["technician", "supervisor", "maintenance_manager", "it_manager", "it_member"].includes(u.role))
+                    .filter((u: any) => ["technician", "supervisor", "maintenance_manager", "it_manager", "it_member", "purchase_manager"].includes(u.role))
                     .map((u: any) => ({ value: String(u.id), label: `${u.name} (${u.role})` }))}
                 />
               </div>

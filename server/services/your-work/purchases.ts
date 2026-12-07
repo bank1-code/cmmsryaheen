@@ -9,6 +9,7 @@ import { ROUTED_REVIEW_BLOCKED_PO_STATUSES } from "../../_core/authz/policy";
 import { canReviewPurchaseItem, isRoutedPurchaseItem } from "../../../shared/purchase-item-review";
 import { canReviewPurchaseSpecifications } from "../../../shared/purchase-specifications";
 import { canApprovePricingBundleStage } from "../../../shared/business-role-policy";
+import { mergedRoleCanReviewOwnRequest } from "../../../shared/role-consolidation";
 import { canReadYourWork, yourWorkMillis, type YourWorkIdentity, type YourWorkItem } from "../../../shared/your-work";
 
 type Stage = "accounting" | "management";
@@ -44,7 +45,7 @@ async function rows(database: any, query: any): Promise<any[]> {
 }
 /** Candidate headers only: no historical order/item-name/delegate enrichment. The canonical scope still authorizes every parent below. */
 export async function readCandidatePurchaseHeaders(database: any, actor: YourWorkIdentity): Promise<any[]> {
-  const functional = ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "accountant", "senior_management", "warehouse"].includes(actor.role);
+  const functional = ["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "purchase_manager", "accountant", "senior_management", "warehouse"].includes(actor.role);
   const warehouse = ["owner", "admin", "warehouse"].includes(actor.role);
   const actorScope = functional ? sql`1=1` : actor.role === "food_warehouse_manager"
     ? sql`(p.requestedById=${actor.id} OR EXISTS (SELECT 1 FROM users requester WHERE requester.id=p.requestedById AND requester.role='food_warehouse_assistant'))`
@@ -222,7 +223,7 @@ export async function readYourWorkPurchases(ctx: TrpcContext, overrides: Partial
       const base = { kind: "purchase" as const, reference: po.poNumber, title: title(item, actor), href: itemLink(po, item) };
       const officialArrival = comments?.resubmittedAt || po.submittedAt;
       const existingAtSubmission = yourWorkMillis(item.createdAt) != null && yourWorkMillis(officialArrival) != null && yourWorkMillis(item.createdAt)! <= yourWorkMillis(officialArrival)!;
-      if (canReviewPurchaseItem(actor, item)) result.push({ ...base, key: `pr:${po.id}:review:${item.id}`, action: "purchase_review", arrivedAt: yourWorkMillis(historyByItem.get(Number(item.id))?.reviewStartedAt || (existingAtSubmission ? officialArrival : null)) });
+      if (mergedRoleCanReviewOwnRequest(actor.role, actor.id, po.requestedById) && canReviewPurchaseItem(actor, item)) result.push({ ...base, key: `pr:${po.id}:review:${item.id}`, action: "purchase_review", arrivedAt: yourWorkMillis(historyByItem.get(Number(item.id))?.reviewStartedAt || (existingAtSubmission ? officialArrival : null)) });
       else if (canResolvePOItemDelegateChange({ role: actor.role, userId: actor.id, isActive: actor.isActive }, { ...item, itemStatus: item.status, reviewedById: item.reviewRole != null ? item.reviewedById : po.reviewedById })) {
         result.push({ ...base, key: `pr:${po.id}:delegate:${item.id}`, action: "purchase_delegate_change", arrivedAt: yourWorkMillis(item.delegateChangeRequestedAt) });
       } else if (Number(po.requestedById) === actor.id && canResolveCreatorReturnedItem({ role: actor.role, userId: actor.id }, { requestedById: po.requestedById, itemStatus: item.status })) {

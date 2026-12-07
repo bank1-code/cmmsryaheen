@@ -244,7 +244,7 @@ export const ACTION_POLICY: Record<ActionName, ActionClause[]> = {
       ROLE.GENERAL_MAINTENANCE_MANAGER,
       ROLE.PURCHASE_MANAGER,
     ], statuses: [PO_STATUS.PENDING_REVIEW] },
-    { roles: [ROLE.FOOD_WAREHOUSE_MANAGER], statuses: [PO_STATUS.PENDING_REVIEW] }, // مقيّد إضافيًا بنطاق الملكية بـengine.ts
+    { roles: [ROLE.FOOD_WAREHOUSE_MANAGER, ROLE.WAREHOUSE], statuses: [PO_STATUS.PENDING_REVIEW] }, // Scoped to warehouse-created requests at the action boundary.
   ],
 
   // editItem/deleteItem: منطقهما أعقد من شكل ActionClause (مستوى الصنف لا الطلب
@@ -299,7 +299,7 @@ export const ACTION_POLICY: Record<ActionName, ActionClause[]> = {
       ROLE.GENERAL_MAINTENANCE_MANAGER,
       ROLE.PURCHASE_MANAGER,
     ], statuses: [PO_STATUS.PENDING_REVIEW] },
-    { roles: [ROLE.FOOD_WAREHOUSE_MANAGER], statuses: [PO_STATUS.PENDING_REVIEW] }, // مقيّد إضافيًا بنطاق الملكية بـengine.ts
+    { roles: [ROLE.FOOD_WAREHOUSE_MANAGER, ROLE.WAREHOUSE], statuses: [PO_STATUS.PENDING_REVIEW] }, // Scoped to warehouse-created requests at the action boundary.
   ],
 
   // العرض متاح لكل من يرى الطلب أصلًا بأي مرحلة — الحزمة لا تضيف صلاحية

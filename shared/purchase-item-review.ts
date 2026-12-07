@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isRetiredConstructionRole } from "./construction-retirement";
+import { canonicalRole } from "./role-consolidation";
 
 // Historical route recognition must include retired roles: never fall through
 // to the less restrictive whole-order legacy workflow for an existing item.
@@ -31,11 +32,11 @@ function activeActor(actor: PurchaseReviewActor | null | undefined): actor is Pu
 
 export function canReviewPurchaseItem(actor: PurchaseReviewActor | null | undefined, item: PurchaseReviewItem): boolean {
   return activeActor(actor) && isPendingPurchaseItemReview(item)
-    && (["owner", "admin"].includes(actor.role) || actor.role === item.reviewRole);
+    && (["owner", "admin"].includes(actor.role) || actor.role === item.reviewRole || actor.role === "maintenance_manager" && canonicalRole(item.reviewRole || "") === actor.role);
 }
 
 /** Workflow stage checks remain at the action boundary; legacy items use the existing guard. */
 export function canResolvePurchaseItemReviewer(actor: PurchaseReviewActor | null | undefined, item: PurchaseReviewItem): boolean {
   return activeActor(actor) && isRoutedPurchaseItem(item)
-    && (["owner", "admin"].includes(actor.role) || actor.role === item.reviewRole && actor.id === Number(item.reviewedById));
+    && (["owner", "admin"].includes(actor.role) || (actor.role === item.reviewRole || actor.role === "maintenance_manager" && canonicalRole(item.reviewRole || "") === actor.role) && actor.id === Number(item.reviewedById));
 }

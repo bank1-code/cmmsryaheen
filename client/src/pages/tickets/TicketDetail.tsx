@@ -238,7 +238,7 @@ const { getField } = useResolvedTranslation(
     APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
     APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
     APP_ROLE.SUPERVISOR,
-  ].includes(user?.role as any);
+   APP_ROLE.PURCHASE_MANAGER].includes(user?.role as any);
   const isRoutedConstructionReadOnlyForGeneral = !!ticket &&
     user?.role === APP_ROLE.GENERAL_MAINTENANCE_MANAGER &&
     ticket.maintenanceResponsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION;
@@ -549,7 +549,7 @@ const { getField } = useResolvedTranslation(
       )
     );
   const isLegacyMaintenanceManagerForTicket = role === APP_ROLE.MAINTENANCE_MANAGER && !isItDepartmentTicket;
-  const isSupervisorForTicket = role === APP_ROLE.SUPERVISOR && !isItDepartmentTicket;
+  const isSupervisorForTicket = (role === APP_ROLE.SUPERVISOR || role === APP_ROLE.PURCHASE_MANAGER) && !isItDepartmentTicket;
   const isItWorkflowManager = isItTeamRole(role) && isItDepartmentTicket &&
     ticket?.assignedToId === user?.id;
   // IT sub-tickets use the compact five-outcome execution panel. Keep the
@@ -590,7 +590,7 @@ const { getField } = useResolvedTranslation(
     APP_ROLE.IT_MEMBER,
     APP_ROLE.ADMIN,
     APP_ROLE.OWNER,
-  ].includes(candidate.role as any)) || [];
+   APP_ROLE.PURCHASE_MANAGER].includes(candidate.role as any)) || [];
   const isGateSecurity = ["gate_security", "owner", "admin"].includes(role);
 
   // Legacy actions
@@ -638,7 +638,7 @@ const { getField } = useResolvedTranslation(
     MAINTENANCE_INSPECTION_WORKFLOW_STATUS.RETURNED_FOR_CORRECTION,
   ].includes(inspectionWorkflowStatus as any);
   const canInspect = !usesDirectItExecution && !isTicketReadOnly && ticket?.status === "under_inspection" && inspectionIsEditable && !hasForeignInspectionDraft &&
-    (isAssignedInspectionTechnician || isInspectionManager || role === APP_ROLE.SUPERVISOR);
+    (isAssignedInspectionTechnician || isInspectionManager || (role === APP_ROLE.SUPERVISOR || role === APP_ROLE.PURCHASE_MANAGER));
   const canReviewInspection = !isTicketReadOnly && ticket?.status === "under_inspection" && isInspectionManager &&
     inspectionWorkflowStatus === MAINTENANCE_INSPECTION_WORKFLOW_STATUS.SUBMITTED_FOR_REVIEW;
   const canClosePathA = (isSupervisor || isManager) && ticket?.status === "ready_for_closure" && ticket?.maintenancePath === "A";
@@ -1136,7 +1136,7 @@ const { getField } = useResolvedTranslation(
             {ticketItems.map((item: any) => {
               // من يملك تنفيذ إجراء على هذا البند؟ (فلترة تجميلية — الخادم هو الحارس الحقيقي)
               const isItemTech = item.assignedToId === user?.id;
-              const isItemManager = isAdminOrOwner || role === APP_ROLE.MAINTENANCE_MANAGER || role === APP_ROLE.SUPERVISOR ||
+              const isItemManager = isAdminOrOwner || role === APP_ROLE.MAINTENANCE_MANAGER || (role === APP_ROLE.SUPERVISOR || role === APP_ROLE.PURCHASE_MANAGER) ||
                 (role === APP_ROLE.GENERAL_MAINTENANCE_MANAGER && (!item.responsibleDepartment || item.responsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL)) ||
                 (role === APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER && item.responsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION && item.responsibleManagerId === user?.id) ||
                 (isItTeamRole(role) && item.responsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT && item.assignedToId === user?.id);
@@ -1979,7 +1979,7 @@ const { getField } = useResolvedTranslation(
                 ticketItems.filter((item: any) => {
                   if (externalRouteReviews.some(r => r.ticketItemId === item.id)) return false;
                   if (item.status !== "under_inspection") return false;
-                  if (isAdminOrOwner || role === APP_ROLE.MAINTENANCE_MANAGER || role === APP_ROLE.SUPERVISOR) return true;
+                  if (isAdminOrOwner || role === APP_ROLE.MAINTENANCE_MANAGER || (role === APP_ROLE.SUPERVISOR || role === APP_ROLE.PURCHASE_MANAGER)) return true;
                   if (role === APP_ROLE.GENERAL_MAINTENANCE_MANAGER) {
                     return !item.responsibleDepartment || item.responsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL;
                   }

@@ -48,11 +48,11 @@ describe("technician — مقيّد بالبلاغات المسنَدة له", (
 
 describe("construction_procurement_manager — نطاق بلاغات الإنشاءات المحوّلة", () => {
   const role = "construction_procurement_manager";
-  it("يرى البلاغ الإنشائي المحوّل له فقط", () => {
+  it("يبقى الدور القديم متوقفًا حتى بعد دمج مستخدميه", () => {
     expect(isTicketVisible({ id: 55, role }, ticket({
       maintenanceResponsibleDepartment: "maintenance_report_department_construction",
       maintenanceResponsibleManagerId: 55,
-    }))).toBe(true);
+    }))).toBe(false);
   });
   it("لا يرى بلاغًا إنشائيًا محوّلًا لمسؤول آخر", () => {
     expect(isTicketVisible({ id: 55, role }, ticket({
@@ -78,7 +78,7 @@ describe("باقي الأدوار — بلا تقييد (مطابقة حرفية
 
 describe("🔒 الأدوار المحجوبة عن البلاغات بالواجهة — ممنوعة الآن بالخادم أيضًا", () => {
   const denied = [
-    "accountant", "purchase_manager", "warehouse", "gate_security",
+    "accountant", "warehouse", "gate_security",
     "food_warehouse_manager", "food_warehouse_assistant",
   ];
   for (const role of denied) {
@@ -91,7 +91,7 @@ describe("🔒 الأدوار المحجوبة عن البلاغات بالوا�
   }
 
   it("الأدوار المسموح لها بالواجهة ليست ضمن قائمة المنع", () => {
-    for (const role of ["operator", "technician", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "supervisor", "delegate", "senior_management", "executive_director", "owner", "admin"]) {
+    for (const role of ["operator", "technician", "maintenance_manager", "general_maintenance_manager", "purchase_manager", "supervisor", "delegate", "senior_management", "executive_director", "owner", "admin"]) {
       expect(isRoleDeniedFromTickets(role)).toBe(false);
     }
   });

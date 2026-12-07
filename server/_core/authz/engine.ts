@@ -15,6 +15,7 @@
  */
 
 import { TRPCError } from "@trpc/server";
+import { mergedRoleCanReviewOwnRequest } from "../../../shared/role-consolidation";
 import { isRetiredConstructionRole } from "../../../shared/construction-retirement";
 import { canReviewPurchaseItem, canResolvePurchaseItemReviewer, isRoutedPurchaseItem } from "../../../shared/purchase-item-review";
 import {
@@ -85,7 +86,7 @@ export function isPOVisible(ctx: VisibilityContext, po: POVisibilitySubject): bo
     case "status_exact":
       return po.status === rule.status;
     case "status_range":
-      return !rule.excludedStatuses.includes(po.status as POStatus) ||
+      return (ctx.role === "warehouse" && (ctx.assistantUserIds ?? []).includes(po.requestedById ?? -1)) || !rule.excludedStatuses.includes(po.status as POStatus) ||
         (ctx.role === "senior_management" && !(ROUTED_REVIEW_BLOCKED_PO_STATUSES as readonly string[]).includes(po.status) &&
           (ctx.routedReviewPoIds ?? []).includes(po.id));
     default:
@@ -115,6 +116,7 @@ export interface ActionContext {
 
 export interface POActionSubject {
   status: string;
+  requestedById?: number | null;
 }
 
 /**
@@ -126,6 +128,7 @@ export function canPerformAction(action: ActionName, ctx: ActionContext, po?: PO
   if (BYPASS_ALL_ROLES.includes(ctx.role as Role)) return true;
 
   const clauses = ACTION_POLICY[action];
+  if (action === "reviewItems" && !mergedRoleCanReviewOwnRequest(ctx.role, ctx.userId, po?.requestedById ?? (ctx.isCreator ? ctx.userId : undefined))) return false;
   if (!clauses) return false; // Default Deny: إجراء غير معرَّف بالسياسة
 
   return clauses.some((clause) => {

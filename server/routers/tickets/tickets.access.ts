@@ -11,7 +11,6 @@ import * as db from "../../_core/db";
 const ROLES_DENIED_FROM_TICKETS = [
   APP_ROLE.GATE_SECURITY,
   APP_ROLE.ACCOUNTANT,
-  APP_ROLE.PURCHASE_MANAGER,
   APP_ROLE.WAREHOUSE,
   APP_ROLE.FOOD_WAREHOUSE_MANAGER,
   APP_ROLE.FOOD_WAREHOUSE_ASSISTANT,
@@ -228,7 +227,7 @@ export function canManageTicketWorkflow(
     return isConstructionTicketAssignedToUser(user, ticket);
   }
 
-  if (user.role === APP_ROLE.SUPERVISOR) return true;
+  if ((user.role === APP_ROLE.SUPERVISOR || user.role === APP_ROLE.PURCHASE_MANAGER)) return true;
 
   return false;
 }
@@ -267,7 +266,7 @@ export function canManageTicketItemWorkflow(
     return item.responsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION &&
       item.responsibleManagerId === user.id;
   }
-  if (user.role === APP_ROLE.SUPERVISOR) return true;
+  if ((user.role === APP_ROLE.SUPERVISOR || user.role === APP_ROLE.PURCHASE_MANAGER)) return true;
   return false;
 }
 
@@ -356,7 +355,7 @@ export function canRecordTicketInspection(
   if (isRetiredConstructionRole(user.role) || isRetiredConstructionDepartment(ticket.maintenanceResponsibleDepartment)) return false;
   if (ticket.status !== "under_inspection") return false;
   if (isAssignedInspectionTechnician(user, ticket)) return true;
-  if (user.role === APP_ROLE.SUPERVISOR) return canManageTicketWorkflow(user, ticket);
+  if ((user.role === APP_ROLE.SUPERVISOR || user.role === APP_ROLE.PURCHASE_MANAGER)) return canManageTicketWorkflow(user, ticket);
   if ((INSPECTION_MANAGER_ROLES as readonly string[]).includes(user.role)) {
     return canManageTicketWorkflow(user, ticket);
   }

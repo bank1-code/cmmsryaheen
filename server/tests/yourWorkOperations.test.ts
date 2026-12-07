@@ -68,7 +68,7 @@ describe("Personal operation work uses current action and actor scope", () => {
       expect(classifyLegacyTicketOperations(actor(role), [row])).toEqual([]);
     }
   });
-  it.each(["owner", "admin", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "supervisor"])("retains the existing open-parent closure for its authorized %s", role => {
+  it.each(["owner", "admin", "maintenance_manager", "general_maintenance_manager", "purchase_manager", "supervisor"])("retains the existing open-parent closure for its authorized %s", role => {
     const row = ticket({ workflowModel: "department_tasks", status: "department_planning", reportedById: 8,
       maintenanceResponsibleDepartment: role === "construction_procurement_manager" ? DEPT.CONSTRUCTION : DEPT.GENERAL,
       childCount: 2, childOpenCount: 0, pendingTaskCount: 0, lastChildClosedAt: 7000 });
@@ -116,10 +116,10 @@ describe("Personal operation work uses current action and actor scope", () => {
     expect(await readTicketOperations(database({ "department-planning": [{ ...plan, claimedById: 9 }] }), actor("it_manager"))).toMatchObject([{ action: "ticket_plan", arrivedAt: 8000 }]);
     expect(await readTicketOperations(database({ "department-planning": [{ ...plan, department: DEPT.GENERAL }] }), actor("supervisor"))).toEqual([]);
   });
-  it("uses construction's exact ticket/item/assignment owner for result approval, not a general read grant", async () => {
+  it("keeps the retired construction role denied even for its historical assignment", async () => {
     const row = { id: 10, ticketId: 11, ticketNumber: "MT-11", stage: "awaiting_review", responsibleManagerId: 7,
       responsibleDepartment: DEPT.CONSTRUCTION, ticketManagerId: 7, itemResponsibleDepartment: DEPT.CONSTRUCTION, itemResponsibleManagerId: 7, arrivedAt: 6000 };
-    expect(await readTicketOperations(database({ "team-review": [row] }), actor("construction_procurement_manager"))).toMatchObject([{ action: "ticket_work_review", href: "/maintenance-team-tickets?teamExecution=10", arrivedAt: 6000 }]);
+    expect(await readTicketOperations(database({ "team-review": [row] }), actor("construction_procurement_manager"))).toEqual([]);
     expect(await readTicketOperations(database({ "team-review": [{ ...row, itemResponsibleManagerId: 8 }] }), actor("construction_procurement_manager"))).toEqual([]);
     expect(await readTicketOperations(database({ "team-review": [{ ...row, stage: "blocked" }] }), actor("construction_procurement_manager"))).toEqual([]);
   });
@@ -130,7 +130,7 @@ describe("Personal operation work uses current action and actor scope", () => {
     expect(db.queries).toHaveLength(3);
     expect(db.queries.find(query => query.sql.includes("your-work:team-review"))!.sql).toContain("INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=t.id");
     const own = database(); await readTicketOperations(own, actor("construction_procurement_manager"));
-    expect(own.queries[0].params).toContain(7); expect(own.queries[0].sql).toContain("i.responsibleManagerId=?");
+    expect(own.queries).toEqual([]);
   });
 });
 

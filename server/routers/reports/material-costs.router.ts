@@ -18,7 +18,7 @@ const reportInput = z.object({
   from: date.optional(), to: date.optional(), page: z.number().int().min(1).default(1),
 }).refine(value => !value.from || !value.to || value.from <= value.to, "بداية الفترة بعد نهايتها");
 const fullReadRoles = new Set(["owner", "admin", "accountant", "warehouse", "senior_management", "executive_director"]);
-const reportRoles = new Set([...Array.from(fullReadRoles), "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "supervisor", "it_manager"]);
+const reportRoles = new Set([...Array.from(fullReadRoles), "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "supervisor", "it_manager", "purchase_manager"]);
 async function database() { const value = await db.getDb(); if (!value) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر قراءة تكاليف المواد" }); return value; }
 
 async function scopeIssues(issues: MaterialCostIssue[], user: { id: number; role: string }, connection: any) {

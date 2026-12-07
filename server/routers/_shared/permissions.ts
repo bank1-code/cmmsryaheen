@@ -16,6 +16,7 @@ export const SUPERVISOR_ROLES = [
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
   APP_ROLE.OWNER,
   APP_ROLE.ADMIN,
+  APP_ROLE.PURCHASE_MANAGER,
 ] as const;
 
 export function requireAdminRole(role: string, message = "فقط المالك يمكنه تنفيذ هذا الإجراء") {

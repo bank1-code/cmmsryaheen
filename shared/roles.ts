@@ -52,6 +52,7 @@ export type AppRole = (typeof APP_ROLE)[keyof typeof APP_ROLE];
 
 /** Purchase requesters also report maintenance tickets, within their own reporter scope. */
 export function isTicketReporterRole(role?: string | null): boolean {
+  // Legacy reporter-only scopes; the merged branch manager retains supervisor access.
   return role === APP_ROLE.OPERATOR || role === APP_ROLE.PURCHASE_REQUESTER;
 }
 

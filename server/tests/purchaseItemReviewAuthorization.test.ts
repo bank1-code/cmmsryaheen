@@ -38,7 +38,7 @@ describe("Routed purchase item write boundaries", () => {
     }
   });
   it.each(["maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "senior_management", "accountant", "delegate", "warehouse", "purchase_manager", "food_warehouse_manager", "executive_director", "technician"])("denies %s on another route, including direct edit/delete/cancel", role => {
-    const own = role === "general_maintenance_manager" ? "construction_procurement_manager" : "general_maintenance_manager";
+    const own = role === "maintenance_manager" ? "senior_management" : role === "general_maintenance_manager" ? "construction_procurement_manager" : "general_maintenance_manager";
     expect(() => assertCanReviewPurchaseOrderItems(actor(role), order(), [item({ reviewRole: own })])).toThrow();
     for (const action of ["editItem", "deleteItem", "cancelItem"] as const) expect(() => assertCanPerformPurchaseItemReviewAction(action, actor(role), order(), item({ reviewRole: own }))).toThrow();
   });
@@ -192,7 +192,7 @@ describe("Actual slim loader and actionable gates", () => {
     const mixed = [item(), item({ id: 102, reviewRole: "senior_management" })];
     expect(computeActionablePOs(own, [order(10, "pending_accounting")], mixed)[0].reason).toContain("1 صنف");
     expect(computeActionablePOs(own, [order(10, "pending_management")], mixed)[0].reviewAction).toBe("review");
-    expect(computeActionablePOs(actor("maintenance_manager"), [order()], mixed)).toEqual([]);
+    expect(computeActionablePOs(actor("maintenance_manager"), [order()], mixed)[0]).toMatchObject({reviewAction:"review"});
     expect(computeActionablePOs(actor("maintenance_manager"), [order()], [item({ reviewRole: null })])).toHaveLength(1);
     const followup = item({ status: "pending", reviewedById: 7, delegateChangeRequestedAt: "2026-11-03" });
     expect(computeActionablePOs(own, [order(10, "pending_estimate")], [followup])[0].actionLabel).toBe("اختيار مندوب");
@@ -202,7 +202,7 @@ describe("Actual slim loader and actionable gates", () => {
   it("adds exact review and resolver capabilities to senior management, never executive/accountant", () => {
     for (const rpc of ["purchaseOrders.reviewItems", "purchaseOrders.resolveDelegateChange"]) {
       expect(businessRpcAllowed({ id: 7, role: "senior_management", isActive: 1 }, "mutation", rpc)).toBe(true);
-      for (const role of ["executive_director", "accountant", "warehouse"]) expect(businessRpcAllowed({ id: 7, role, isActive: 1 }, "mutation", rpc)).toBe(false);
+      for (const role of ["executive_director", "accountant", "warehouse"]) expect(businessRpcAllowed({ id: 7, role, isActive: 1 }, "mutation", rpc)).toBe(role === "warehouse" && rpc === "purchaseOrders.reviewItems");
     }
   });
 });

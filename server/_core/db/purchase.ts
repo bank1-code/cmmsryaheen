@@ -1,5 +1,6 @@
 import { readScopeChunks } from "../authz/read-batch";
 import { APP_ROLE, isDelegateRole } from "../../../shared/roles";
+import { directoryRoleCodes } from "../../../shared/role-consolidation";
 import { TRPCError } from "@trpc/server";
 import { canDirectlyReassignOwnItem, readDelegateAssignmentSources } from "../../services/delegate-manager-assignment";
 import { pricingBundlesEnabled, assertItemOutsidePricingBundle } from "../../services/delegate-pricing-bundles/reservations";
@@ -263,13 +264,13 @@ async function recordPOItemMutationHistory(
 export async function getUsersByRole(role: string) {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(users).where(role===APP_ROLE.DELEGATE?inArray(users.role,[APP_ROLE.DELEGATE,APP_ROLE.DELEGATE_MANAGER]):eq(users.role, role as any));
+  return db.select().from(users).where(inArray(users.role, directoryRoleCodes(role) as any[]));
 }
 
 async function getUsersByRoles(roles: string[]) {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(users).where(inArray(users.role, roles as any[]));
+  return db.select().from(users).where(inArray(users.role, Array.from(new Set(roles.flatMap(directoryRoleCodes))) as any[]));
 }
 
 /** Legacy manager recipients. Kept for modules excluded from both derived roles (warehouse). */
@@ -307,7 +308,7 @@ export async function getOperationalManagerUsers() {
 export async function getUserIdsByRole(role: string): Promise<number[]> {
   const db = await getDb();
   if (!db) return [];
-  const rows = await db.select({ id: users.id }).from(users).where(role===APP_ROLE.DELEGATE?inArray(users.role,[APP_ROLE.DELEGATE,APP_ROLE.DELEGATE_MANAGER]):eq(users.role, role as any));
+  const rows = await db.select({ id: users.id }).from(users).where(inArray(users.role, directoryRoleCodes(role) as any[]));
   return rows.map(r => r.id);
 }
 

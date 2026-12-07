@@ -135,7 +135,7 @@ export const externalMaintenanceRouter = router({
   }),
 
   listForDelegate: protectedProcedure.query(async ({ctx}) => {
-    const actor=await currentExternalActor(ctx,[APP_ROLE.DELEGATE]);
+    const actor=await currentExternalActor(ctx,[APP_ROLE.DELEGATE, APP_ROLE.DELEGATE_MANAGER]);
     const rows=await db.listExternalMaintenanceJobsForDelegate(actor.id);
     const scope=await loadExternalDelegateScopes(Array.from(new Set(rows.map(row=>Number(row.job.id)))));
     return rows.filter(row=>{
@@ -149,7 +149,7 @@ export const externalMaintenanceRouter = router({
   }).strict().superRefine((input,context)=>{
     if(input.decision==="reject"&&!input.reason?.trim()) context.addIssue({code:"custom",path:["reason"],message:"سبب رفض استلام الأصل إلزامي"});
   })).mutation(async ({ctx,input})=>{
-    const actor=await currentExternalActor(ctx,[APP_ROLE.DELEGATE]);
+    const actor=await currentExternalActor(ctx,[APP_ROLE.DELEGATE, APP_ROLE.DELEGATE_MANAGER]);
     await requireExternalDelegateJobs(actor,[input.jobId]);
     try {
       const result=await db.decideExternalMaintenanceDelegateReceipt({...input,delegateId:actor.id});
@@ -219,7 +219,7 @@ export const externalMaintenanceRouter = router({
     if (item.maintenancePath !== "C" || item.status !== "work_approved") {
       throw new TRPCError({ code: "BAD_REQUEST", message: "البند ليس في مرحلة تجهيز أصل المسار C" });
     }
-    const selectedDelegate=await assertActiveUserWithRole(input.delegateId, [APP_ROLE.DELEGATE], "يجب اختيار مندوب صالح");
+    const selectedDelegate=await assertActiveUserWithRole(input.delegateId, [APP_ROLE.DELEGATE, APP_ROLE.DELEGATE_MANAGER], "يجب اختيار مندوب صالح");
     if(selectedDelegate.isActive!==1) throw new TRPCError({code:"BAD_REQUEST",message:"يجب اختيار مندوب نشط"});
 
     try {
@@ -404,7 +404,7 @@ export const externalMaintenanceRouter = router({
         APP_ROLE.IT_MEMBER,
         APP_ROLE.ADMIN,
         APP_ROLE.OWNER,
-      ],
+       APP_ROLE.PURCHASE_MANAGER],
       "يجب اختيار فني أو مسؤول صالح لاستلام الأصل",
     );
     if (isItTeamRole(recipient.role)) {

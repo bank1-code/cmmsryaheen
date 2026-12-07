@@ -46,7 +46,7 @@ describe("Routed purchase review identity and explicit role scope", () => {
     expect(canReviewPurchaseItem(user, item(1, role, { reviewedById: 11 }))).toBe(false);
     expect(canReviewPurchaseItem(user, item(1, role, { reviewedAt: "2026-11-01" }))).toBe(false);
   });
-  it.each(["delegate", "accountant", "warehouse", "operator", "technician", "it_manager", "maintenance_manager", "purchase_manager", "food_warehouse_manager", "executive_director"])("does not grant routed reviews to unrelated role %s", role => {
+  it.each(["delegate", "accountant", "warehouse", "operator", "technician", "it_manager", "purchase_manager", "food_warehouse_manager", "executive_director"])("does not grant routed reviews to unrelated role %s", role => {
     expect(canReviewPurchaseItem({ ...actor, role }, item(1))).toBe(false);
     expect(canResolvePurchaseItemReviewer({ ...actor, role }, item(1, actor.role, { reviewedById: actor.id }))).toBe(false);
   });
@@ -203,13 +203,14 @@ describe("Historical all-items review stays on the actual legacy handler", () =>
   } find(source);
   function legacyFixture() {
     const state: any = { order: { id: 1, status: "pending_review", requestedById: 2, poNumber: "PR-legacy" }, items: [item(1, null), item(2, null)] };
-    const db = { getPurchaseOrderById: vi.fn(async () => state.order), getPOItems: vi.fn(async () => state.items), withTransaction: (fn: any) => fn({}),
+    const tx = {select:()=>({from:()=>({where:()=>({limit:()=>({for:async()=>[{...state.order}]})})})})};
+    const db = { getPurchaseOrderById: vi.fn(async () => state.order), getPOItems: vi.fn(async () => state.items), withTransaction: (fn: any) => fn(tx),
       updatePOItemIfNotTerminal: vi.fn(async (id, changes) => { Object.assign(state.items.find((row: any) => row.id === id), changes); return true; }),
       updatePurchaseOrder: vi.fn(async (_id, changes) => { Object.assign(state.order, changes); }), createNotification: vi.fn(), createAuditLog: vi.fn() };
     const scoped = vi.fn(reviewRoutedPurchaseItems);
     const run = vm.runInNewContext(ts.transpileModule(`(${handler})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, { db, isRoutedPurchaseItem, reviewRoutedPurchaseItems: scoped,
       assertCanPerformPOAction: (_name: string, user: any, po: any) => { if (user.role !== "general_maintenance_manager" || po.status !== "pending_review") throw new TRPCError({ code: "FORBIDDEN" }); },
-      notifyItemRejection: vi.fn(), syncPathBTicketFromPurchaseOrder: vi.fn(), TRPCError });
+      purchaseOrders:{id:'id'},eq:()=>true, notifyItemRejection: vi.fn(), syncPathBTicketFromPurchaseOrder: vi.fn(), TRPCError });
     return { state, db, scoped, run: (items: any[]) => run({ input: { poId: 1, items }, ctx: { user: actor } }) };
   }
   it("keeps the all-members requirement and existing aggregate reviewer behavior", async () => {

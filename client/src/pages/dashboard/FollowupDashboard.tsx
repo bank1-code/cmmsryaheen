@@ -17,6 +17,7 @@ import { ItemDetails as PurchaseItemJourney } from "../achievement/Achievement";
 
 const DEFAULT_FILTERS: DashboardFilters = { period: "month", department: "all" };
 const ROLE_REDIRECTS: Record<string, string> = {
+  purchase_manager: "/tickets", delegate_manager: "/my-items",
   maintenance_manager: "/tickets", general_maintenance_manager: "/tickets", construction_procurement_manager: "/tickets?tab=construction",
   supervisor: "/tickets", technician: "/tickets", it_manager: "/tickets", it_member: "/tickets", operator: "/tickets",
   accountant: "/purchase-orders", warehouse: "/inventory", delegate: "/purchase-orders", procurement_officer: "/purchase-orders",

@@ -56,6 +56,20 @@ function handler(file: string, name: string, scope: any) {
 }
 
 describe("Request-local visibility and bounded scope readers", () => {
+  it("loads merged warehouse membership once for a large mixed list and refreshes the next request", async () => {
+    const orders = Array.from({ length: 1500 }, (_, i) => ({ id: i % 601 + 1, status: "pending_review", requestedById: i % 2 ? 8 : 99 }));
+    const scope = await createPurchaseOrderReadScope(actor("warehouse"), orders);
+    expect(scope.filter(orders)).toHaveLength(750);
+    expect(state.assistants).toHaveBeenCalledTimes(1);
+    expect(state.assistants).toHaveBeenCalledWith("warehouse");
+    state.assistants.mockResolvedValue([]);
+    const next = await createPurchaseOrderReadScope(actor("warehouse"), orders);
+    expect(next.filter(orders)).toEqual([]);
+    expect(state.assistants).toHaveBeenCalledTimes(2);
+    // A single-record operation must fetch current scope, not reuse the list snapshot.
+    await expect(assertCanViewPurchaseOrder(actor("warehouse"), orders[1])).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(state.assistants).toHaveBeenCalledTimes(3);
+  });
   it.each(Object.values(APP_ROLE))("preserves original purchase visibility for %s", async role => {
     const user = actor(role), check = await createPurchaseOrderReadGuard(user);
     for (const order of [{ id: 1, status: "draft", requestedById: 9 }, { id: 2, status: "received", requestedById: 8 }, { id: 3, status: "pending_management", requestedById: 7 }]) {

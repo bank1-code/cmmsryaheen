@@ -107,7 +107,7 @@ const EXPORT_ALLOWED_ROLES = new Set([
   // إطلاقًا؛ الصحيح "accountant")، ما كان يعطّل صلاحية التصدير عن المحاسب
   // بصمت رغم أن النية الواضحة منحه إياها. صُحّح بتاريخ 2026-07-28.
   "owner", "admin", "maintenance_manager", "general_maintenance_manager", "supervisor", "senior_management", "accountant"
-]);
+, "purchase_manager"]);
 
 /**
  * تصدير الجرد تحديدًا: نفس الأدوار أعلاه + المستودع.
@@ -117,7 +117,7 @@ const EXPORT_ALLOWED_ROLES = new Set([
 const INVENTORY_EXPORT_ALLOWED_ROLES = new Set([
   "owner", "admin", "maintenance_manager", "supervisor",
   "senior_management", "accountant", "warehouse",
-]);
+ "purchase_manager"]);
 
 async function requireAuthMiddleware(req: any, res: any, next: any) {
   try {
@@ -172,7 +172,7 @@ const requireExportRole = makeRequireExportRole(EXPORT_ALLOWED_ROLES);
 const TICKET_EXPORT_ALLOWED_ROLES = new Set([
   "owner", "admin", "maintenance_manager", "general_maintenance_manager",
   "supervisor", "senior_management", "accountant",
-]);
+ "purchase_manager"]);
 const requireTicketExportRole = makeRequireExportRole(TICKET_EXPORT_ALLOWED_ROLES);
 
 /** تصدير الجرد فقط — يشمل المستودع إضافةً للأدوار العامة */

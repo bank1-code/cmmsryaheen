@@ -12,8 +12,8 @@ type Database={execute(query:SQL):Promise<any>};
 async function rows(database:Database,query:SQL):Promise<any[]> {
   const [result]=await database.execute(query);if(!Array.isArray(result))throw Error("Invalid delegate assignment read response");return result;
 }
-const denied=()=>new TRPCError({code:"FORBIDDEN",message:"إسناد الصنف متاح لمسئول المناديب المسند إليه فقط"});
-const directDenied=()=>new TRPCError({code:"FORBIDDEN",message:"إعادة تعيين الصنف متاحة للمندوب أو مسئول المناديب المسند إليه فقط"});
+const denied=()=>new TRPCError({code:"FORBIDDEN",message:"إسناد الصنف متاح لمندوب المشتريات المسند إليه فقط"});
+const directDenied=()=>new TRPCError({code:"FORBIDDEN",message:"إعادة تعيين الصنف متاحة لمندوب المشتريات المسند إليه فقط"});
 const conflict=()=>new TRPCError({code:"CONFLICT",message:"الصنف لم يعد متاحًا للإسناد؛ يجب أن يكون عاديًا ومعتمد المراجعة ولم يبدأ تسعيره"});
 async function manager(database:Database,actor:Actor,lock=false) {
   if(actor.role!==APP_ROLE.DELEGATE_MANAGER || !Number.isSafeInteger(actor.id) || actor.id<=0 || actor.isActive!==1)throw denied();
@@ -92,7 +92,7 @@ export async function assignOwnDelegateItem(tx:Database,actor:Actor,input:{purch
       AND delegateChangeRequestedAt IS NULL`);
   if(Number(written?.affectedRows)!==1)throw conflict();
   await tx.execute(sql`INSERT INTO purchase_order_item_history (purchaseOrderItemId,purchaseOrderId,eventType,previousStatus,newStatus,previousDelegateId,newDelegateId,actorUserId,actorName,note,metadata)
-    VALUES (${input.itemId},${input.purchaseOrderId},'delegate_changed','pending','pending',${actor.id},${input.delegateId},${actor.id},${current.name??null},'إسناد الصنف من مسئول المناديب',${JSON.stringify({source:"delegate_manager_assignment",previousDelegateAssignedAt:item.delegateAssignedAt??null})})`);
+    VALUES (${input.itemId},${input.purchaseOrderId},'delegate_changed','pending','pending',${actor.id},${input.delegateId},${actor.id},${current.name??null},'إسناد الصنف من مندوب المشتريات',${JSON.stringify({source:"delegate_manager_assignment",previousDelegateAssignedAt:item.delegateAssignedAt??null})})`);
   await tx.execute(sql`INSERT INTO audit_logs (userId,action,entityType,entityId,oldValues,newValues) VALUES (${actor.id},'delegate_manager_assign_item','purchase_order_item',${input.itemId},${JSON.stringify({delegateId:actor.id,delegateAssignedAt:item.delegateAssignedAt??null})},${JSON.stringify({delegateId:input.delegateId,purchaseOrderId:input.purchaseOrderId})})`);
   return {itemId:input.itemId,delegateId:input.delegateId,status:"pending" as const};
 }

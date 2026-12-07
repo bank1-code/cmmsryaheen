@@ -93,6 +93,7 @@ export const ticketScopedClosureProcedure = roleMiddleware([
   APP_ROLE.IT_MEMBER,
   APP_ROLE.OWNER,
   APP_ROLE.ADMIN,
+  APP_ROLE.PURCHASE_MANAGER,
 ]);
 
 export const supervisorProcedure = roleMiddleware([
@@ -101,6 +102,7 @@ export const supervisorProcedure = roleMiddleware([
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
   APP_ROLE.OWNER,
   APP_ROLE.ADMIN,
+  APP_ROLE.PURCHASE_MANAGER,
 ]);
 
 export const gateSecurityProcedure = roleMiddleware([
@@ -160,6 +162,7 @@ export const delegateProcedure = roleMiddleware([
   APP_ROLE.DELEGATE,
   APP_ROLE.OWNER,
   APP_ROLE.ADMIN,
+  APP_ROLE.DELEGATE_MANAGER,
 ]);
 
 /**
@@ -195,6 +198,7 @@ export const catalogReferenceReadProcedure = roleMiddleware([
   APP_ROLE.ACCOUNTANT,
   APP_ROLE.SENIOR_MANAGEMENT,
   APP_ROLE.EXECUTIVE_DIRECTOR,
+  APP_ROLE.DELEGATE_MANAGER,
 ]);
 
 /**

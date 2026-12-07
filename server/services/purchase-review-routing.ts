@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { PURCHASE_REVIEW_ROLES, isRoutedPurchaseItem, purchaseReviewRoleSchema } from "../../shared/purchase-item-review";
 import { isRetiredConstructionRole } from "../../shared/construction-retirement";
 import { hasCommittedPurchaseItemReview } from "../../shared/purchaseItemReviewWorkflow";
+import { canonicalRole } from "../../shared/role-consolidation";
 
 /** Form saves and submissions require a route; legacy and automatic writers stay intact. */
 export function requirePurchaseReviewSelection(items: Array<{ reviewRole?: string | null; status?: string; itemName?: string }>) {
@@ -17,7 +18,7 @@ export function requirePurchaseReviewSelection(items: Array<{ reviewRole?: strin
 export function purchaseReviewRecipients(users: Array<{ id: number; role: string; isActive?: unknown }>, items: Array<{ reviewRole?: string | null }>, actorId?: number) {
   const roles = new Set(items.filter(isRoutedPurchaseItem).map(item => item.reviewRole));
   return users.filter(user => !isRetiredConstructionRole(user.role) && user.id !== actorId && Number(user.isActive) === 1 &&
-    (roles.has(user.role as typeof PURCHASE_REVIEW_ROLES[number]) || ["owner", "admin"].includes(user.role)));
+    (roles.has(user.role as typeof PURCHASE_REVIEW_ROLES[number]) || user.role === "maintenance_manager" && Array.from(roles).some(role => canonicalRole(role || "") === user.role) || ["owner", "admin"].includes(user.role)));
 }
 
 /** A routed request is never returned wholesale after its items can proceed independently. */

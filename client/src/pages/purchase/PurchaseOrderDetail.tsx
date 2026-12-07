@@ -18,6 +18,7 @@ import { mediaUrl } from "@/lib/mediaUrl";
 import { goBackOrFallback } from "@/lib/backStack";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { isRoutedPurchaseItem, isPendingPurchaseItemReview, canReviewPurchaseItem, canResolvePurchaseItemReviewer } from "@shared/purchase-item-review";
+import { mergedRoleCanReviewOwnRequest } from "@shared/role-consolidation";
 import { useRoute, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -429,7 +430,8 @@ const submitDraftMut = trpc.purchaseOrders.submitDraft.useMutation({
   const [reviewDecisions, setReviewDecisions] = useState<Record<number, { action: "approve" | "reject"; delegateId?: number; rejectionReason?: string; emergencyPurchase?: boolean }>>({});
   const [selectedReviewItemIds, setSelectedReviewItemIds] = useState<number[]>([]);
   const hasRoutedReview = (po?.items || []).some(isRoutedPurchaseItem);
-  const routedReviewParentOpen = !!po && !["draft", "revision_needed", "closed", "rejected"].includes(po.status);
+  const routedReviewParentOpen = !!po && !["draft", "revision_needed", "closed", "rejected"].includes(po.status)
+    && !!user && mergedRoleCanReviewOwnRequest(user.role, user.id, po.requestedById);
   const reviewableItems = useMemo(
     () => (po?.items || []).filter((item: any) => hasRoutedReview
       ? routedReviewParentOpen && canReviewPurchaseItem(user, item)
@@ -589,7 +591,10 @@ const submitDraftMut = trpc.purchaseOrders.submitDraft.useMutation({
   const isManagement = role === "senior_management" || role === "executive_director" || isAdminOrOwner;
   const isWarehouse = role === "warehouse" || isAdminOrOwner;
   const isMaintenanceManagerVariant = ["maintenance_manager", "general_maintenance_manager"].includes(role);
-  const isManager = isMaintenanceManagerVariant || role === "purchase_manager" || role === "food_warehouse_manager" || isAdminOrOwner;
+  const isManager = isAdminOrOwner || (
+    (isMaintenanceManagerVariant || role === "purchase_manager" || role === "food_warehouse_manager" || role === "warehouse")
+    && !!user && mergedRoleCanReviewOwnRequest(user.role, user.id, po?.requestedById)
+  );
   const canCancelItem = isAdminOrOwner ||
     (isMaintenanceManagerVariant && ["draft", "pending_review"].includes(po?.status || "")) ||
     (role === "senior_management" && po?.status === "pending_management");

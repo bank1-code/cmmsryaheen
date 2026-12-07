@@ -103,7 +103,7 @@ export async function createNotification(data: { userId: number; title: string; 
     const reviewerId = poRows[0]?.reviewedById;
     if (reviewerId && reviewerId !== data.userId) {
       const reviewer = await getUserById(reviewerId);
-      if (reviewer?.role === "food_warehouse_manager") {
+      if (reviewer?.role === "food_warehouse_manager" || reviewer?.role === "warehouse") {
         const [reviewerNotifResult] = await db.insert(notifications).values({
           userId: reviewerId,
           title: data.title,

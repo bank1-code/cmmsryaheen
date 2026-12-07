@@ -16,9 +16,10 @@ import { observerHttpAllowed } from "../../shared/observer-policy";
 import { assertConstructionRoleActive, isRetiredConstructionRoleError } from "../_core/authz/construction-retirement";
 import { isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "../../shared/construction-retirement";
 import { technicianHttpAllowed } from "../../shared/technician-policy";
+import { ASSIGNABLE_ROLES, ROLE_CONSOLIDATION, isAssignableRole, ROLE_MERGED_MESSAGE } from "../../shared/role-consolidation";
 
 const spies = vi.hoisted(() => ({ audit: vi.fn(async () => [1]), write: vi.fn(async () => 1), po: vi.fn(), repair: vi.fn(), batches: vi.fn(async () => [{ id: 10 }]) }));
-vi.mock("../_core/db", () => ({ getAuditLogsEnhanced: spies.audit, getPurchaseOrderById: spies.po, addInventoryTransaction: spies.write, getPurchaseItemReviewScopeRows: async () => [], getLegacyPricingBatchReadScopeRows: async () => [] }));
+vi.mock("../_core/db", () => ({ getAuditLogsEnhanced: spies.audit, getPurchaseOrderById: spies.po, addInventoryTransaction: spies.write, getUserIdsByRole: async () => [3, 4], getPurchaseItemReviewScopeRows: async () => [], getLegacyPricingBatchReadScopeRows: async () => [] }));
 const ast = (file: string) => ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
 function expression(file: string, property: string, variable?: string) {
   const source = ast(file); let found = "";
@@ -45,6 +46,7 @@ const api = router({
   audit: router({ list: evaluate(expression("server/routers/system/audit.router.ts", "list"), { ...common, db: { getAuditLogsEnhanced: spies.audit } }) }),
   inventory: router({ addTransaction: evaluate(expression("server/routers/inventory/inventory.router.ts", "addTransaction"), { ...common, db: { addInventoryTransaction: spies.write }, materialExecutionCostsEnabled: () => false }) }),
   users: router({
+    updateRole: evaluate(expression("server/routers/users/users.router.ts", "updateRole"), { ...common, isAssignableRole, ROLE_MERGED_MESSAGE, db: { getUserById: async () => fixtureUser, updateUserRole: spies.write, createAuditLog: async () => {} }, invalidateCache: { users: () => {} } }),
     list: evaluate(expression("server/routers/users/users.router.ts", "list", "usersRouter"), { ...common, db: { getAllUsers: async () => [fixtureUser] }, cacheManager: { getOrCompute: async (_k: unknown, fn: () => unknown) => fn() }, cacheKeys: { users: () => "fixture" }, localizeNamedRecords: (_e: unknown, rows: unknown) => rows }),
     create: evaluate(expression("server/routers/users/users.router.ts", "create"), { ...common, canCreateUserRole, db: { getUserByUsername: async () => null, createLocalUser: spies.write, createAuditLog: async () => {} }, bcrypt: { hash: async () => "hash" }, detectLanguage: async () => "ar", queueTranslation: async () => {}, invalidateCache: { users: () => {} } }),
   }),
@@ -62,6 +64,17 @@ const identity = (role: string, isActive = 1) => ({ id: 3, role, isActive, passw
 function context(role: string, isActive = 1, projected = false): any { const user = identity(role, isActive); return { user: projected ? { ...user, role: "admin" } : user, authenticatedUser: user, req: {}, res: {} }; }
 const caller = (role: string, isActive = 1, projected = false) => api.createCaller(context(role, isActive, projected));
 beforeEach(() => { vi.clearAllMocks(); spies.po.mockResolvedValue({ id: 1, status: "draft", requestedById: 90 }); });
+
+describe("Current role assignment API", () => {
+  it.each(Object.keys(ROLE_CONSOLIDATION))("rejects assigning retired alias %s even for an owner", async role => {
+    await expect(caller("owner").users.updateRole({ userId: 1, role })).rejects.toMatchObject({code:"BAD_REQUEST"});
+    expect(spies.write).not.toHaveBeenCalled();
+  });
+  it.each(ASSIGNABLE_ROLES)("accepts current role %s for an owner", async role => {
+    await expect(caller("owner").users.updateRole({ userId: 1, role })).resolves.toEqual({success:true});
+    expect(spies.write).toHaveBeenCalledWith(1,role);
+  });
+});
 
 describe("Warehouse external handover capability", () => {
   const input = { assignmentId: 10, expectedRevision: 3, operationKey: "warehouse-handover", decision: "external_handover" as const, note: "Test handover", recipientId: 7 };

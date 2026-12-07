@@ -1,14 +1,14 @@
 import { pmv2SlaRules } from "../../../drizzle/schema";
 import { getDb } from "../../_core/db/client";
+import { canonicalRole } from "../../../shared/role-consolidation";
 
 export const PMV2_SLA_ROLE_CATALOG = [
   { roleKey: "team", label: "فريق الصيانة" },
   { roleKey: "technician", label: "الفني" },
   { roleKey: "warehouse", label: "المستودع" },
-  { roleKey: "maintenance_manager", label: "مدير الصيانة" },
-  { roleKey: "purchase_manager", label: "إدارة المشتريات" },
-  { roleKey: "purchase_requester", label: "منشئ طلب الشراء" },
-  { roleKey: "delegate", label: "مندوب المشتريات" },
+  { roleKey: "maintenance_manager", label: "مدير الصيانة العامة" },
+  { roleKey: "purchase_manager", label: "مدير فرع" },
+  { roleKey: "delegate_manager", label: "مندوب المشتريات" },
   { roleKey: "accountant", label: "الحسابات" },
   { roleKey: "senior_management", label: "الإدارة العليا" },
   { roleKey: "ticket_team", label: "قسم البلاغات / الصيانة" },
@@ -93,7 +93,7 @@ export class Pmv2SlaService {
   }
 
   evaluate(roleKey: string | null | undefined, since: string | null | undefined, ruleMap: Map<string, Pmv2SlaRuleView>, now = new Date()) {
-    const rule = roleKey ? ruleMap.get(roleKey) : null;
+    const rule = roleKey ? ruleMap.get(canonicalRole(roleKey)) : null;
     const sinceMs = since ? new Date(since).getTime() : NaN;
     const elapsedMinutes = Number.isFinite(sinceMs) ? Math.max(0, Math.floor((now.getTime() - sinceMs) / 60000)) : null;
     if (!rule || !rule.isActive || rule.slaMinutes == null || rule.slaMinutes <= 0 || elapsedMinutes == null) {
