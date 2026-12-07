@@ -3,6 +3,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { useYourWorkReturn } from "@/hooks/useYourWorkReturn";
 import { trpc } from "@/lib/trpc";
+import { createReportTimestampFormatter } from "@/lib/reportTimestamp";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -151,6 +152,7 @@ export default function SettlementReviewPanel({
 }) {
   const { authenticatedUser: user, isReadOnly } = useAuth();
   const { language } = useTranslation();
+  const formatHistoryTime = createReportTimestampFormatter(language, "medium");
   const tx = (ar: string, en: string, ur: string) =>
     language === "en" ? en : language === "ur" ? ur : ar;
   const stateText = (status: string) =>
@@ -1353,14 +1355,7 @@ export default function SettlementReviewPanel({
                         {actionText(event.action)} — {event.actorName || "—"}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(event.createdAt).toLocaleString(
-                          language === "en"
-                            ? "en-GB"
-                            : language === "ur"
-                              ? "ur-PK"
-                              : "ar-SA-u-ca-gregory",
-                          { timeZone: "Asia/Riyadh" }
-                        )}{" "}
+                        {formatHistoryTime(event.createdAt)}{" "}
                         — {tx("الإصدار", "Version", "نسخہ")} {event.version}
                       </p>
                       <p className="whitespace-pre-wrap">{event.reason}</p>
