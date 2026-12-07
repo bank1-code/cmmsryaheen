@@ -495,7 +495,7 @@ export const approvalsRouter = router({
   })).mutation(async ({ input, ctx }) => {
     await assertLegacyApprovalOutsideUnifiedBundle(await db.getDb(),{batchId:input.batchId});
     if (ctx.user.role === "executive_director") {
-      throw new TRPCError({ code: "FORBIDDEN", message: "المدير التنفيذي لديه صلاحية استعراض فقط" });
+      throw new TRPCError({ code: "FORBIDDEN", message: "المدير العام لديه صلاحية استعراض فقط" });
     }
     const batch = await db.getPOPricingBatchById(input.batchId);
     if (!batch) throw new TRPCError({ code: "NOT_FOUND", message: "دفعة التسعير غير موجودة" });

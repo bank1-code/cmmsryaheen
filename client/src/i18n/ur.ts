@@ -3,7 +3,7 @@ import { purchaseReviewRoleLabels } from "@shared/purchase-review-role-labels";
 
 const ur: TranslationKeys = {
   appName: "مربوط دیکھ بھال انتظامی نظام",
-  appShort: "CMMS",
+  appShort: "ریاحین",
   login: "سائن ان",
   loginDesc: "کنٹرول پینل تک رسائی اور دیکھ بھال کے کاموں کے انتظام کے لیے سائن ان کریں",
   logout: "سائن آؤٹ",
@@ -215,7 +215,7 @@ const ur: TranslationKeys = {
     delegate_manager: "نمائندوں کا مسئول",
     accountant: "اکاؤنٹنگ",
     senior_management: "اعلیٰ انتظامیہ",
-    executive_director: "ایگزیکٹو ڈائریکٹر",
+    executive_director: "جنرل منیجر",
     warehouse: "گودام",
     supervisor: "سپروائزر",
     gate_security: "گیٹ سیکیورٹی",

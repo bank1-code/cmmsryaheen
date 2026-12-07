@@ -337,7 +337,7 @@ export const purchasePackagesRouter = router({
           ? "pending_management"
           : null;
 
-    // لا نضيف «إجراء» لأي دور آخر. المدير التنفيذي استعراض فقط، وبقية
+    // لا نضيف «إجراء» لأي دور آخر. المدير العام استعراض فقط، وبقية
     // الأدوار تستمر على actionableForMe الحالي دون تغيير.
     if (!targetBatchStatus) return { items: [], total: 0 };
 
@@ -821,7 +821,7 @@ export const purchasePackagesRouter = router({
     .mutation(async ({ input, ctx }) => {
       await assertLegacyApprovalOutsideUnifiedBundle(await db.getDb(),{submissionId:input.submissionId});
       if (ctx.user.role === "executive_director") {
-        throw new TRPCError({ code: "FORBIDDEN", message: "المدير التنفيذي لديه صلاحية استعراض فقط" });
+        throw new TRPCError({ code: "FORBIDDEN", message: "المدير العام لديه صلاحية استعراض فقط" });
       }
 
       const submission = await db.getPurchasePackageSubmissionById(input.submissionId);

@@ -197,12 +197,12 @@ describe("Document-center DPB approved PDF, without changing delegate files or w
     const f=fixture();const approved=await approvedBundleSnapshot(f.database,{id:24},f.snapshot,f.signature);
     const h=renderHarness();await h.render(0,11,undefined,undefined,approved);const html=h.html();
     expect(html).not.toContain("اعتمادات الحسابات والإدارة العليا");expect(html).toContain("Frozen accountant");expect(html).not.toContain("Actual manager");expect(html).not.toContain("اعتماد إلكتروني");
-    expect(html).toContain("رئيس الحسابات");expect(html).toContain("الرئيس التنفيذي");
+    expect(html).toContain("رئيس الحسابات");expect(html).toContain("المدير العام");
     expect(html).not.toContain("القسم المستفيد</th>");expect(html).not.toContain("المورد:");
     expect(html.match(/<div class="section-title">الشؤون المالية والإجراءات المحاسبية/g)).toHaveLength(2);
     const body=html.slice(html.indexOf("<body>"));
     expect(body.indexOf("الحسابات</td>")).toBeLessThan(body.indexOf("الشؤون المالية والإجراءات المحاسبية"));
-    expect(body.indexOf("الرئيس التنفيذي")).toBeLessThan(body.indexOf("رقم سند الصرف"));
+    expect(body.indexOf("المدير العام")).toBeLessThan(body.indexOf("رقم سند الصرف"));
     const reviewerRow=body.match(/<tr><td[^>]*>مراجع الطلب<\/td>[\s\S]*?<\/tr>/)?.[0];
     expect(reviewerRow).toContain("Reviewer");expect(reviewerRow).not.toContain("الطلبات:");expect(reviewerRow).not.toContain("PR-");
     const requesterRow=body.match(/<tr><td[^>]*>مقدّم الطلب<\/td>[\s\S]*?<\/tr>/)?.[0];
@@ -244,19 +244,19 @@ describe("Document-center DPB approved PDF, without changing delegate files or w
     expect(html).toContain("Frozen construction reviewer"); expect(html).toContain("Frozen senior reviewer"); expect(html).toContain("Senior actor at accounting stage");
     expect(html).not.toContain("Actual manager"); expect(html.match(/>مراجع الطلب<\/td>/g)).toHaveLength(2);
     expect(html).not.toContain("Senior actor at management stage");
-    expect(html).toContain("الشؤون المالية والإجراءات المحاسبية"); expect(html).toContain("المهندس/ زكري بن عبدالله الزكري");
+    expect(html).toContain("الشؤون المالية والإجراءات المحاسبية"); expect(html).toContain("رياحين");
     expect(JSON.stringify(f.snapshot)).toBe(original);
     fs.mkdirSync("tmp/purchase-item-review/docs", { recursive: true }); fs.writeFileSync("tmp/purchase-item-review/docs/multiple-reviewers-approved.html", html);
   });
-  it("prints only the accounting signature and a fixed bold CEO name with an empty signature cell without changing approval evidence",async()=>{
+  it("prints the accounting signature and a blank general manager name and signature without changing approval evidence",async()=>{
     const f=fixture();const legacy=await approvedBundleSnapshot(f.database,{id:24},f.snapshot,f.signature);
     const approved={...legacy,financialApprovals:[{...legacy.financialApprovals![0],accountingSignature:"data:image/png;base64,accounting-only",accountingAt:"ACCOUNTING-TIMESTAMP",managementName:"Stored actual approver",managementSignature:"data:image/png;base64,stored-ceo-signature",managementAt:"MANAGEMENT-TIMESTAMP"}]};
     const original=JSON.stringify(approved);const h=renderHarness();await h.render(0,11,undefined,undefined,approved);const html=h.html();
     const accountingRow=html.match(/<tr><td[^>]*>الحسابات<\/td>[\s\S]*?<\/tr>/)?.[0];
     expect(accountingRow).toContain("accounting-only");expect(accountingRow).not.toContain("<small");
     expect(html).not.toContain("اعتماد إلكتروني");expect(html).not.toContain("ACCOUNTING-TIMESTAMP");expect(html).not.toContain("MANAGEMENT-TIMESTAMP");
-    const ceoRow=html.match(/<tr[^>]*>\s*<td[^>]*>الرئيس التنفيذي<\/td>[\s\S]*?<\/tr>/)?.[0];
-    expect(ceoRow).toMatch(/<td[^>]*font-weight:bold[^>]*>المهندس\/ زكري بن عبدالله الزكري<\/td>/);
+    const ceoRow=html.match(/<tr[^>]*>\s*<td[^>]*>المدير العام<\/td>[\s\S]*?<\/tr>/)?.[0];
+    expect(ceoRow).toMatch(/<td[^>]*font-weight:bold[^>]*><\/td>/);
     expect(ceoRow).toMatch(/<td[^>]*><\/td>\s*<\/tr>$/);expect(ceoRow).not.toContain("<img");
     expect(html).not.toContain("Stored actual approver");expect(html).not.toContain("stored-ceo-signature");
     expect(JSON.stringify(approved)).toBe(original);

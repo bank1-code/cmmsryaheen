@@ -589,7 +589,7 @@ function fmtSAR(n: number): string {
 // PURCHASE REQUEST PDF EXPORT (SINGLE REQUEST)
 // Rendering engine: Puppeteer (Chromium) via htmlToPdfService
 // Security: scoped to authenticated delegate's own request
-// تصميم: "طلب مشتريات وصرف عهدة مالية" — شركة تولان الدولية
+// تصميم: "طلب مشتريات وصرف عهدة مالية" — رياحين
 // ============================================================
 
 export async function generatePurchaseRequestPDF(
@@ -660,7 +660,7 @@ export async function generatePurchaseRequestPDF(
   const canViewAll = ["admin", "owner", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "purchase_manager", "accountant", "senior_management"].includes(requestingUser?.role || "");
   if (delegateItems.length === 0 && !canViewAll) throw new Error("Access denied: not your request");
 
-  // المندوب لا يحتاج يشوف صفوف اعتماد الحسابات/الرئيس التنفيذي ولا قسم الشؤون المالية
+  // المندوب لا يحتاج يشوف صفوف اعتماد الحسابات/المدير العام ولا قسم الشؤون المالية
   // بنسخته من المستند — هذي أقسام داخلية خاصة بدورة الاعتماد المحاسبي فقط
   const approvedBundleApprovals = bundleSnapshot?.financialApprovals || [];
   const isApprovedBundle = approvedBundleApprovals.length > 0;
@@ -673,7 +673,7 @@ export async function generatePurchaseRequestPDF(
   const sigRowHeight = (isDelegateViewer ? 24 : 21.6) * 0.9 * 0.95;
   // تكبير حجم الخط بنسبة 20% لنسخة الحسابات وما بعدها فقط — بدون أي تأثير على ارتفاع الصفوف
   const FS = (basePt: number) => isDelegateViewer ? basePt : +(basePt * 1.2).toFixed(2);
-  // تخصيصات صف "الرئيس التنفيذي" بس (بدون تأثير على صف "رئيس الحسابات" جنبه)
+  // تخصيصات صف "المدير العام" بس (بدون تأثير على صف "رئيس الحسابات" جنبه)
   const ceoFontSize = +(FS(8.55) * 1.2).toFixed(2);      // +20% فوق حجم خط باقي الجدول
   const ceoRowHeight = +(sigRowHeight * 1.2).toFixed(2); // +20% فوق ارتفاع باقي صفوف الجدول
   const ceoTableMarginBottom = +(8.55 * 0.65).toFixed(2); // تخفيض 35% من الهامش المعياري
@@ -966,8 +966,8 @@ export async function generatePurchaseRequestPDF(
         <tbody>
           <tr><td style="font-weight:bold;background-color:#f7fafc;width:25%;">رئيس الحسابات</td><td style="width:40%;"></td><td style="width:35%;"></td></tr>
           <tr style="height:${ceoRowHeight}px;">
-            <td style="font-weight:bold;background-color:#f7fafc;width:25%;font-size:${ceoFontSize}pt;height:${ceoRowHeight}px;">الرئيس التنفيذي</td>
-            <td style="width:40%;font-weight:bold;font-size:${ceoFontSize}pt;height:${ceoRowHeight}px;">المهندس/ زكري بن عبدالله الزكري</td>
+            <td style="font-weight:bold;background-color:#f7fafc;width:25%;font-size:${ceoFontSize}pt;height:${ceoRowHeight}px;">المدير العام</td>
+            <td style="width:40%;font-weight:bold;font-size:${ceoFontSize}pt;height:${ceoRowHeight}px;"></td>
             <td style="width:35%;height:${ceoRowHeight}px;"></td>
           </tr>
         </tbody>
@@ -983,7 +983,7 @@ export async function generatePurchaseRequestPDF(
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>طلب مشتريات وصرف عهدة مالية - شركة تولان الدولية</title>
+    <title>طلب مشتريات وصرف عهدة مالية - رياحين</title>
     <style>
         *, *::before, *::after { box-sizing: border-box; }
         @page { size: A4; margin: 5mm 12mm; background-color: #fafbfc; }
@@ -1054,7 +1054,7 @@ export async function generatePurchaseRequestPDF(
 <body>
 
     <div class="header-container">
-        <div class="company-name">شركة تولان الدولية</div>
+        <div class="company-name">رياحين</div>
         <div class="doc-title">طلب مشتريات وصرف عهدة مالية</div>
         ${emergencyPurchase ? '<span style="color:#991b1b;border:1px solid #991b1b;border-radius:4px;padding:1px 8px;font-weight:bold;margin-inline-start:6px;">شراء طارئ</span>' : ""}
     </div>
@@ -1173,8 +1173,8 @@ export async function generatePurchaseRequestPDF(
                     <td style="width: 35%;"></td>
                 </tr>
                 <tr style="height: ${ceoRowHeight}px;">
-                    <td style="font-weight: bold; background-color: #f7fafc; width: 25%; font-size: ${ceoFontSize}pt; height: ${ceoRowHeight}px;">الرئيس التنفيذي</td>
-                    <td style="width: 40%; font-size: ${ceoFontSize}pt; height: ${ceoRowHeight}px;">المهندس / زكري بن عبدالله الزكري</td>
+                    <td style="font-weight: bold; background-color: #f7fafc; width: 25%; font-size: ${ceoFontSize}pt; height: ${ceoRowHeight}px;">المدير العام</td>
+                    <td style="width: 40%; font-size: ${ceoFontSize}pt; height: ${ceoRowHeight}px;"></td>
                     <td style="width: 35%; height: ${ceoRowHeight}px;"></td>
                 </tr>
             </tbody>
@@ -1198,7 +1198,7 @@ export async function generatePurchaseRequestPDF(
     ${approvedFinanceHtml}
 
     <div class="footer-note">
-        ملحوظة: أي شرح أو تعليق خارج حقول النموذج لا يُعتمد إلا بتوقيع الرئيس التنفيذي.
+        ملحوظة: أي شرح أو تعليق خارج حقول النموذج لا يُعتمد إلا بتوقيع المدير العام.
     </div>
 
     ${isMultiOrderDoc ? `<script>

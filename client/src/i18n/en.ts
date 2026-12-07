@@ -3,7 +3,7 @@ import { purchaseReviewRoleLabels } from "@shared/purchase-review-role-labels";
 
 const en: TranslationKeys = {
   appName: "Computerized Maintenance Management System",
-  appShort: "CMMS",
+  appShort: "ryaheen",
   login: "Sign In",
   loginDesc: "Sign in to access the control panel and manage maintenance operations",
   logout: "Sign Out",
@@ -215,7 +215,7 @@ const en: TranslationKeys = {
     delegate_manager: "Delegate Manager",
     accountant: "Accounting",
     senior_management: "Senior Management",
-    executive_director: "Executive Director",
+    executive_director: "General Manager",
     warehouse: "Warehouse",
     supervisor: "Supervisor",
     gate_security: "Gate Security",

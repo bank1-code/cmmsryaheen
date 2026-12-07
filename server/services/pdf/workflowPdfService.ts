@@ -13,7 +13,7 @@ export async function generateWorkflowGuidePDF(): Promise<Buffer> {
       margin: 50,
       info: {
         Title: "CMMS Workflow Guide - دليل سير العمل",
-        Author: "نظام CMMS - Tolan",
+        Author: "نظام CMMS - ryaheen",
         Subject: "Workflow Status Transitions Manual",
         Keywords: "CMMS, Maintenance, Workflow, Triage, Gate Security",
       },

@@ -1,6 +1,6 @@
-// CMMS Service Worker - PWA v4 — controlled application updates
-const CACHE_NAME = 'cmms-v4';
-const STATIC_ASSETS = ['/', '/manifest.json', '/favicon.ico'];
+// CMMS Service Worker - PWA v5 — controlled application updates
+const CACHE_NAME = 'cmms-v5-ryaheen';
+const STATIC_ASSETS = ['/', '/manifest.json', '/favicon.ico?v=ryaheen-1'];
 
 // ─── Install: cache static assets ───────────────────────────────────────────
 self.addEventListener('install', (event) => {
@@ -88,7 +88,7 @@ self.addEventListener("push", function (event) {
     payload = { title: "إشعار جديد", body: event.data.text() };
   }
 
-  const title = payload.title || "تولان - نظام الصيانة";
+  const title = payload.title || "رياحين - نظام الصيانة";
   const type = payload.type || "info";
 
   // Vibration patterns based on notification type
@@ -102,8 +102,8 @@ self.addEventListener("push", function (event) {
 
   const options = {
     body: payload.body || "",
-    icon: payload.icon || "/icons/icon-192x192.png",
-    badge: payload.badge || "/icons/icon-96x96.png",
+    icon: payload.icon || "/icons/icon-192x192.png?v=ryaheen-1",
+    badge: payload.badge || "/icons/icon-96x96.png?v=ryaheen-1",
     tag: payload.tag || `cmms-${type}-${Date.now()}`,
     data: {
       url: payload.url || "/notifications",
@@ -123,7 +123,7 @@ self.addEventListener("push", function (event) {
           {
             action: "open",
             title: "فتح",
-            icon: "/icons/icon-96x96.png",
+            icon: "/icons/icon-96x96.png?v=ryaheen-1",
           },
           {
             action: "dismiss",

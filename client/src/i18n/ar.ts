@@ -3,7 +3,7 @@ import { purchaseReviewRoleLabels } from "@shared/purchase-review-role-labels";
 const ar = {
   // App
   appName: "نظام إدارة الصيانة المتكامل",
-  appShort: "CMMS",
+  appShort: "رياحين",
   login: "تسجيل الدخول",
   loginDesc: "قم بتسجيل الدخول للوصول إلى لوحة التحكم وإدارة عمليات الصيانة",
   logout: "تسجيل الخروج",
@@ -216,7 +216,7 @@ const ar = {
     delegate_manager: "مسئول المناديب",
     accountant: "حسابات",
     senior_management: "إدارة عليا",
-    executive_director: "المدير التنفيذي",
+    executive_director: "المدير العام",
     warehouse: "مستودع",
     supervisor: "مشرف",
     gate_security: "حارس البوابة",

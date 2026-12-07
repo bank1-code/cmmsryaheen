@@ -51,7 +51,7 @@ const sameSite: CookieOptions["sameSite"] = isLocal ? "lax" : "strict";
   // تحديد domain فقط إذا كان النطاق خاصاً (وليس نطاقاً عاماً مشتركاً)
   let domain: string | undefined = undefined;
   if (!isLocal && !isPublicSuffix(hostname) && hostname && !hostname.startsWith(".")) {
-    // استخراج النطاق الجذري (مثال: tolanwork.sbs من sub.tolanwork.sbs)
+    // استخراج النطاق الجذري (مثال: example.com من sub.example.com)
     const parts = hostname.split(".");
     if (parts.length >= 2) {
       domain = `.${parts.slice(-2).join(".")}`;

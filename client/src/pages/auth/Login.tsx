@@ -98,9 +98,9 @@ export default function Login() {
               <Wrench className="w-10 h-10 text-primary-foreground" />
             </div>
             <div className="space-y-2">
-              {/* CMMS كعنوان رئيسي بارز */}
+              {/* اسم العميل حسب لغة الواجهة */}
               <div className="flex items-center justify-center">
-                <span className="text-2xl font-black tracking-[0.15em] text-primary">CMMS</span>
+                <span className="text-2xl font-black text-primary">{t.appShort}</span>
               </div>
               {/* اسم النظام */}
               <h1 className="text-sm font-bold tracking-tight whitespace-nowrap">
