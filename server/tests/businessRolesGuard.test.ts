@@ -38,6 +38,10 @@ const evaluate = (code: string, scope: object) => vm.runInNewContext(ts.transpil
 const common = { z, TRPCError, protectedProcedure, inventoryReadProcedure, accountantProcedure, managementProcedure, warehouseProcedure, isDelegateRole, isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE };
 const fixtureUser = { id: 1, name: "Fixture", role: "admin", passwordHash: "fixture-only-secret", signatureUrl: null };
 const api = router({
+  ticketTeamExecution: router({ review: evaluate(expression("server/routers/maintenance-teams/execution.router.ts", "review"), {
+    ...common, id: z.number().int().positive(), command: z.object({ assignmentId: z.number().int().positive(), expectedRevision: z.number().int().nonnegative(), operationKey: z.string().min(1) }),
+    result: (work: () => unknown) => work(), service: () => ({ review: spies.write }),
+  }) }),
   audit: router({ list: evaluate(expression("server/routers/system/audit.router.ts", "list"), { ...common, db: { getAuditLogsEnhanced: spies.audit } }) }),
   inventory: router({ addTransaction: evaluate(expression("server/routers/inventory/inventory.router.ts", "addTransaction"), { ...common, db: { addInventoryTransaction: spies.write }, materialExecutionCostsEnabled: () => false }) }),
   users: router({
@@ -58,6 +62,32 @@ const identity = (role: string, isActive = 1) => ({ id: 3, role, isActive, passw
 function context(role: string, isActive = 1, projected = false): any { const user = identity(role, isActive); return { user: projected ? { ...user, role: "admin" } : user, authenticatedUser: user, req: {}, res: {} }; }
 const caller = (role: string, isActive = 1, projected = false) => api.createCaller(context(role, isActive, projected));
 beforeEach(() => { vi.clearAllMocks(); spies.po.mockResolvedValue({ id: 1, status: "draft", requestedById: 90 }); });
+
+describe("Warehouse external handover capability", () => {
+  const input = { assignmentId: 10, expectedRevision: 3, operationKey: "warehouse-handover", decision: "external_handover" as const, note: "Test handover", recipientId: 7 };
+  it("lets the real warehouse review route reach the existing workflow guard for handover only", async () => {
+    await expect(caller("warehouse").ticketTeamExecution.review(input)).resolves.toBe(1);
+    expect(spies.write).toHaveBeenCalledWith(3, input, "external_handover", "Test handover", 7);
+  });
+  it.each(["approve_result", "approve_external", "return_to_team"])("denies manager decision %s after a successful warehouse handover request", async decision => {
+    await caller("warehouse").ticketTeamExecution.review(input);
+    spies.write.mockClear();
+    await expect(caller("warehouse").ticketTeamExecution.review({ ...input, decision } as any)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(spies.write).not.toHaveBeenCalled();
+  });
+  it.each(["accountant", "senior_management", "food_warehouse_assistant"])("keeps unrelated role %s denied", async role => {
+    await expect(caller(role).ticketTeamExecution.review(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(spies.write).not.toHaveBeenCalled();
+  });
+  it("denies inactive warehouse and cannot elevate its manager decision through a projection", async () => {
+    await expect(caller("warehouse", 0).ticketTeamExecution.review(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller("warehouse", 1, true).ticketTeamExecution.review({ ...input, decision: "approve_result" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(spies.write).not.toHaveBeenCalled();
+  });
+  it.each([undefined, null, {}, {decision: "external_handover.extra"}])("rejects malformed handover input %j before its resolver", input => {
+    expect(() => assertBusinessRpc(identity("warehouse"), "mutation", "ticketTeamExecution.review", input)).toThrow();
+  });
+});
 
 describe.each(BUSINESS_GUARDED_ROLES)("Central enforcement for %s", role => {
   it("rejects actual audit API and unknown APIs before their resolvers", async () => {

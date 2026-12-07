@@ -20,6 +20,8 @@ import { localizeApiError } from "@/i18n/apiError";
 import { useBatchTranslation } from "@/hooks/useContentTranslation";
 import { canWarehouseReprepareExternalAsset } from "@shared/externalMaintenanceWorkflow";
 import { useYourWorkReturn } from "@/hooks/useYourWorkReturn";
+import { createReportTimestampFormatter } from "@/lib/reportTimestamp";
+import { parseExternalTimestamp } from "@shared/externalMaintenanceReturnTime";
 
 // ترتيب مراحل سجل الصيانة الخارجية كما هي مُعرَّفة في shared/externalMaintenanceWorkflow.ts،
 // كل مرحلة مرتبطة (عند توفره) بالحقل الذي يسجّل وقت اكتمالها فعليًا — يُستخدم لرسم الخط الزمني.
@@ -82,13 +84,15 @@ function Pagination({ total, page, setPage }: { total: number; page: number; set
 
 function ExternalMaintenanceTimeline({ job }: { job: any }) {
   const { t, language } = useTranslation();
+  const dateFormatter = new Intl.DateTimeFormat(language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-GB", { timeZone: "Asia/Riyadh", calendar: "gregory" });
   const currentIndex = EXTERNAL_MAINTENANCE_STAGES.findIndex(s => s.key === job.status);
   return (
     <div className="flex items-start gap-1 overflow-x-auto py-2">
       {EXTERNAL_MAINTENANCE_STAGES.map((stage, i) => {
         const done = currentIndex > i;
         const isCurrent = i === currentIndex;
-        const ts = stage.tsField ? job[stage.tsField] : null;
+        const rawTimestamp = stage.tsField ? job[stage.tsField] : null;
+        const ts = rawTimestamp ? parseExternalTimestamp(rawTimestamp) : null;
         return (
           <div key={stage.key} className="flex items-start gap-1 flex-1 min-w-[86px]">
             <div className={`flex flex-col items-center gap-1 w-full ${done || isCurrent ? "text-primary" : "text-muted-foreground/40"}`}>
@@ -100,7 +104,7 @@ function ExternalMaintenanceTimeline({ job }: { job: any }) {
               </div>
               <span className="text-[10px] font-medium text-center leading-tight">{(t.workflow.purchase as any)[stage.labelKey]}</span>
               {ts && (done || isCurrent) && (
-                <span className="text-[9px] text-muted-foreground">{new Date(ts).toLocaleDateString(language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-GB")}</span>
+                <span className="text-[9px] text-muted-foreground">{dateFormatter.format(ts)}</span>
               )}
             </div>
             {i < EXTERNAL_MAINTENANCE_STAGES.length - 1 && (
@@ -464,7 +468,7 @@ export default function ExternalMaintenanceWarehouseTab() {
   };
   const detailRow = detailsRow ? localizeExternalRow(detailsRow) : null;
   const detailJob = detailRow?.job || {};
-  const dateTime = (value: any) => value ? new Date(value).toLocaleString(language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-GB", { timeZone: "Asia/Riyadh" }) : "—";
+  const dateTime = createReportTimestampFormatter(language, "medium");
   const detailFields = detailRow ? [
     [routeText("رقم البلاغ", "Ticket number", "ٹکٹ نمبر"), detailRow.ticketNumber],
     [routeText("عنوان البلاغ", "Ticket title", "ٹکٹ کا عنوان"), detailRow.ticketTitle],
@@ -574,25 +578,25 @@ export default function ExternalMaintenanceWarehouseTab() {
       </div>
 
       <Tabs value={selectedTab} onValueChange={setSelectedTab}>
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="preparation" className="gap-1.5">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 lg:grid-cols-4">
+          <TabsTrigger value="preparation" className="gap-1.5 whitespace-normal">
             <PackageCheck className="w-4 h-4"/>
-            <span className="hidden sm:inline">{t.workflow.purchase.tabWaitingPreparation}</span>
+            <span>{t.workflow.purchase.tabWaitingPreparation}</span>
             {waitingPreparation.length > 0 && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">{waitingPreparation.length}</Badge>}
           </TabsTrigger>
-          <TabsTrigger value="receipt" className="gap-1.5">
+          <TabsTrigger value="receipt" className="gap-1.5 whitespace-normal">
             <PackageCheck className="w-4 h-4"/>
-            <span className="hidden sm:inline">{t.workflow.purchase.tabWaitingReceipt}</span>
+            <span>{t.workflow.purchase.tabWaitingReceipt}</span>
             {waitingReceipt.length > 0 && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">{waitingReceipt.length}</Badge>}
           </TabsTrigger>
-          <TabsTrigger value="handover" className="gap-1.5">
+          <TabsTrigger value="handover" className="gap-1.5 whitespace-normal">
             <Send className="w-4 h-4"/>
-            <span className="hidden sm:inline">{t.workflow.purchase.tabWaitingHandover}</span>
+            <span>{t.workflow.purchase.tabWaitingHandover}</span>
             {waitingHandover.length > 0 && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">{waitingHandover.length}</Badge>}
           </TabsTrigger>
-          <TabsTrigger value="monitoring" className="gap-1.5">
+          <TabsTrigger value="monitoring" className="gap-1.5 whitespace-normal">
             <FileText className="w-4 h-4"/>
-            <span className="hidden sm:inline">{t.workflow.purchase.tabPathCMonitoring}</span>
+            <span>{t.workflow.purchase.tabPathCMonitoring}</span>
             {monitoring.length > 0 && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{monitoring.length}</Badge>}
           </TabsTrigger>
         </TabsList>
@@ -647,7 +651,7 @@ export default function ExternalMaintenanceWarehouseTab() {
               <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="font-semibold">{row.ticketNumber} — {(externalJobTranslations[Number(row.job.id)]?.assetName || row.job.assetName)}</div>
-                  <div className="text-xs text-muted-foreground mt-1">{t.workflow.purchase.returnedBy}: {row.job.gateEntryCarrierName || "—"} · {t.workflow.purchase.gateEntryApproval}: {row.job.gateEntryApprovedAt ? new Date(row.job.gateEntryApprovedAt).toLocaleString(language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-GB") : "—"}</div>
+                  <div className="text-xs text-muted-foreground mt-1">{t.workflow.purchase.returnedBy}: {row.job.gateEntryCarrierName || "—"} · {t.workflow.purchase.gateEntryApproval}: {dateTime(row.job.gateEntryApprovedAt)}</div>
                 </div>
                 {readOnly ? <Button variant="outline" onClick={event => { event.stopPropagation(); setDetailsRow(row); }}>{routeText("التفاصيل", "Details", "تفصیلات")}</Button> : <Button onClick={() => { setReceiveRow(row); setReceiveForm({ assetAfterReturnPhotoUrl: "", returnCondition: "", workshopReportUrl: "", notes: "" }); }} className="gap-2"><PackageCheck className="w-4 h-4"/> {t.workflow.purchase.receiveAsset}</Button>}
               </CardContent>

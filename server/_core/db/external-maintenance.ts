@@ -580,7 +580,7 @@ export async function handoverExternalMaintenanceAsset(input: {
     let assignedTechnicianId = item?.assignedToId ?? ticket?.assignedToId;
     // Choosing an outside technician changes custody only, never the ticket's team assignment.
     let outsideTeamHandover = false;
-    let outsideTeamAssignment: { id: number; stage: string; revision: number } | null = null;
+    let handoverTeamAssignment: { id: number; stage: string; revision: number } | null = null;
     if (ticket?.workflowModel === "sub_ticket" && item) {
       const [teamRows] = await tx.execute(sql`SELECT a.id,a.teamId,a.stage,a.revision FROM ticket_team_assignments a WHERE a.ticketId=${ticket.id} AND a.ticketItemId=${item.id} FOR UPDATE`);
       if (teamRows.length) {
@@ -588,12 +588,12 @@ export async function handoverExternalMaintenanceAsset(input: {
         const [members] = await tx.execute(sql`SELECT u.id FROM maintenance_team_members m INNER JOIN maintenance_teams t ON t.id=m.teamId INNER JOIN users u ON u.id=m.userId WHERE m.teamId=${Number(teamRows[0].teamId)} AND m.userId=${input.actualRecipientId} AND m.isActive=1 AND t.isActive=1 AND u.isActive=1 AND u.role='technician' FOR UPDATE`);
         outsideTeamHandover = members.length === 0;
         if (outsideTeamHandover && !input.confirmOutsideTeam) throw new Error("EXTERNAL_HANDOVER_OUTSIDE_TEAM_CONFIRMATION_REQUIRED");
-        if (outsideTeamHandover && !existingTx) {
+        if (!existingTx) {
           const assignment = teamRows[0];
           if (assignment.stage !== "external_in_progress" || !Number.isSafeInteger(Number(assignment.revision)) || Number(assignment.revision) < 0) {
             throw new Error("EXTERNAL_HANDOVER_TEAM_CONFLICT");
           }
-          outsideTeamAssignment = { id: Number(assignment.id), stage: assignment.stage, revision: Number(assignment.revision) };
+          handoverTeamAssignment = { id: Number(assignment.id), stage: assignment.stage, revision: Number(assignment.revision) };
         }
         assignedTechnicianId = input.actualRecipientId;
       }
@@ -638,13 +638,13 @@ export async function handoverExternalMaintenanceAsset(input: {
       }
     }
 
-    // An outside custodian cannot acknowledge the team's handover. Advance the same
-    // assignment here so its existing members can resume reinstalling without changing membership.
+    // Every standalone warehouse handover opens reinstallation for the assigned team,
+    // whether custody goes to an existing member or a confirmed outside technician.
     // The team-window writer handles its own revision/action when existingTx is supplied.
-    if (outsideTeamAssignment) {
-      const a = outsideTeamAssignment;
+    if (handoverTeamAssignment) {
+      const a = handoverTeamAssignment;
       const revision = a.revision + 1;
-      const note = `تأكيد تسليم الأصل إلى الفني #${input.actualRecipientId} خارج الفريق؛ إعادة التركيب للفريق المسند`;
+      const note = `تأكيد تسليم الأصل إلى الفني #${input.actualRecipientId}${outsideTeamHandover ? " خارج الفريق" : " من الفريق"}؛ إعادة التركيب للفريق المسند`;
       const [changed] = await tx.execute(sql`UPDATE ticket_team_assignments SET stage='reinstall_required',revision=${revision} WHERE id=${a.id} AND revision=${a.revision} AND stage='external_in_progress'`);
       if (Number(changed?.affectedRows) !== 1) throw new Error("EXTERNAL_HANDOVER_TEAM_CONFLICT");
       await tx.execute(sql`INSERT INTO ticket_team_actions (assignmentId,actorId,kind,note,revision,operationKey) VALUES (${a.id},${input.warehouseUserId},'external_handover',${note},${revision},${`external-warehouse-handover:${job.id}`})`);

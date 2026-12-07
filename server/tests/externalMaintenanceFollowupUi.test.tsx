@@ -44,7 +44,7 @@ beforeEach(() => { state.actor = { id: 7, role: "delegate", isActive: 1 }; state
 
 describe("External followup card and authorized read UI", () => {
   it.each(Object.values(APP_ROLE))("uses actual active role instead of owner projection: %s", role => {
-    const allowed = ["delegate", "delegate_manager", "warehouse", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "senior_management", "admin", "owner"].includes(role);
+    const allowed = ["delegate", "delegate_manager", "warehouse", "maintenance_manager", "general_maintenance_manager", "senior_management", "admin", "owner"].includes(role);
     state.actor.role = role;
     expect(canViewExternalFollowup(state.actor)).toBe(allowed);
     const html = render();

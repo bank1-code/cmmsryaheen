@@ -147,7 +147,8 @@ const warehouseMutations = [
   "transfers.resolveLot", "transfers.createBatch", "disposal.resolveLot", "disposal.create",
   ...paths("purchaseOrders", "confirmDeliveryToRequester incrementPrintCount confirmDeliveryToWarehouse deliverInventoryItem"),
   ...paths("operationalIssues", "addToPurchaseDraft approve issue returnMaterial createPrepared issuePrepared"),
-  ...paths("ticketTeamExecution", "prepareSupply issue transferFromForm request resolve provide purchaseReceipt returnMaterial"),
+  // The server input guard restricts review to external_handover for warehouse.
+  ...paths("ticketTeamExecution", "prepareSupply issue transferFromForm request resolve provide purchaseReceipt returnMaterial review"),
   ...paths("pmv2.warehouse", "resolveMaterialIdentity prepareTransferHandoff preparePurchaseHandoff linkPurchaseOrder linkConfirmedTransfers issueReadyRequirement linkConfirmedDelivery confirmPendingReturn"),
   "pscmFulfillment.issue",
   ...paths("catalog.nodes", "create update"),

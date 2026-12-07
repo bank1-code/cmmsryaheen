@@ -332,16 +332,18 @@ describe("External reinstall handover confirms an outside-team technician withou
     f.insert("external_maintenance_jobs", { id: 70, ticketId: 10, ticketItemId: 11, purchaseOrderId: 80, status: "waiting_technician_handover", assignedTechnicianId: 7 });
   });
 
-  it("hands over to an active member directly and retains the existing handover/status flow", async () => {
+  it("hands over to an active member and atomically opens the assigned team's reinstall stage", async () => {
     const result = await handover();
     expect(result).toMatchObject({ outsideTeamHandover: false, handoverDocumentNumber: expect.stringMatching(/^EXT-HND-/) });
     expect(jobRow(70)).toMatchObject({ status: "delivered_for_reinstall", assignedTechnicianId: 7, actualRecipientId: 7, handoverById: 1 });
     expect(f.memory.prepare("SELECT status,deliveredToId,deliveredQuantity FROM purchase_order_items WHERE id=81").get()).toEqual({ status: "delivered_to_requester", deliveredToId: 7, deliveredQuantity: 1 });
     expect(f.memory.prepare("SELECT status FROM tickets WHERE id=10").get()).toEqual({ status: "received_warehouse" });
     expect(count("ticket_status_history")).toBe(1);
-    expect(count("ticket_team_actions")).toBe(0);
-    expect(count("audit_logs")).toBe(0);
-    assignmentUnchanged();
+    expect(f.memory.prepare("SELECT assignmentId,actorId,kind,revision FROM ticket_team_actions").all()).toEqual([{ assignmentId: 300, actorId: 1, kind: "external_handover", revision: 4 }]);
+    expect(count("audit_logs")).toBe(1);
+    assignmentUnchanged("reinstall_required", 4);
+    await expect(handover()).rejects.toThrow("EXTERNAL_JOB_INVALID_HANDOVER_STAGE");
+    expect(count("ticket_team_actions")).toBe(1);
   });
 
   it("requires explicit confirmation for an outside technician and leaves all state unchanged when cancelled", async () => {
@@ -424,9 +426,9 @@ describe("External reinstall handover confirms an outside-team technician withou
     expect(f.memory.prepare("SELECT revision FROM ticket_team_actions").get()).toEqual({ revision: 15 });
   });
 
-  it("does not bridge a confirmed handover over an incompatible team workflow stage", async () => {
+  it.each([7, 8])("does not bridge recipient %s over an incompatible team workflow stage", async recipientId => {
     f.memory.exec("UPDATE ticket_team_assignments SET stage='awaiting_review' WHERE id=300");
-    await expect(handover(8, true)).rejects.toThrow("EXTERNAL_HANDOVER_TEAM_CONFLICT");
+    await expect(handover(recipientId, true)).rejects.toThrow("EXTERNAL_HANDOVER_TEAM_CONFLICT");
     unchanged(); assignmentUnchanged("awaiting_review");
   });
 
@@ -461,9 +463,9 @@ describe("External reinstall handover confirms an outside-team technician withou
     expect(f.memory.prepare("SELECT userId FROM maintenance_team_members WHERE teamId=200 AND isActive=1").all()).toEqual([{ userId: 7 }]);
   });
 
-  it("rolls custody, purchase status and team revision back when the bridge action cannot be saved", async () => {
+  it.each([7, 8])("rolls recipient %s custody, purchase status and team revision back when the bridge action cannot be saved", async recipientId => {
     f.memory.exec("CREATE TRIGGER fail_handover_team_action BEFORE INSERT ON ticket_team_actions BEGIN SELECT RAISE(ABORT,'team action unavailable'); END");
-    await expect(handover(8, true)).rejects.toThrow();
+    await expect(handover(recipientId, true)).rejects.toThrow();
     unchanged(); assignmentUnchanged();
   });
 
