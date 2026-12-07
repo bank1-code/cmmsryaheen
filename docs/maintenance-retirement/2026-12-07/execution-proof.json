@@ -1,0 +1,31 @@
+{
+  "commit": "3b57185485b5e714b89566f16578f05a7cb750ec",
+  "database": "cmms",
+  "waitedSeconds": 359,
+  "dropCompleted": true,
+  "droppedTables": [
+    "pm_checklist_items",
+    "pm_execution_results",
+    "pm_execution_sessions",
+    "pm_jobs",
+    "pm_main_plans",
+    "pm_material_request_items",
+    "pm_material_requests",
+    "pm_sub_plan_checklist_items",
+    "pm_sub_plans",
+    "pm_work_order_branches",
+    "pm_work_orders",
+    "preventive_plans"
+  ],
+  "foreignKeyChecks": 1,
+  "tableCountBefore": 192,
+  "tableCountAfter": 180,
+  "remainingForeignKeys": 85,
+  "pmv2TablesProtected": 25,
+  "pmv2RowsAtBackup": 35,
+  "unrelatedTablesLost": [],
+  "newForeignKeyOrphans": [],
+  "protectedDataChanged": [],
+  "verifiedAfterBrowser": true,
+  "scope": "Table retirement and scoped owner browser acceptance; full role/workflow acceptance remains open."
+}
