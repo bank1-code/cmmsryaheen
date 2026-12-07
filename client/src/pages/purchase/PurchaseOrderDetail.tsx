@@ -42,6 +42,7 @@ import { EntityTranslatedText } from "@/components/i18n/EntityTranslatedText";
 import { localizeApiError } from "@/i18n/apiError";
 import { getLocalizedCatalogUnitName } from "@/i18n/catalogMasterData";
 import { formatAvailableDuration, formatDateOnly, getAvailableCalendarDays } from "@/lib/purchaseItemTiming";
+import { createReportTimestampFormatter } from "@/lib/reportTimestamp";
 import { formatPurchaseSubmissionTime } from "@shared/purchaseSubmissionTime";
 import { canOpenApprovalPdf, approvalPdfNotice } from "@/lib/approvalPdfAccess";
 
@@ -126,6 +127,7 @@ export default function PurchaseOrderDetail() {
   const { getField } = useTranslatedField();
   const { getPOStatusLabel, getPOItemStatusLabel } = useStaticLabels();
   const locale = language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-US";
+  const formatEventTime = createReportTimestampFormatter(language, "medium");
   const currency = t.common.currency;
   const poId = parseInt(params?.id || "0");
   const utils = trpc.useUtils();
@@ -1264,7 +1266,7 @@ const visibleItems = useMemo(() => {
           {t.workflow.purchase.reason}: <strong>{getItemWorkflowField(item, "delegateChangeReason") || t.workflow.purchase.reasonNotProvided}</strong>
         </p>
         <p className="text-[11px] text-blue-600">
-          {t.workflow.purchase.requestDate}: {new Date(item.delegateChangeRequestedAt).toLocaleString(locale)}
+          {t.workflow.purchase.requestDate}: {formatEventTime(item.delegateChangeRequestedAt)}
         </p>
       </div>
       {!canManageThisDelegateChange && (
@@ -1752,7 +1754,7 @@ const visibleItems = useMemo(() => {
                             <span className="text-[11px] font-bold">{comment.userName}</span>
                             <Badge variant="outline" className="text-[9px] py-0 h-3.5">{comment.userRole}</Badge>
                           </div>
-                          <span className="text-[10px] text-muted-foreground">{new Date(comment.createdAt).toLocaleString(locale)}</span>
+                          <span className="text-[10px] text-muted-foreground">{formatEventTime(comment.createdAt)}</span>
                         </div>
                         <EntityTranslatedText
                           as="p"
@@ -2266,7 +2268,7 @@ const visibleItems = useMemo(() => {
                       {comment.actionType === "return_for_revision" && <Badge className="bg-rose-100 text-rose-700 text-[10px] py-0 h-4">{t.purchaseOrders.returnForRevision}</Badge>}
                       {comment.actionType === "resubmitted" && <Badge className="bg-blue-100 text-blue-700 text-[10px] py-0 h-4">{t.purchaseOrders.resubmit}</Badge>}
                     </div>
-                    <span className="text-[10px] text-muted-foreground">{new Date(comment.createdAt).toLocaleString(locale)}</span>
+                    <span className="text-[10px] text-muted-foreground">{formatEventTime(comment.createdAt)}</span>
                   </div>
                   <EntityTranslatedText
                     as="p"

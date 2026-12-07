@@ -6,6 +6,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { pricingBundleText } from "@/i18n/pricingBundles";
+import { createReportTimestampFormatter } from "@/lib/reportTimestamp";
 import { canReadPricingBundles } from "@shared/delegate-pricing-bundles";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,7 @@ export default function DelegatePricingBundles() {
 }
 export function PricingBundlesContent() {
   const { user } = useAuth(); const { language, t } = useTranslation(); const text = pricingBundleText[language]; const utils = trpc.useUtils();
+  const formatEventTime = createReportTimestampFormatter(language, "medium");
   const [selected, setSelected] = useState<number | null>(null); const [categorySort, setCategorySort] = useState(false);
   const [listMode, setListMode] = useState<"open" | "archive" | null>(null);
   const list = trpc.delegatePricingBundles.list.useQuery();
@@ -59,7 +61,7 @@ export function PricingBundlesContent() {
   if (list.isLoading) return <p>{text.load}</p>;
   if (list.error) return <p role="alert">{list.error.message}</p>;
   return <div className="space-y-4"><div className="flex gap-2">{(["open", "archive"] as const).map(value => <Button key={value} disabled={busy} variant={mode === value ? "default" : "outline"} onClick={() => { setListMode(value); setSelected(list.data?.find(entry => value === "open" ? entry.status === "open" : entry.status !== "open")?.id ?? null); }}>{value === "open" ? text.openBundles : text.archiveList}</Button>)}</div><PricingBundleRows entries={visibleEntries} selectedId={selectedId} disabled={busy} onSelect={setSelected} />
-    {!selectedId ? <p>{text.empty}</p> : detail.error ? <p role="alert">{detail.error.message}</p> : !bundle ? <p>{text.load}</p> : <Card><CardHeader className="px-4 sm:px-6"><CardTitle className="flex flex-wrap items-center gap-2"><bdi>{bundle.bundleNumber}</bdi>{emergencyPurchase && <Badge variant="destructive">{text.emergency}</Badge>}<span>— {emergencyPurchase && bundle.status === "sent" ? text.emergencyReleased : text[bundle.status as "open" | "sent" | "archived"]}</span></CardTitle><p>{text.delegate}: {bundle.delegateName} · {text.created}: {new Date(bundle.createdAt).toLocaleString(language, { timeZone: "Asia/Riyadh" })}</p><p>{text.count}: {items.length}/20 · {text.total}: {fmt(bundle.total)} SAR</p></CardHeader><CardContent className="space-y-4 px-4 sm:px-6">
+    {!selectedId ? <p>{text.empty}</p> : detail.error ? <p role="alert">{detail.error.message}</p> : !bundle ? <p>{text.load}</p> : <Card><CardHeader className="px-4 sm:px-6"><CardTitle className="flex flex-wrap items-center gap-2"><bdi>{bundle.bundleNumber}</bdi>{emergencyPurchase && <Badge variant="destructive">{text.emergency}</Badge>}<span>— {emergencyPurchase && bundle.status === "sent" ? text.emergencyReleased : text[bundle.status as "open" | "sent" | "archived"]}</span></CardTitle><p>{text.delegate}: {bundle.delegateName} · {text.created}: {formatEventTime(bundle.createdAt)}</p><p>{text.count}: {items.length}/20 · {text.total}: {fmt(bundle.total)} SAR</p></CardHeader><CardContent className="space-y-4 px-4 sm:px-6">
       <Button size="sm" variant="outline" onClick={() => setCategorySort(value => !value)}>{text.sort}{categorySort ? " ✓" : ""}</Button>
       {items.length === 0 ? <p>{text.emptyItems}</p> : (
         <PricingBundleItems
