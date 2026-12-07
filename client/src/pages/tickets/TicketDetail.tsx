@@ -58,6 +58,7 @@ import { EntityTranslatedText } from "@/components/i18n/EntityTranslatedText";
 import { localizeApiError } from "@/i18n/apiError";
 import { localizeTicketTimelineSystemText } from "@/i18n/ticketTimelineUi";
 import { formatTicketMaterialsUsed } from "@/lib/ticketMaterialsUsed";
+import { createReportTimestampFormatter } from "@/lib/reportTimestamp";
 
 // ── مشغّل فيديو للمرفقات ──
 // بعض المتصفحات (تحديداً Safari على آيفون) لا تدعم صيغة WebM إطلاقاً،
@@ -118,6 +119,7 @@ function TicketDetailContent({ ticketId, onBack }: { ticketId: number; onBack?: 
   const { getStatusLabel, getPriorityLabel, getCategoryLabel, getPOStatusLabel } = useStaticLabels();
 const locale = language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-US";
 const currency = language === "en" ? "SAR" : "ر.س";
+const formatTimestamp = createReportTimestampFormatter(language, "medium");
 
 const { data: ticket, isLoading, refetch } = trpc.tickets.getById.useQuery({ id: ticketId }, { enabled: !!ticketId });
 const { data: parentTicket } = trpc.tickets.getById.useQuery(
@@ -1445,8 +1447,8 @@ const { getField } = useResolvedTranslation(
                       <div>
                         <p className="text-sm font-medium">{po.poNumber}</p>
                         <p className="text-xs text-muted-foreground">
-                          {po.totalEstimatedCost ? `${t.purchaseOrders.totalEstimated}: ${Number(po.totalEstimatedCost).toLocaleString(locale)} ${currency}` : t.common.loading}
-                          {po.totalActualCost ? ` | ${t.purchaseOrders.totalActual}: ${Number(po.totalActualCost).toLocaleString(locale)} ${currency}` : ""}
+                          {t.purchaseOrders.totalEstimated}: {po.totalEstimatedCost != null ? `${Number(po.totalEstimatedCost).toLocaleString(locale)} ${currency}` : "—"}
+                          {po.totalActualCost != null ? ` | ${t.purchaseOrders.totalActual}: ${Number(po.totalActualCost).toLocaleString(locale)} ${currency}` : ""}
                         </p>
                       </div>
                     </div>
@@ -1920,7 +1922,7 @@ const { getField } = useResolvedTranslation(
                               <span className="font-semibold">{t.workflow.ticket.returnReasonLabel}</span>{" "}<EntityTranslatedText entityType="INSPECTION_RESULT" entityId={r.id} field="returnReason" original={r.returnReason} />
                             </div>
                           )}
-                          <div className="text-gray-400 text-xs">{r.createdAt ? new Date(r.createdAt).toLocaleString(locale) : ""}</div>
+                          <div className="text-gray-400 text-xs">{r.createdAt ? formatTimestamp(r.createdAt) : ""}</div>
                         </div>
                       );
                     })}
@@ -2311,7 +2313,7 @@ const { getField } = useResolvedTranslation(
                         <div className="pb-3">
                           <p className="font-medium">{getStatusLabel(h.toStatus)}</p>
                           <p className="text-xs text-muted-foreground">
-                            {changedBy?.name || "-"} — {new Date(h.createdAt).toLocaleString(locale)}
+                            {changedBy?.name || "-"} — {formatTimestamp(h.createdAt)}
                           </p>
                           {h.notes && (
                             <p className="text-xs text-muted-foreground mt-0.5 bg-muted/50 rounded p-1.5 whitespace-pre-wrap" dir="auto">
