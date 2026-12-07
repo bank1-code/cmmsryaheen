@@ -4,7 +4,6 @@ import { isOwnerAdminOnlyHttpPath } from "../../shared/restricted-module-policy"
 import { protectedProcedure, router } from "../_core/trpc";
 
 const roles = Object.values(APP_ROLE);
-const allowed = new Set([APP_ROLE.OWNER, APP_ROLE.ADMIN]);
 const pagePaths = [
   "/preventive",
   "/preventive/7",
@@ -12,9 +11,9 @@ const pagePaths = [
   "/reports/preventive",
 ];
 
-describe("owner/admin-only legacy modules", () => {
+describe("removed legacy maintenance modules", () => {
   it.each(roles)("enforces direct page access for %s", role => {
-    for (const path of pagePaths) expect(canRoleAccessPath(role, path), `${role}:${path}`).toBe(allowed.has(role as any));
+    for (const path of pagePaths) expect(canRoleAccessPath(role, path), `${role}:${path}`).toBe(false);
   });
 
   it.each(roles)("enforces the remaining Preventive RPC access for %s", async role => {
@@ -23,12 +22,8 @@ describe("owner/admin-only legacy modules", () => {
       preventive: router({ listPlans: protectedProcedure.query(preventiveResolver) }),
     });
     const caller = api.createCaller({ user: { id: 1, role, isActive: 1 } } as any);
-    if (allowed.has(role as any)) {
-      await expect(caller.preventive.listPlans()).resolves.toBe("preventive");
-    } else {
-      await expect(caller.preventive.listPlans()).rejects.toMatchObject({ code: "FORBIDDEN" });
-      expect(preventiveResolver).not.toHaveBeenCalled();
-    }
+    await expect(caller.preventive.listPlans()).rejects.toMatchObject({ code: role === APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER ? "FORBIDDEN" : "NOT_FOUND" });
+    expect(preventiveResolver).not.toHaveBeenCalled();
   });
 
   it("does not change PM V2 page or RPC namespaces", async () => {

@@ -1,5 +1,6 @@
 import { canAccessYourWork, YOUR_WORK_PATH } from "./your-work";
 import { isRetiredConstructionRole, retiredConstructionRpcAllowed } from "./construction-retirement";
+import { isRetiredLegacyMaintenancePage, isRetiredLegacyMaintenanceRpc } from "./legacy-maintenance-retirement";
 /** Central capability boundary for the reviewed business roles.
  * Exact path/type grants are deliberately additive to existing ownership,
  * document-stage and module guards. They never substitute a more powerful role.
@@ -56,10 +57,9 @@ const costQueries = ["materialCosts.status", "materialCosts.report", "reports.co
 const managementQueries = [
   ...paths("tickets", "list listPaginated inboxCounts getById executionReferences items myItemsForTickets history getConfirmation departmentPlan"),
   "inspectionResults.listByTicket", "inspectionResults.dashboardStats",
-  ...paths("reports", "ticketsByStatus ticketsByCategory ticketsByPriority costComparison monthlySummary technicianPerformance externalTechnicianPerformance purchaseCycleReport maintenanceCycleReport sectionReport technicianMonthlyReport"),
-  ...paths("maintenanceReports", "technicianPerformance sectionReport technicianMonthlyReport maintenanceCycleReport"),
+  ...paths("reports", "ticketsByStatus ticketsByCategory ticketsByPriority costComparison monthlySummary technicianPerformance externalTechnicianPerformance purchaseCycleReport maintenanceCycleReport sectionReport"),
+  ...paths("maintenanceReports", "technicianPerformance sectionReport maintenanceCycleReport"),
   ...paths("analytics", "ticketsByStatus ticketsByCategory ticketsByPriority monthlySummary costComparison"),
-  "preventive.getReport", "preventive.getDetectionRateReport", "preventive.getAssetInspectionHistory", "preventive.listWorkOrders",
   "kpi.getTicketTimelines", "kpi.getPOTimelines",
 ];
 const managementMutations = ["tickets.create", "tickets.createTicket", "tickets.update", "tickets.submitForTriage", "tickets.confirmCompletion", "improvementIdeas.decide", "ai.analyze"];
@@ -173,6 +173,7 @@ export const BUSINESS_ROLE_CAPABILITIES: Record<BusinessRole, { query: readonly 
 };
 
 export function businessRpcAllowed(user: BusinessIdentity | null | undefined, type: string, path: string): boolean {
+  if (isRetiredLegacyMaintenanceRpc(path)) return false;
   if (!retiredConstructionRpcAllowed(user?.role, type, path)) return false;
   if (type === "query" && path === "system.catalogMode") return true; // public, no account/business data
   if ((EXTERNAL_FOLLOWUP_QUERIES as readonly string[]).includes(path)) return externalFollowupRpcAllowed(user, type, path);
@@ -187,8 +188,9 @@ const commonPages = new Set(["/", "/notifications", "/improvement-ideas", "/purc
   "/inventory/reports/stock-balance", "/inventory/reports/movements", "/inventory/reports/valuation", "/inventory/reports/analytics"]);
 const warehousePages = new Set(["/inventory", "/inventory-operations", "/warehouse/receive-v2", "/warehouse/return", "/warehouse/returns", "/warehouse/transfer", "/warehouse/issue", "/warehouses", "/purchase-cycle", "/external-maintenance", "/item-tracker", "/users", "/catalog", "/operational-issues", "/maintenance-team-tickets", "/scheduled-maintenance/warehouse-requests"]);
 const warehouseOversightPages = new Set(["/external-maintenance", "/inventory", "/inventory-operations", "/warehouse/returns", "/warehouse/transfer", "/warehouse/issue", "/warehouses", "/item-tracker", "/scheduled-maintenance/warehouse-requests"]);
-const managementPages = new Set(["/tickets", "/tickets/inbox", "/tickets/new", "/reports", "/reports/technicians", "/reports/purchase-cycle", "/reports/maintenance-cycle", "/reports/section-report", "/reports/preventive", "/inspection-dashboard", "/ai-assistant"]);
+const managementPages = new Set(["/tickets", "/tickets/inbox", "/tickets/new", "/reports", "/reports/technicians", "/reports/purchase-cycle", "/reports/maintenance-cycle", "/reports/section-report", "/inspection-dashboard", "/ai-assistant"]);
 export function businessPageAllowed(role: BusinessRole, rawPath: string): boolean {
+  if (isRetiredLegacyMaintenancePage(rawPath)) return false;
   const path = rawPath.split(/[?#]/, 1)[0] || "/";
   if (path === YOUR_WORK_PATH) return canAccessYourWork(role);
   if (path === RETURNS_CENTER_PATH) return canAccessReturnsCenter(role);

@@ -134,7 +134,6 @@ async function authorizeParents(source: BusinessTranslationPort, user: BusinessI
   for (const id of ids) await source.authorize(user, kind, id);
 }
 const referenceTypes = new Set(["USER", "SITE", "SECTION", "ASSET", "CENTER_CATEGORY", "ASSET_CATEGORY", "INVENTORY"]);
-const legacyReportTypes = new Set(["PM_PLAN", "PM_WORK_ORDER", "PM_RESULT", "PM_SESSION", "PM_CHECKLIST"]);
 
 /** Match the chosen parser, and authorize every parent before reading any text. */
 export async function assertBusinessTranslationAccess(user: BusinessIdentity, raw: unknown, mode: "single" | "batch", source = port) {
@@ -146,7 +145,6 @@ export async function assertBusinessTranslationAccess(user: BusinessIdentity, ra
   const ids = Array.from(new Set(values)) as number[];
   if (referenceTypes.has(type)) return;
   if (["DELIVERY_DOCUMENT", "RETURN_DOCUMENT"].includes(type) && user.role !== "accountant") return;
-  if (legacyReportTypes.has(type) && ["senior_management", "executive_director"].includes(user.role)) return;
   const kind = type === "PO" ? "po" : type === "TICKET" ? "ticket" : type === "PO_PACKAGE" ? "package" : null;
   if (kind) return authorizeParents(source, user, kind, ids);
   if (!Object.hasOwn(parentTables, type)) throw denied();

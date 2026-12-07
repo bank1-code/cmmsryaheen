@@ -55,14 +55,12 @@ import ItemTracker from "@/pages/inventory/ItemTracker";
 import PurchaseCycleReport from "@/pages/reports/PurchaseCycleReport";
 import MaintenanceCycleReport from "@/pages/reports/MaintenanceCycleReport";
 import SectionReport from "@/pages/reports/SectionReport";
-import PreventiveReport from "@/pages/reports/PreventiveReport";
 import Backup from "@/pages/admin/Backup";
 import Assets from "@/pages/assets/Assets";
 import MaintenanceTeams from "@/pages/maintenance-teams/MaintenanceTeams";
 import AssignedMaintenanceTickets from "@/pages/maintenance-teams/AssignedMaintenanceTickets";
 import AssetHistory from "@/pages/assets/AssetHistory";
 import AssetMetrics from "@/pages/assets/AssetMetrics";
-import PreventiveMaintenance from "@/pages/preventive/PreventiveMaintenance";
 import ScheduledMaintenance from "@/pages/pmv2/ScheduledMaintenance";
 import MyTasksPage from "@/pages/pmv2/MyTasksPage";
 import WarehouseRequestsPage from "@/pages/pmv2/WarehouseRequestsPage";
@@ -146,7 +144,6 @@ function Router() {
             <Route path="/reports/purchase-cycle" component={PurchaseCycleReport} />
             <Route path="/reports/maintenance-cycle" component={MaintenanceCycleReport} />
             <Route path="/reports/section-report" component={SectionReport} />
-            <Route path="/reports/preventive" component={PreventiveReport} />
             <Route path="/users" component={UsersPage} />
             <Route path="/sites" component={Sites} />
             <Route path="/sections" component={Sections} />
@@ -159,7 +156,6 @@ function Router() {
             <Route path="/assets" component={Assets} />
             <Route path="/assets/history" component={AssetHistory} />
             <Route path="/assets/metrics" component={AssetMetrics} />
-            <Route path="/preventive" component={PreventiveMaintenance} />
             <Route path="/scheduled-maintenance/my-tasks" component={MyTasksPage} />
             <Route path="/scheduled-maintenance/warehouse-requests" component={WarehouseRequestsPage} />
             <Route path="/scheduled-maintenance/reports" component={Pmv2MaintenanceReports} />

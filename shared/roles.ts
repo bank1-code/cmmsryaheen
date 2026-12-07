@@ -18,6 +18,7 @@ import { isOwnerAdminOnlyPage, isOwnerOrAdminRole } from "./restricted-module-po
 import { isDelegateRole } from "./delegate-role";
 import { canAccessReturnsCenter, RETURNS_CENTER_PATH } from "./returns-center";
 import { isRetiredConstructionPage, isRetiredConstructionRole } from "./construction-retirement";
+import { isRetiredLegacyMaintenancePage } from "./legacy-maintenance-retirement";
 export { isDelegateRole } from "./delegate-role";
 
 export const APP_ROLE = {
@@ -290,6 +291,7 @@ export function canRoleAccessPath(role: string | null | undefined, path: string)
   if (!role || isRetiredConstructionRole(role)) return false;
   const normalizedPath = path.split(/[?#]/, 1)[0] || "/";
   if (isRetiredConstructionPage(normalizedPath)) return false;
+  if (isRetiredLegacyMaintenancePage(normalizedPath)) return false;
   if (matchesPrefix(normalizedPath, YOUR_WORK_PATH)) return normalizedPath === YOUR_WORK_PATH && canAccessYourWork(role);
   if (isDelegateRole(role) && matchesPrefix(normalizedPath, "/documents")) return false;
   if (normalizedPath === RETURNS_CENTER_PATH) return canAccessReturnsCenter(role);

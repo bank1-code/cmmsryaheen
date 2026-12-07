@@ -1459,7 +1459,7 @@ const en: TranslationKeys = {
     emergency: "Emergency Maintenance",
     preventiveShort: "Preventive",
     emergencyShort: "Emergency",
-    subtitle: "Comparison of preventive and emergency maintenance by section",
+    subtitle: "Tickets, assets and maintenance costs by section",
     comparisonTitle: "Preventive vs Emergency Maintenance per Section",
     sectionDetails: "Section Details",
     hours: "hour",

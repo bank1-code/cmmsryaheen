@@ -160,12 +160,7 @@ export const mediaAccessPort: MediaAccessPort = {
       return;
     }
     if (ref.kind === "pm") {
-      if (ref.ownerId !== user.id && !["maintenance_manager", "general_maintenance_manager", "supervisor", "senior_management", "executive_director"].includes(user.role)) {
-        const db = await import("../db");
-        const workOrder = await db.getPMWorkOrderById(ref.parentId!);
-        if (workOrder?.assignedToId !== user.id) throw denied();
-      }
-      return;
+      throw denied(); // Removed legacy PM; never look up its dropped tables.
     }
     const db = await import("../db");
     if (ref.kind === "external" && user.role === "warehouse") return;

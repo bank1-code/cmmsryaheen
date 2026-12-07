@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Wrench, CheckCircle2, AlertCircle, Clock, FileText, ClipboardCheck, CheckSquare, AlertTriangle, Timer, TrendingUp } from "lucide-react";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import { ArrowLeft, AlertCircle, FileText } from "lucide-react";
+
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTranslation, useLanguage } from "@/contexts/LanguageContext";
 import { useStaticLabels } from "@/hooks/useContentTranslation";
@@ -45,7 +45,7 @@ export default function AssetHistory() {
   const { data: asset, isLoading: assetLoading } = trpc.assets.getById.useQuery({ id: assetId });
   const { data: history, isLoading: historyLoading } = trpc.assets.getMaintenanceHistory.useQuery({ id: assetId });
   const { data: stats, isLoading: statsLoading } = trpc.assets.getMaintenanceStats.useQuery({ id: assetId });
-  const { data: inspectionHistory, isLoading: inspectionLoading } = trpc.preventive.getAssetInspectionHistory.useQuery({ assetId, limit: 10 });
+
   const { data: inspectionResultsList } = trpc.inspectionResults.listByAsset.useQuery({ assetId }, { enabled: !!assetId });
 
   const locale = language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-US";
@@ -121,7 +121,7 @@ export default function AssetHistory() {
 
       {/* Statistics */}
       {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <Card>
             <CardContent className="p-4 text-center">
               <div className="text-2xl font-bold text-primary">{stats.totalTickets}</div>
@@ -134,37 +134,15 @@ export default function AssetHistory() {
               <p className="text-xs text-muted-foreground mt-1">{tr.assetHistory?.openTickets || "بلاغات مفتوحة"}</p>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-blue-500">{stats.totalPMPlans}</div>
-              <p className="text-xs text-muted-foreground mt-1">{tr.assetHistory?.maintenancePlans || "خطط الصيانة"}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-purple-500">{stats.totalWorkOrders}</div>
-              <p className="text-xs text-muted-foreground mt-1">{tr.assetHistory?.workOrders || "أوامر العمل"}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-green-500">{stats.completedWorkOrders}</div>
-              <p className="text-xs text-muted-foreground mt-1">{tr.common?.completed || "مكتملة"}</p>
-            </CardContent>
-          </Card>
+
         </div>
       )}
 
       {/* Tabs */}
       <Tabs defaultValue="tickets" className="w-full">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-1">
           <TabsTrigger value="tickets">البلاغات ({history?.tickets.length || 0})</TabsTrigger>
-          <TabsTrigger value="plans">خطط الصيانة ({history?.pmPlans.length || 0})</TabsTrigger>
-          <TabsTrigger value="workorders">أوامر العمل ({history?.workOrders.length || 0})</TabsTrigger>
-          <TabsTrigger value="inspections" className="flex items-center gap-1">
-            <ClipboardCheck className="w-3.5 h-3.5" />
-            سجل الفحوصات ({inspectionHistory?.length || 0})
-          </TabsTrigger>
+
         </TabsList>
 
         {/* Tickets Tab */}
@@ -207,219 +185,6 @@ export default function AssetHistory() {
           )}
         </TabsContent>
 
-        {/* PM Plans Tab */}
-        <TabsContent value="plans" className="space-y-3">
-          {!history?.pmPlans || history.pmPlans.length === 0 ? (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <Wrench className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
-                <p className="text-sm text-muted-foreground">{tr.assetHistory?.noPlans || "لا توجد خطط صيانة لهذا الأصل"}</p>
-              </CardContent>
-            </Card>
-          ) : (
-            history.pmPlans.map((plan: any) => (
-              <Card key={plan.id} className="hover:shadow-md transition-shadow">
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-mono text-muted-foreground">{plan.planNumber}</span>
-                        {plan.isActive && <Badge className="bg-green-500">{tr.common?.active || "نشطة"}</Badge>}
-                      </div>
-                      <h4 className="font-medium truncate">{getField(plan, "title")}</h4>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        التكرار: {plan.frequency} كل {plan.frequencyValue} {plan.frequencyValue > 1 ? "مرات" : "مرة"}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        آخر تنفيذ: {plan.lastExecutedDate ? new Date(plan.lastExecutedDate).toLocaleDateString(locale) : "لم يتم التنفيذ"}
-                      </p>
-                    </div>
-                    <Clock className="w-5 h-5 text-blue-500 flex-shrink-0" />
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </TabsContent>
-
-        {/* Work Orders Tab */}
-        <TabsContent value="workorders" className="space-y-3">
-          {!history?.workOrders || history.workOrders.length === 0 ? (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <CheckCircle2 className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
-                <p className="text-sm text-muted-foreground">{tr.assetHistory?.noWorkOrders || "لا توجد أوامر عمل لهذا الأصل"}</p>
-              </CardContent>
-            </Card>
-          ) : (
-            history.workOrders.map((wo: any) => (
-              <Card key={wo.id} className="hover:shadow-md transition-shadow">
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-mono text-muted-foreground">{wo.workOrderNumber}</span>
-                        <Badge
-                          className={
-                            wo.status === "completed"
-                              ? "bg-green-500"
-                              : wo.status === "in_progress"
-                                ? "bg-blue-500"
-                                : "bg-gray-500"
-                          }
-                        >
-                          {wo.status === "completed" ? "مكتملة" : wo.status === "in_progress" ? "قيد التنفيذ" : "مجدولة"}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        التاريخ المجدول: {new Date(wo.scheduledDate).toLocaleDateString(locale)}
-                      </p>
-                      {wo.completedDate && (
-                        <p className="text-xs text-muted-foreground">
-                          تاريخ الإنجاز: {new Date(wo.completedDate).toLocaleDateString(locale)}
-                        </p>
-                      )}
-                    </div>
-                    <Wrench className="w-5 h-5 text-purple-500 flex-shrink-0" />
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </TabsContent>
-        {/* Inspection History Tab */}
-        <TabsContent value="inspections" className="space-y-4">
-          {/* Trend Chart */}
-          {inspectionHistory && inspectionHistory.length > 1 && (() => {
-            const chartData = [...inspectionHistory].reverse().map((s: any, i: number) => ({
-              name: `#${i + 1}`,
-              date: s.completedAt ? new Date(s.completedAt).toLocaleDateString("ar-SA", { month: "short", day: "numeric" }) : `فحص ${i + 1}`,
-              سليم: s.okCount,
-              إصلاح: s.fixedCount,
-              خلل: s.issueCount,
-            }));
-            return (
-              <Card className="border-blue-100">
-                <CardHeader className="pb-2 pt-4 px-4">
-                  <CardTitle className="text-sm flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-blue-500" />
-                    تطور نتائج الفحوصات عبر الزمن
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="px-2 pb-4">
-                  <ResponsiveContainer width="100%" height={200}>
-                    <AreaChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="colorOk" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
-                        </linearGradient>
-                        <linearGradient id="colorFixed" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                        </linearGradient>
-                        <linearGradient id="colorIssue" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                      <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
-                      <Tooltip
-                        contentStyle={{ fontSize: 12, direction: "rtl" }}
-                        formatter={(value: any, name: string) => [value, name]}
-                      />
-                      <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Area type="monotone" dataKey="سليم" stroke="#22c55e" fill="url(#colorOk)" strokeWidth={2} />
-                      <Area type="monotone" dataKey="إصلاح" stroke="#3b82f6" fill="url(#colorFixed)" strokeWidth={2} />
-                      <Area type="monotone" dataKey="خلل" stroke="#ef4444" fill="url(#colorIssue)" strokeWidth={2} />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </CardContent>
-              </Card>
-            );
-          })()}
-          {/* Sessions List */}
-          <div className="space-y-3">
-          {inspectionLoading ? (
-            <Card><CardContent className="p-8 text-center"><Clock className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3 animate-spin" /></CardContent></Card>
-          ) : !inspectionHistory || inspectionHistory.length === 0 ? (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <ClipboardCheck className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
-                <p className="text-sm text-muted-foreground">{tr.assetHistory?.noInspections || "لا توجد فحوصات مكتملة لهذا الأصل"}</p>
-              </CardContent>
-            </Card>
-          ) : (
-            inspectionHistory.map((session: any) => {
-              const hasIssues = session.issueCount > 0;
-              const hasFixed = session.fixedCount > 0;
-              const borderColor = hasIssues ? "border-red-200" : hasFixed ? "border-blue-200" : "border-green-200";
-              const bgColor = hasIssues ? "bg-red-50" : hasFixed ? "bg-blue-50" : "bg-green-50";
-              const icon = hasIssues ? (
-                <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0" />
-              ) : hasFixed ? (
-                <Wrench className="w-5 h-5 text-blue-500 flex-shrink-0" />
-              ) : (
-                <CheckSquare className="w-5 h-5 text-green-500 flex-shrink-0" />
-              );
-              const durationMin = session.durationSeconds ? Math.round(session.durationSeconds / 60) : null;
-              return (
-                <Card key={session.id} className={`border ${borderColor} hover:shadow-md transition-shadow`}>
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 flex-1 min-w-0">
-                        {icon}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-xs font-mono text-muted-foreground">{session.workOrderNumber}</span>
-                            {hasIssues && <Badge className="bg-red-500 text-white text-[10px] px-1.5">{session.issueCount} {"خلل"}</Badge>}
-                            {hasFixed && <Badge className="bg-blue-500 text-white text-[10px] px-1.5">{session.fixedCount} {"إصلاح"}</Badge>}
-                            {!hasIssues && !hasFixed && <Badge className="bg-green-500 text-white text-[10px] px-1.5">جميعها سليمة</Badge>}
-                          </div>
-                          <h4 className="font-medium text-sm truncate">{session.workOrderTitle}</h4>
-                          <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground">
-                            <span className="flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              {session.completedAt ? new Date(session.completedAt).toLocaleDateString(locale) : "—"}
-                            </span>
-                            {durationMin !== null && (
-                              <span className="flex items-center gap-1">
-                                <Timer className="w-3 h-3" />
-                                {durationMin} دقيقة
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      <div className={`text-center px-3 py-1.5 rounded-lg ${bgColor}`}>
-                        <div className="text-lg font-bold">{session.totalItems}</div>
-                        <div className="text-[10px] text-muted-foreground">بند</div>
-                      </div>
-                    </div>
-                    {/* Mini stats row */}
-                    <div className="flex gap-4 mt-3 pt-3 border-t text-xs">
-                      <span className="flex items-center gap-1 text-green-600">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        سليم: {session.okCount}
-                      </span>
-                      <span className="flex items-center gap-1 text-blue-600">
-                        <Wrench className="w-3.5 h-3.5" />
-                        إصلاح: {session.fixedCount}
-                      </span>
-                      <span className="flex items-center gap-1 text-red-600">
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                        خلل: {session.issueCount}
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })
-          )}
-          </div>
-        </TabsContent>
       </Tabs>
 
       {/* تنبيهات ذكية */}
@@ -451,7 +216,7 @@ export default function AssetHistory() {
                     : "bg-white dark:bg-gray-800 text-gray-600 border-gray-300"
                 }`}
               >
-                {alertsEnabled ? "✔ تشغيل التنبؤات" : "○ تشغيل التنبؤات"}
+                {alertsEnabled ? "إخفاء التنبيهات" : "عرض التنبيهات"}
               </button>
             </div>
             {alertsEnabled && (

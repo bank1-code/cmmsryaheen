@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { getDb } from "../_core/db";
-import { assets, inventory, assetSpareParts, preventivePlans, pmJobs, assetMetrics } from "../../drizzle/schema";
+import { assets, inventory, assetSpareParts, assetMetrics } from "../../drizzle/schema";
 
 describe("Phase 2 & 3: Spare Parts, Metrics, and Alerts", () => {
   let db: any;
@@ -57,28 +57,6 @@ describe("Phase 2 & 3: Spare Parts, Metrics, and Alerts", () => {
     });
   });
 
-  describe("Preventive Maintenance Plans", () => {
-    it("should create preventive maintenance plan", async () => {
-      const res = await db.insert(preventivePlans).values({
-        planNumber: `PM-${Date.now()}`,
-        title: "Monthly Inspection",
-        assetId,
-        frequency: "monthly",
-        frequencyValue: 1,
-        isActive: true,
-      } as any);
-      expect(res).toBeDefined();
-    });
-
-    it("should list active preventive plans", async () => {
-      const plans = await db
-        .select()
-        .from(preventivePlans)
-        .where(preventivePlans.isActive === true);
-      expect(plans.length).toBeGreaterThan(0);
-    });
-  });
-
   describe("Asset Metrics", () => {
     it("should create asset metrics record", async () => {
       const res = await db.insert(assetMetrics).values({
@@ -100,34 +78,6 @@ describe("Phase 2 & 3: Spare Parts, Metrics, and Alerts", () => {
         .where(assetMetrics.assetId === assetId);
       expect(metrics.length).toBeGreaterThan(0);
       expect(metrics[0].mttr).toBeDefined();
-    });
-  });
-
-  describe("PM Jobs", () => {
-    it("should create PM job", async () => {
-      const plan = await db
-        .select()
-        .from(preventivePlans)
-        .limit(1);
-
-      if (plan.length > 0) {
-        const res = await db.insert(pmJobs).values({
-          planId: plan[0].id,
-          assetId,
-          dueDate: new Date(),
-          status: "pending",
-          autoCreatedTicket: true,
-        } as any);
-        expect(res).toBeDefined();
-      }
-    });
-
-    it("should list pending PM jobs", async () => {
-      const jobs = await db
-        .select()
-        .from(pmJobs)
-        .where(pmJobs.status === "pending");
-      expect(jobs).toBeDefined();
     });
   });
 

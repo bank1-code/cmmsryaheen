@@ -7,6 +7,7 @@ import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { registerRetiredLegacyMaintenanceExports } from "./legacy-maintenance-retirement";
 import { appRouter } from "../routers/index";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -33,14 +34,11 @@ import { registerPscmPurchaseRequestRoutes } from "../services/pscm/purchase-req
 import { authorizePurchaseDocument } from "./authz/purchase-document";
 import sharp from "sharp";
 import { transcodeVideoToCompatibleMp4 } from "./videoTranscode";
-import { exportTicketsToExcel, exportPurchaseOrdersToExcel, exportTechnicianPerformanceToExcel, exportAuditLogToExcel, exportInventoryToExcel, exportPreventivePlansToExcel, exportPMWorkOrdersToExcel, generateDelegateItemsPDF, generatePurchaseRequestPDF } from "../services/export/exportService";
+import { exportTicketsToExcel, exportPurchaseOrdersToExcel, exportTechnicianPerformanceToExcel, exportAuditLogToExcel, exportInventoryToExcel, generateDelegateItemsPDF, generatePurchaseRequestPDF } from "../services/export/exportService";
 import { inventoryBookExportFilterSchema } from "../../shared/inventory-export";
 import { generateWorkflowGuidePDF } from "../services/pdf/workflowPdfService";
 import { runTechnicianOverdueJob } from "../jobs/technician-overdue";
-import { runPMAutomationJob } from "../jobs/pm-automation";
 import { runPmv2SchedulerJob } from "../jobs/pmv2-scheduler";
-import { runPMWorkOrderReminderJob } from "../jobs/pm-reminder";
-import { runSlaOverduePushJob } from "../jobs/sla-overdue-push";
 import { runBackupCleanupJob } from "../jobs/backup-cleanup";
 import {
   API_RATE_LIMIT,
@@ -48,7 +46,6 @@ import {
   isDedicatedSessionCheckRequest,
 } from "./rate-limit-policy";
 import { getDb, getTicketById } from "./db";
-import { generatePMWorkOrderPDF } from "../services/pdf/pmWorkOrderPdfService";
 import { generateTicketPDF, type TicketPdfDocumentType } from "../services/pdf/ticketPdfService";
 import { assertTicketReadable } from "../routers/tickets/tickets.access";
 import { canDownloadTicketArchive, canPrintTicketTask } from "@shared/ticketUiRules";
@@ -180,7 +177,6 @@ const requireTicketExportRole = makeRequireExportRole(TICKET_EXPORT_ALLOWED_ROLE
 
 /** تصدير الجرد فقط — يشمل المستودع إضافةً للأدوار العامة */
 const requireInventoryExportRole = makeRequireExportRole(INVENTORY_EXPORT_ALLOWED_ROLES);
-const requireOwnerAdminExportRole = makeRequireExportRole(new Set(["owner", "admin"]));
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -1043,41 +1039,13 @@ async function startServer() {
   // بدون قيود طول Query String.
   app.post("/api/export/inventory", requireInventoryExportRole, handleInventoryExport);
 
-  app.get("/api/export/preventive-plans", requireOwnerAdminExportRole, async (_req: any, res: any) => {
-    try {
-      const buffer = await exportPreventivePlansToExcel();
-      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-      res.setHeader("Content-Disposition", `attachment; filename=preventive-plans-${Date.now()}.xlsx`);
-      res.send(buffer);
-    } catch (e: any) { res.status(500).json({ error: e.message }); }
-  });
-
-  app.get("/api/export/pm-work-orders", requireOwnerAdminExportRole, async (_req: any, res: any) => {
-    try {
-      const buffer = await exportPMWorkOrdersToExcel();
-      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-      res.setHeader("Content-Disposition", `attachment; filename=pm-work-orders-${Date.now()}.xlsx`);
-      res.send(buffer);
-    } catch (e: any) { res.status(500).json({ error: e.message }); }
-  });
+  registerRetiredLegacyMaintenanceExports(app);
 
   app.get("/api/export/workflow-guide", requireExportRole, async (_req: any, res: any) => {
     try {
       const buffer = await generateWorkflowGuidePDF();
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `attachment; filename=CMMS-Workflow-Guide-${new Date().toISOString().slice(0, 10)}.pdf`);
-      res.send(buffer);
-    } catch (e: any) { res.status(500).json({ error: e.message }); }
-  });
-
-  // PDF لأمر العمل الوقائي
-  app.get("/api/export/pm-work-order/:id", requireOwnerAdminExportRole, async (req: any, res: any) => {
-    try {
-      const id = parseInt(req.params.id);
-      if (isNaN(id)) return res.status(400).json({ error: "رقم غير صحيح" });
-      const buffer = await generatePMWorkOrderPDF(id);
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", `inline; filename=work-order-${id}-${Date.now()}.pdf`);
       res.send(buffer);
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
@@ -1289,32 +1257,12 @@ async function startServer() {
     setInterval(runTechnicianOverdueJob, ONE_HOUR);
   }, 5000);
 
-  const SIX_HOURS = 6 * 60 * 60 * 1000;
-  setTimeout(() => {
-    runPMAutomationJob();
-    setInterval(runPMAutomationJob, SIX_HOURS);
-  }, 10000);
-
-  // PM V2 Scheduler: independent from Legacy PM automation; idempotent date-only generation.
+  // PM V2 Scheduler: idempotent date-only generation.
   const PMV2_ONE_HOUR = 60 * 60 * 1000;
   setTimeout(() => {
     runPmv2SchedulerJob();
     setInterval(runPmv2SchedulerJob, PMV2_ONE_HOUR);
   }, 12000);
-
-  // PM Reminder Job: يفحص كل ساعتين أوامر العمل التي تجاوزت 24 ساعة بدون تحديث
-   const TWO_HOURS = 2 * 60 * 60 * 1000;
-  setTimeout(() => {
-    runPMWorkOrderReminderJob();
-    setInterval(runPMWorkOrderReminderJob, TWO_HOURS);
-  }, 15000);
-
-  // SLA Overdue Push - كل 6 ساعات
-  const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-  setTimeout(() => {
-    runSlaOverduePushJob();
-    setInterval(runSlaOverduePushJob, SIX_HOURS_MS);
-  }, 20000);
 
   // Backup Cleanup Job: runs daily, deletes backups older than 30 days
   const ONE_DAY_MS = 24 * 60 * 60 * 1000;

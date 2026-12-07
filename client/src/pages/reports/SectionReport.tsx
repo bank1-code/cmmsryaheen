@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Building2, AlertTriangle, CheckCircle2, Clock, Wrench, Package, TrendingUp, ShieldCheck, Zap, Target } from "lucide-react";
+import { Building2, Clock, Wrench, Package, TrendingUp, Zap } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 export default function SectionReport() {
@@ -23,14 +23,6 @@ export default function SectionReport() {
   });
 
   const sections = report?.sections || [];
-  const maxTickets = sections.length > 0 ? Math.max(...sections.map((s: any) => s.totalTickets)) : 1;
-  const maxPM = sections.length > 0 ? Math.max(...sections.map((s: any) => s.preventiveCount ?? 0)) : 1;
-  const maxAll = Math.max(maxTickets, maxPM, 1);
-
-  const getBarWidth = (count: number) => {
-    if (maxAll === 0) return "0%";
-    return `${Math.max(4, (count / maxAll) * 100)}%`;
-  };
 
   const formatHours = (hours: number | null) => {
     if (hours === null) return "-";
@@ -38,15 +30,9 @@ export default function SectionReport() {
     return `${Math.round(hours / 24 * 10) / 10} ${t.sectionReport.days}`;
   };
 
-  // إجماليات للمقارنة
-  const totalPreventive = sections.reduce((sum: number, s: any) => sum + (s.preventiveCount ?? 0), 0);
-  const totalEmergency = sections.reduce((sum: number, s: any) => sum + (s.emergencyCount ?? 0), 0);
+  // Ticket totals within the selected section/date scope.
 
-  // تقرير معدل اكتشاف الأعطال
-  const { data: detectionReport, isLoading: detectionLoading } = trpc.preventive.getDetectionRateReport.useQuery({
-    dateFrom: dateFrom || undefined,
-    dateTo: dateTo || undefined,
-  });
+  const totalEmergency = sections.reduce((sum: number, s: any) => sum + (s.emergencyCount ?? 0), 0);
 
   return (
     <div className="space-y-6 p-6">
@@ -93,11 +79,11 @@ export default function SectionReport() {
 
       {/* Summary Cards */}
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {[1,2,3,4].map(i => <Card key={i}><CardContent className="p-4"><Skeleton className="h-16 w-full" /></CardContent></Card>)}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[1,2,3].map(i => <Card key={i}><CardContent className="p-4"><Skeleton className="h-16 w-full" /></CardContent></Card>)}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card>
             <CardContent className="pt-4 pb-4 flex items-center gap-3">
               <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30">
@@ -120,17 +106,7 @@ export default function SectionReport() {
               </div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="pt-4 pb-4 flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30">
-                <ShieldCheck className="w-5 h-5 text-green-600" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">{t.sectionReport.preventive}</p>
-                <p className="text-2xl font-bold text-green-600">{totalPreventive}</p>
-              </div>
-            </CardContent>
-          </Card>
+
           <Card>
             <CardContent className="pt-4 pb-4 flex items-center gap-3">
               <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30">
@@ -143,77 +119,6 @@ export default function SectionReport() {
             </CardContent>
           </Card>
         </div>
-      )}
-
-      {/* Comparison Chart */}
-      {!isLoading && sections.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <TrendingUp className="w-4 h-4" />
-              {t.sectionReport.comparisonTitle}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {/* Legend */}
-              <div className="flex items-center gap-6 text-sm">
-                <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full bg-green-500" />
-                  <span>{t.sectionReport.preventive}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full bg-red-500" />
-                  <span>{t.sectionReport.emergency}</span>
-                </div>
-              </div>
-              {/* Bars */}
-              <div className="space-y-3">
-                {sections.map((section: any) => (
-                  <div key={section.sectionId} className="space-y-1">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium">{section.sectionName}</span>
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <span className="text-green-600 font-medium">{t.sectionReport.preventiveShort}: {section.preventiveCount ?? 0}</span>
-                <span className="text-red-600 font-medium">{t.sectionReport.emergencyShort}: {section.emergencyCount ?? 0}</span>
-                      </div>
-                    </div>
-                    <div className="space-y-1">
-                      {/* Preventive bar */}
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-muted-foreground w-16 text-left shrink-0">{t.sectionReport.preventiveShort}</span>
-                        <div className="flex-1 bg-muted rounded-full h-4 overflow-hidden">
-                          <div
-                            className="h-full bg-green-500 rounded-full transition-all duration-500 flex items-center justify-end pr-2"
-                            style={{ width: getBarWidth(section.preventiveCount ?? 0) }}
-                          >
-                            {(section.preventiveCount ?? 0) > 0 && (
-                              <span className="text-xs text-white font-medium">{section.preventiveCount}</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      {/* Emergency bar */}
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-muted-foreground w-16 text-left shrink-0">{t.sectionReport.emergencyShort}</span>
-                        <div className="flex-1 bg-muted rounded-full h-4 overflow-hidden">
-                          <div
-                            className="h-full bg-red-500 rounded-full transition-all duration-500 flex items-center justify-end pr-2"
-                            style={{ width: getBarWidth(section.emergencyCount ?? 0) }}
-                          >
-                            {(section.emergencyCount ?? 0) > 0 && (
-                              <span className="text-xs text-white font-medium">{section.emergencyCount}</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       )}
 
       {/* Sections Table */}
@@ -263,7 +168,7 @@ export default function SectionReport() {
                   </div>
 
                   {/* Stats Row */}
-                  <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="bg-muted/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground">مفتوحة</p>
                       <p className="text-lg font-bold text-orange-500">{section.openTickets}</p>
@@ -276,15 +181,7 @@ export default function SectionReport() {
                       <p className="text-xs text-muted-foreground">عاجلة/حرجة</p>
                       <p className="text-lg font-bold text-red-500">{section.urgentTickets}</p>
                     </div>
-                    <div className="bg-green-50 dark:bg-green-900/20 rounded-lg p-2 text-center border border-green-200 dark:border-green-800">
-                      <p className="text-xs text-green-700 dark:text-green-400">وقائية</p>
-                      <p className="text-lg font-bold text-green-600">{section.preventiveCount ?? 0}</p>
-                      {(section.preventiveCount ?? 0) > 0 && (
-                        <p className="text-xs text-muted-foreground">
-                          {section.preventiveCompleted ?? 0} مكتملة
-                        </p>
-                      )}
-                    </div>
+
                     <div className="bg-muted/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground">تكلفة الصيانة</p>
                       <p className="text-lg font-bold">
@@ -293,40 +190,6 @@ export default function SectionReport() {
                     </div>
                   </div>
 
-                  {/* Preventive vs Emergency ratio */}
-                  {((section.preventiveCount ?? 0) + (section.emergencyCount ?? 0)) > 0 && (
-                    <div className="space-y-1">
-                      <p className="text-xs text-muted-foreground">نسبة الصيانة الوقائية مقابل الطارئة</p>
-                      <div className="flex h-3 rounded-full overflow-hidden">
-                        {(section.preventiveCount ?? 0) > 0 && (
-                          <div
-                            className="bg-green-500 transition-all duration-500"
-                            style={{
-                              width: `${((section.preventiveCount ?? 0) / ((section.preventiveCount ?? 0) + (section.emergencyCount ?? 0))) * 100}%`
-                            }}
-                            title={`وقائية: ${section.preventiveCount}`}
-                          />
-                        )}
-                        {(section.emergencyCount ?? 0) > 0 && (
-                          <div
-                            className="bg-red-500 transition-all duration-500"
-                            style={{
-                              width: `${((section.emergencyCount ?? 0) / ((section.preventiveCount ?? 0) + (section.emergencyCount ?? 0))) * 100}%`
-                            }}
-                            title={`طارئة: ${section.emergencyCount}`}
-                          />
-                        )}
-                      </div>
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span className="text-green-600">
-                          {Math.round(((section.preventiveCount ?? 0) / ((section.preventiveCount ?? 0) + (section.emergencyCount ?? 0))) * 100)}% وقائية
-                        </span>
-                        <span className="text-red-600">
-                          {Math.round(((section.emergencyCount ?? 0) / ((section.preventiveCount ?? 0) + (section.emergencyCount ?? 0))) * 100)}% طارئة
-                        </span>
-                      </div>
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -334,84 +197,6 @@ export default function SectionReport() {
         </CardContent>
       </Card>
 
-      {/* ── تقرير معدل اكتشاف الأعطال ── */}
-      <Card className="border-primary/20">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Target className="w-5 h-5 text-primary" />
-            معدل اكتشاف الأعطال بالصيانة الدورية
-          </CardTitle>
-          <p className="text-xs text-muted-foreground">كم عطلاً تم اكتشافه عن طريق الفحص الدوري قبل أن يبلغ عنه الزوار</p>
-        </CardHeader>
-        <CardContent>
-          {detectionLoading ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {[1,2,3,4].map(i => <Skeleton key={i} className="h-20" />)}
-            </div>
-          ) : detectionReport ? (
-            <div className="space-y-4">
-              {/* بطاقات الإحصاء */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 text-center">
-                  <p className="text-xs text-muted-foreground">عمليات فحص مكتملة</p>
-                  <p className="text-2xl font-bold text-blue-600">{detectionReport.completedInspections}</p>
-                </div>
-                <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3 text-center">
-                  <p className="text-xs text-muted-foreground">بنود سليمة ✅</p>
-                  <p className="text-2xl font-bold text-green-600">{detectionReport.okItems}</p>
-                </div>
-                <div className="bg-orange-50 dark:bg-orange-950/30 rounded-lg p-3 text-center">
-                  <p className="text-xs text-muted-foreground">إصلاح فوري 🛠️</p>
-                  <p className="text-2xl font-bold text-orange-600">{detectionReport.fixedItems}</p>
-                </div>
-                <div className="bg-red-50 dark:bg-red-950/30 rounded-lg p-3 text-center">
-                  <p className="text-xs text-muted-foreground">أعطال مكتشفة ⚠️</p>
-                  <p className="text-2xl font-bold text-red-600">{detectionReport.issueItems}</p>
-                </div>
-              </div>
-
-              {/* معدل الاكتشاف الرئيسي */}
-              <div className="bg-gradient-to-l from-primary/5 to-primary/10 rounded-xl p-4 flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium">معدل اكتشاف الأعطال</p>
-                  <p className="text-xs text-muted-foreground mt-1">{detectionReport.summary}</p>
-                </div>
-                <div className="text-center shrink-0">
-                  <p className="text-4xl font-bold text-primary">{detectionReport.detectionRate}%</p>
-                  <p className="text-xs text-muted-foreground">من إجمالي البلاغات</p>
-                </div>
-              </div>
-
-              {/* شريط التصنيف */}
-              {detectionReport.totalTicketsInPeriod > 0 && (
-                <div className="space-y-2">
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>مكتشف بالصيانة الدورية: {detectionReport.pmDetectedTickets}</span>
-                    <span>إجمالي البلاغات: {detectionReport.totalTicketsInPeriod}</span>
-                  </div>
-                  <div className="h-4 bg-muted rounded-full overflow-hidden flex">
-                    <div
-                      className="bg-primary transition-all duration-700 rounded-full"
-                      style={{ width: `${detectionReport.detectionRate}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center gap-4 text-xs">
-                    <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-primary inline-block" /> مكتشف بالصيانة الدورية</span>
-                    <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-muted inline-block" /> بلاغات عادية</span>
-                  </div>
-                </div>
-              )}
-
-              {detectionReport.completedInspections === 0 && (
-                <div className="text-center py-4 text-muted-foreground text-sm">
-                  <Target className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                  لا توجد عمليات فحص مكتملة في هذه الفترة
-                </div>
-              )}
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
     </div>
   );
 }

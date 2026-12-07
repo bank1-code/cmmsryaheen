@@ -25,6 +25,7 @@ import { yourWorkRpcAllowed } from "../../shared/your-work";
 import { supplyWaitRpcAllowed } from "../../shared/purchase-supply-wait";
 import { systemUsageRpcAllowed } from "../../shared/system-usage";
 import { CONSTRUCTION_ROLE_RETIRED_MESSAGE, isRetiredConstructionRole, isRetiredConstructionRpc, retiredConstructionRpcAllowed, RETIRED_CONSTRUCTION_ROLE } from "../../shared/construction-retirement";
+import { isRetiredLegacyMaintenanceRpc } from "../../shared/legacy-maintenance-retirement";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -38,6 +39,7 @@ const retiredRoleGuard = t.middleware(opts => {
     throw new TRPCError({ code: "FORBIDDEN", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
   }
   if (isRetiredConstructionRpc(opts.path)) throw new TRPCError({ code: "NOT_FOUND", message: "أُزيلت وحدة الإنشاءات من النظام" });
+  if (isRetiredLegacyMaintenanceRpc(opts.path)) throw new TRPCError({ code: "NOT_FOUND", message: "أُزيلت الصيانة الوقائية القديمة والتنبؤية" });
   return opts.next();
 });
 const roleScopeGuard = t.middleware(async opts => {

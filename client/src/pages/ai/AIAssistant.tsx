@@ -69,7 +69,7 @@ export default function AIAssistant() {
     "What's the total maintenance cost?",
     "Summarize purchase orders status",
     "Who has the most assigned tickets?",
-    "Suggest a preventive maintenance plan",
+    "Summarize recent maintenance tickets",
   ] : language === "ur" ? [
     "کتنے کھلے بلاغات ہیں؟",
     "کم اسٹاک والی اشیاء دکھائیں",
@@ -81,7 +81,7 @@ export default function AIAssistant() {
     "ايه البلاغات الحرجة دي؟",
     "كم تكلفة الصيانة الإجمالية؟",
     "مين الفني اللي عنده أكثر بلاغات؟",
-    "اقترح خطة صيانة وقائية",
+    "لخص بلاغات الصيانة الأخيرة",
   ];
 
   return (

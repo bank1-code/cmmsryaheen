@@ -73,14 +73,11 @@ import { warehouseIssueBatchesRouter } from "./inventory/warehouse-issue-batches
 
 import { aiRouter } from "./ai/ai.router";
 import { imageRouter } from "./ai/image.router";
-import { llmRouter } from "./ai/llm.router";
 
 import { dashboardRouter } from "./system/dashboard.router";
 import { kpiRouter } from "./system/kpi.router";
 import { auditRouter } from "./system/audit.router";
 import { backupsRouter } from "./system/backups.router";
-import { preventiveRouter } from "./system/preventive.router";
-import { pmPlansRouter } from "./system/pmPlans.router";
 import { catalogRouter } from "./catalog/catalog.router";
 import { catalogIntegrationTokensRouter } from "./catalog/integration-tokens.router";
 import { improvementIdeasRouter } from "./improvement-ideas/improvement-ideas.router";
@@ -163,14 +160,11 @@ purchaseOrders: router({
 
   ai: aiRouter,
   image: imageRouter,
-  llm: llmRouter,
 
   dashboard: dashboardRouter,
   kpi: kpiRouter,
   audit: auditRouter,
   backups: backupsRouter,
-  preventive: preventiveRouter,
-  pmPlans: pmPlansRouter,
 
   // ── وحدة الكتالوج المستقلة ──
   catalog: catalogRouter,

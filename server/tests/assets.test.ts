@@ -62,33 +62,3 @@ describe("Asset Management via tRPC", () => {
     expect(result.success).toBe(true);
   });
 });
-
-describe("Preventive Maintenance Plans via tRPC", () => {
-  let planId: number;
-
-  it("creates a preventive plan successfully", async () => {
-    const result = await caller.preventive.createPlan({
-      title: "TEST_Monthly_Inspection_Plan",
-      description: "Monthly inspection test plan",
-      frequency: "monthly",
-      frequencyValue: 1,
-      nextDueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      estimatedDurationMinutes: 120,
-      checklist: [
-        { id: "c1", text: "Check oil level", required: true },
-        { id: "c2", text: "Inspect belts", required: false },
-      ],
-    });
-    expect(result).toBeDefined();
-    expect(result.id).toBeGreaterThan(0);
-    planId = result.id;
-  });
-
-  it("lists preventive plans and finds the created one", async () => {
-    const plans = await caller.preventive.listPlans({});
-    const found = plans.find((p: any) => p.title === "TEST_Monthly_Inspection_Plan");
-    expect(found).toBeDefined();
-    expect(found?.frequency).toBe("monthly");
-    expect(found?.frequencyValue).toBe(1);
-  });
-});

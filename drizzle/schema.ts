@@ -1402,202 +1402,16 @@ export const ocrJobs = mysqlTable("ocr_jobs", {
 	index("idx_ocr_jobs_status").on(table.status),
 ]);
 
-export const pmChecklistItems = mysqlTable("pm_checklist_items", {
-	id: int().autoincrement().notNull(),
-	planId: int().notNull(),
-	orderIndex: int().default(0).notNull(),
-	text: text().notNull(),
-	textAr: text("text_ar"),
-	textEn: text("text_en"),
-	isRequired: tinyint().default(1).notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	textUr: text("text_ur"),
-	originalLanguage: mysqlEnum(['ar','en','ur']).default('ar').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-});
 
-export const pmExecutionResults = mysqlTable("pm_execution_results", {
-	id: int().autoincrement().notNull(),
-	workOrderId: int().notNull(),
-	checklistItemId: int().notNull(),
-	status: mysqlEnum(['ok','fixed','issue']).notNull(),
-	fixNotes: text(),
-	photoUrl: text(),
-	linkedTicketId: int(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-	fixNotesAr: text("fixNotes_ar"),
-	fixNotesEn: text("fixNotes_en"),
-	fixNotesUr: text("fixNotes_ur"),
-});
 
-export const pmExecutionSessions = mysqlTable("pm_execution_sessions", {
-	id: int().autoincrement().notNull(),
-	workOrderId: int().notNull(),
-	technicianId: int().notNull(),
-	startedAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	completedAt: timestamp({ mode: 'string' }),
-	durationSeconds: int(),
-	totalItems: int().default(0).notNull(),
-	okCount: int().default(0).notNull(),
-	fixedCount: int().default(0).notNull(),
-	issueCount: int().default(0).notNull(),
-	generalNotes: text(),
-	status: mysqlEnum(['in_progress','completed','paused']).default('in_progress').notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-	generalNotesAr: text("generalNotes_ar"),
-	generalNotesEn: text("generalNotes_en"),
-	generalNotesUr: text("generalNotes_ur"),
-	originalLanguage: mysqlEnum(['ar','en','ur']).default('ar').notNull(),
-});
 
-export const pmJobs = mysqlTable("pm_jobs", {
-	id: int().autoincrement().notNull(),
-	planId: int().notNull(),
-	assetId: int().notNull(),
-	ticketId: int(),
-	dueDate: timestamp({ mode: 'string' }).notNull(),
-	executedDate: timestamp({ mode: 'string' }),
-	status: mysqlEnum(['pending','executed','skipped','overdue']).default('pending').notNull(),
-	autoCreatedTicket: tinyint().default(0).notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-});
 
-export const pmMainPlans = mysqlTable("pm_main_plans", {
-	id: int().autoincrement().notNull(),
-	branchId: int().notNull(),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("pm_main_plans_branch_unique").on(table.branchId),
-]);
 
-export const pmMaterialRequestItems = mysqlTable("pm_material_request_items", {
-	id: int().autoincrement().notNull(),
-	requestId: int().notNull(),
-	inventoryItemId: int(),
-	itemNameSnapshot: varchar({ length: 300 }).notNull(),
-	unit: varchar({ length: 50 }),
-	requestedQuantity: decimal({ precision: 12, scale: 3 }).notNull(),
-	approvedQuantity: decimal({ precision: 12, scale: 3 }),
-	status: mysqlEnum(['pending','approved','approved_partial','rejected_to_purchase','arrived_at_warehouse','ready_for_pickup','delivered']).default('pending').notNull(),
-	warehouseNote: text(),
-	linkedPurchaseOrderId: int(),
-	deliveredById: int(),
-	deliveredAt: timestamp({ mode: 'string' }),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("pm_material_request_items_request_idx").on(table.requestId),
-	index("pm_material_request_items_status_idx").on(table.status),
-]);
 
-export const pmMaterialRequests = mysqlTable("pm_material_requests", {
-	id: int().autoincrement().notNull(),
-	workOrderId: int().notNull(),
-	checklistItemId: int(),
-	requestedById: int().notNull(),
-	requestNote: text(),
-	status: mysqlEnum(['pending','processed']).default('pending').notNull(),
-	reviewedById: int(),
-	reviewedAt: timestamp({ mode: 'string' }),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("pm_material_requests_wo_idx").on(table.workOrderId),
-]);
 
-export const pmSubPlanChecklistItems = mysqlTable("pm_sub_plan_checklist_items", {
-	id: int().autoincrement().notNull(),
-	subPlanId: int().notNull(),
-	orderIndex: int().default(0).notNull(),
-	text: text().notNull(),
-	textAr: text("text_ar"),
-	textEn: text("text_en"),
-	textUr: text("text_ur"),
-	originalLanguage: mysqlEnum(['ar','en','ur']).default('ar').notNull(),
-	isRequired: tinyint().default(1).notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("pm_sub_plan_checklist_items_sub_plan_idx").on(table.subPlanId),
-]);
 
-export const pmSubPlans = mysqlTable("pm_sub_plans", {
-	id: int().autoincrement().notNull(),
-	mainPlanId: int().notNull(),
-	sectionBranchId: int().notNull(),
-	title: varchar({ length: 300 }).notNull(),
-	titleAr: varchar("title_ar", { length: 300 }),
-	titleEn: varchar("title_en", { length: 300 }),
-	titleUr: varchar("title_ur", { length: 300 }),
-	originalLanguage: mysqlEnum(['ar','en','ur']).default('ar').notNull(),
-	frequency: mysqlEnum(['daily','weekly','monthly','quarterly','biannual','annual']).notNull(),
-	frequencyValue: int().default(1).notNull(),
-	estimatedDurationMinutes: int(),
-	assignedToId: int(),
-	description: text(),
-	descriptionAr: text("description_ar"),
-	descriptionEn: text("description_en"),
-	descriptionUr: text("description_ur"),
-	isActive: tinyint().default(1).notNull(),
-	nextDueDate: timestamp({ mode: 'string' }),
-	lastGeneratedAt: timestamp({ mode: 'string' }),
-	createdById: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-},
-(table) => [
-	index("pm_sub_plans_main_plan_idx").on(table.mainPlanId),
-	index("pm_sub_plans_section_branch_idx").on(table.sectionBranchId),
-]);
 
-export const pmWorkOrderBranches = mysqlTable("pm_work_order_branches", {
-	id: int().autoincrement().notNull(),
-	workOrderId: int().notNull(),
-	planId: int().notNull(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-},
-(table) => [
-	index("pm_wo_branches_wo_plan_idx").on(table.workOrderId, table.planId),
-]);
 
-export const pmWorkOrders = mysqlTable("pm_work_orders", {
-	id: int().autoincrement().notNull(),
-	workOrderNumber: varchar({ length: 50 }).notNull(),
-	planId: int(),
-	subPlanId: int(),
-	assetId: int(),
-	siteId: int(),
-	title: varchar({ length: 200 }).notNull(),
-	scheduledDate: timestamp({ mode: 'string' }).notNull(),
-	completedDate: timestamp({ mode: 'string' }),
-	status: mysqlEnum(['scheduled','in_progress','completed','overdue','cancelled']).default('scheduled').notNull(),
-	hasPendingMaterials: tinyint().default(0).notNull(),
-	assignedToId: int(),
-	checklistResults: json(),
-	technicianNotes: text(),
-	completionPhotoUrl: text(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-	technicianNotesAr: text("technicianNotes_ar"),
-	technicianNotesEn: text("technicianNotes_en"),
-	technicianNotesUr: text("technicianNotes_ur"),
-	originalLanguage: mysqlEnum(['ar','en','ur']).default('ar').notNull(),
-	titleAr: varchar("title_ar", { length: 200 }),
-	titleEn: varchar("title_en", { length: 200 }),
-	titleUr: varchar("title_ur", { length: 200 }),
-},
-(table) => [
-	index("pm_work_orders_sub_plan_idx").on(table.subPlanId),
-]);
 
 export const poPricingBatches = mysqlTable("po_pricing_batches", {
 	id: int().autoincrement().notNull(),
@@ -1641,38 +1455,6 @@ export const poPricingBatches = mysqlTable("po_pricing_batches", {
 	index("po_pricing_batches_submission_idx").on(table.purchasePackageSubmissionId),
 ]);
 
-export const preventivePlans = mysqlTable("preventive_plans", {
-	id: int().autoincrement().notNull(),
-	planNumber: varchar({ length: 50 }).notNull(),
-	parentId: int(),
-	isGroupOnly: tinyint().default(0).notNull(),
-	title: varchar({ length: 200 }).notNull(),
-	description: text(),
-	assetId: int(),
-	siteId: int(),
-	frequency: mysqlEnum(['daily','weekly','monthly','quarterly','biannual','annual']),
-	frequencyValue: int().default(1),
-	estimatedDurationMinutes: int(),
-	assignedToId: int(),
-	checklist: json(),
-	isActive: tinyint().default(1).notNull(),
-	lastGeneratedAt: timestamp({ mode: 'string' }),
-	nextDueDate: timestamp({ mode: 'string' }),
-	createdById: int(),
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-	titleAr: varchar("title_ar", { length: 200 }),
-	titleEn: varchar("title_en", { length: 200 }),
-	titleUr: varchar("title_ur", { length: 200 }),
-	descriptionAr: text("description_ar"),
-	descriptionEn: text("description_en"),
-	descriptionUr: text("description_ur"),
-	originalLanguage: mysqlEnum(['ar','en','ur']).default('ar').notNull(),
-	sectionId: int(),
-},
-(table) => [
-	index("preventive_plans_parent_idx").on(table.parentId),
-]);
 
 export const procurementComments = mysqlTable("procurement_comments", {
 	id: int().autoincrement().notNull(),
@@ -3119,17 +2901,11 @@ export const assetStatuses = ["active", "inactive", "under_maintenance", "dispos
 
 export type AssetStatus = typeof assetStatuses[number];
 
-export const pmFrequencies = ["daily", "weekly", "monthly", "quarterly", "biannual", "annual"] as const;
 
-export type PMFrequency = typeof pmFrequencies[number];
 
-export const pmWorkOrderStatuses = ["scheduled", "in_progress", "completed", "overdue", "cancelled"] as const;
 
-export const pmItemResultStatuses = ["ok", "fixed", "issue"] as const;
 
-export type PMItemResultStatus = typeof pmItemResultStatuses[number];
 
-export const pmExecutionSessionStatuses = ["in_progress", "completed", "paused"] as const;
 
 export const improvementCategories = [
   "operational", "technical", "procedural", "safety", "quality",
@@ -3190,21 +2966,9 @@ export const inventoryCountStatuses = ["in_progress", "completed"] as const;
 
 export const inventorySettlementSourceTypes = ["from_count", "manual"] as const;
 
-export const pmMaterialRequestStatuses = ["pending", "processed"] as const;
 
-export type PMMaterialRequestStatus = typeof pmMaterialRequestStatuses[number];
 
-export const pmMaterialRequestItemStatuses = [
-  "pending",
-  "approved",
-  "approved_partial",
-  "rejected_to_purchase",
-  "arrived_at_warehouse",
-  "ready_for_pickup",
-  "delivered",
-] as const;
 
-export type PMMaterialRequestItemStatus = typeof pmMaterialRequestItemStatuses[number];
 
 // Informational only. No purchase-order/item workflow column is modified.
 export const purchaseItemSupplyWait = mysqlTable("purchase_item_supply_wait", {

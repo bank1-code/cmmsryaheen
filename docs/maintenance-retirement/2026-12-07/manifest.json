@@ -1,0 +1,152 @@
+{
+  "purpose": "Source snapshot before legacy PM retirement; historical archive, no live database access",
+  "database_changes_by_this_agent": 0,
+  "tables": [
+    {
+      "exportName": "pmChecklistItems",
+      "tableName": "pm_checklist_items"
+    },
+    {
+      "exportName": "pmExecutionResults",
+      "tableName": "pm_execution_results"
+    },
+    {
+      "exportName": "pmExecutionSessions",
+      "tableName": "pm_execution_sessions"
+    },
+    {
+      "exportName": "pmJobs",
+      "tableName": "pm_jobs"
+    },
+    {
+      "exportName": "pmMainPlans",
+      "tableName": "pm_main_plans"
+    },
+    {
+      "exportName": "pmMaterialRequestItems",
+      "tableName": "pm_material_request_items"
+    },
+    {
+      "exportName": "pmMaterialRequests",
+      "tableName": "pm_material_requests"
+    },
+    {
+      "exportName": "pmSubPlanChecklistItems",
+      "tableName": "pm_sub_plan_checklist_items"
+    },
+    {
+      "exportName": "pmSubPlans",
+      "tableName": "pm_sub_plans"
+    },
+    {
+      "exportName": "pmWorkOrderBranches",
+      "tableName": "pm_work_order_branches"
+    },
+    {
+      "exportName": "pmWorkOrders",
+      "tableName": "pm_work_orders"
+    },
+    {
+      "exportName": "preventivePlans",
+      "tableName": "preventive_plans"
+    }
+  ],
+  "removedSchemaExports": [
+    "preventivePlans",
+    "pmChecklistItems",
+    "pmExecutionResults",
+    "pmExecutionSessions",
+    "pmJobs",
+    "pmMainPlans",
+    "pmMaterialRequestItems",
+    "pmMaterialRequests",
+    "pmSubPlanChecklistItems",
+    "pmSubPlans",
+    "pmWorkOrderBranches",
+    "pmWorkOrders",
+    "pmFrequencies",
+    "PMFrequency",
+    "pmWorkOrderStatuses",
+    "pmItemResultStatuses",
+    "PMItemResultStatus",
+    "pmExecutionSessionStatuses",
+    "pmMaterialRequestStatuses",
+    "PMMaterialRequestStatus",
+    "pmMaterialRequestItemStatuses",
+    "PMMaterialRequestItemStatus"
+  ],
+  "deletedSourceFiles": [
+    "server/_core/db/preventive.ts",
+    "server/_core/db/pmPlans.ts",
+    "server/_core/pmDefaultChecklists.ts",
+    "server/routers/system/preventive.router.ts",
+    "server/routers/system/pmPlans.router.ts",
+    "server/jobs/pm-automation.ts",
+    "server/jobs/pm-reminder.ts",
+    "server/jobs/sla-overdue-push.ts",
+    "server/tests/preventive.test.ts",
+    "server/tests/pm-automation.test.ts"
+  ],
+  "files": [
+    {
+      "source": "drizzle/schema.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/drizzle__schema.ts.before-retirement.txt",
+      "sha256": "817d4a1380324adcd9d0cc63fc62d782d0e79d159c00e65ed506ce87c9b655b5"
+    },
+    {
+      "source": "drizzle/relations.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/drizzle__relations.ts.before-retirement.txt",
+      "sha256": "17c4fe66be8ac837d9ee67841e2cb2822496674b3044c6f2354ea19d25b9ee66"
+    },
+    {
+      "source": "server/_core/db/preventive.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server___core__db__preventive.ts.before-retirement.txt",
+      "sha256": "0b9c03a2cb47082e291ac755b2fd1eb1df991f800fbdd61556c19760e879772a"
+    },
+    {
+      "source": "server/_core/db/pmPlans.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server___core__db__pmPlans.ts.before-retirement.txt",
+      "sha256": "59c65fc73245e62c9adc981a34b29efd6e6ee1e51f03ff9d5824497e4b0b54e6"
+    },
+    {
+      "source": "server/_core/pmDefaultChecklists.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server___core__pmDefaultChecklists.ts.before-retirement.txt",
+      "sha256": "a9fe24b2887b1bd1d85495e762ad0c64ef9a6ae5357b602025e23b70b57a7814"
+    },
+    {
+      "source": "server/routers/system/preventive.router.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server__routers__system__preventive.router.ts.before-retirement.txt",
+      "sha256": "53050ded80c96aac8005b7cff832f10d0532a18fa9837672d341647a16851b7c"
+    },
+    {
+      "source": "server/routers/system/pmPlans.router.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server__routers__system__pmPlans.router.ts.before-retirement.txt",
+      "sha256": "72b49aa1ba33f87869d656ccae9b4a36082a2ebbf397a753b06192fbf08288b2"
+    },
+    {
+      "source": "server/jobs/pm-automation.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server__jobs__pm-automation.ts.before-retirement.txt",
+      "sha256": "38e57dc6225672b107ae59f3e7186ecfaac692cd5fc28f7641e3385ec7615264"
+    },
+    {
+      "source": "server/jobs/pm-reminder.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server__jobs__pm-reminder.ts.before-retirement.txt",
+      "sha256": "a2093b457f97bb4dc54b2678e6b51e0590f687d1f04adfeff0d6a8cf0e9531f6"
+    },
+    {
+      "source": "server/jobs/sla-overdue-push.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server__jobs__sla-overdue-push.ts.before-retirement.txt",
+      "sha256": "6ad4b414ce839a6651662aee22a61da4c329b65a0bb361dc1d6976714a2a3744"
+    },
+    {
+      "source": "server/tests/preventive.test.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server__tests__preventive.test.ts.before-retirement.txt",
+      "sha256": "7031d48f9d2ddde5bf38231bd472239985b9783f7439c38c6df51c669e70cdb4"
+    },
+    {
+      "source": "server/tests/pm-automation.test.ts",
+      "archive": "docs/maintenance-retirement/2026-12-07/server__tests__pm-automation.test.ts.before-retirement.txt",
+      "sha256": "a0a191b248be9c7779ad09023fab464b6e5f06ce992dd4d522d81730e2aeb99f"
+    }
+  ]
+}

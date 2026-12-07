@@ -34,8 +34,6 @@ export const MEDIA_REFERENCE_SOURCES = [
   ["inventoryTransactions", "inventory", "id", null, ["documentUrl"]],
   ["disposalItems", "inventory", "id", null, ["attachments"]],
   ["ocrJobs", "warehouse", "id", "createdById", ["imageUrl"]],
-  ["pmWorkOrders", "pm", "id", "assignedToId", ["completionPhotoUrl"]],
-  ["pmExecutionResults", "pm", "workOrderId", null, ["photoUrl"]],
 ] as const satisfies readonly MediaSourceDefinition[];
 
 export type ResolvedMediaSource = {

@@ -71,16 +71,16 @@ describe("Retired project namespace", () => {
 
 describe("Actual media reference lookup against an isolated metadata fixture", () => {
   it("includes inline/JSON references and ignores LIKE false positives without requiring absent optional tables", async () => {
-    const tables = [schema.purchaseOrderItems, schema.ticketConfirmations, schema.pmExecutionResults];
+    const tables = [schema.purchaseOrderItems, schema.ticketConfirmations, schema.inventoryTransactions];
     const metadata = tables.flatMap(table => Object.values(table).filter((value: any) => value?.name && value?.table === table).map((column: any) => ({ tableName: getTableName(table), columnName: column.name })));
     const key = "cmms/uploads/fixture.pdf";
     const execute = vi.fn().mockResolvedValueOnce([metadata]).mockResolvedValueOnce([[
       { kind: "po", id: 5, parentId: 1, payload: JSON.stringify([JSON.stringify([`/api/media?key=${encodeURIComponent(key)}`])]) },
       { kind: "ticket", id: 6, parentId: 2, payload: JSON.stringify([`/api/media?key=${encodeURIComponent(key)}.different`]) },
-      { kind: "pm", id: 7, parentId: 3, payload: [[key]] },
+      { kind: "inventory", id: 7, parentId: null, payload: [[key]] },
     ]]);
     spies.db.mockResolvedValue({ execute });
-    expect(await mediaAccessPort.references(key)).toEqual([{ kind: "po", id: 5, parentId: 1 }, { kind: "pm", id: 7, parentId: 3 }]);
+    expect(await mediaAccessPort.references(key)).toEqual([{ kind: "po", id: 5, parentId: 1 }, { kind: "inventory", id: 7, parentId: null }]);
     expect(execute).toHaveBeenCalledTimes(2);
   });
   it("does not grant perpetual uploader access after a file is attached to a forbidden parent", async () => {

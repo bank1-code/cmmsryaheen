@@ -1442,7 +1442,7 @@ const ur: TranslationKeys = {
     emergency: "ہنگامی دیکھبھال",
     preventiveShort: "احتیاطی",
     emergencyShort: "ہنگامی",
-    subtitle: "سیکشن کے مطابق احتیاطی اور ہنگامی دیکھبھال کا مقابلہ",
+    subtitle: "سیکشن کے لحاظ سے ٹکٹس، اثاثے اور مینٹیننس کی لاگت",
     comparisonTitle: "ہر سیکشن کے لیے احتیاطی vs ہنگامی",
     sectionDetails: "سیکشن کی تفصیل",
     hours: "گھنٹہ",

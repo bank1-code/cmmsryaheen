@@ -129,10 +129,6 @@ const NAV_SECTIONS: NavSection[] = [
         roles: ["maintenance_manager","general_maintenance_manager","owner","admin"] },
       { icon: Wrench, labelKey: "nav.externalMaintenance", path: "/external-maintenance",
         roles: ["warehouse","senior_management","owner","admin"] },
-      { icon: CalendarClock, labelKey: "nav.preventive",      path: "/preventive",
-        roles: ["owner","admin"] },
-      { icon: Brain,         labelKey: "nav.predictiveMaint", path: "/predictive",
-        roles: ["owner","admin"] },
     ],
   },
   // 4. المشتريات
@@ -221,8 +217,6 @@ const NAV_SECTIONS: NavSection[] = [
         roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
       { icon: Building2,     labelKey: "nav.sectionReport",          path: "/reports/section-report",
         roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
-      { icon: CalendarClock, labelKey: "nav.preventiveReport",       path: "/reports/preventive",
-        roles: ["owner","admin"] },
       { icon: UserCog,       labelKey: "nav.technicianReport",       path: "/reports/technicians",
         roles: ["owner","admin","senior_management","executive_director","maintenance_manager","general_maintenance_manager"] },
       { icon: DollarSign,    labelKey: "nav.costReport",              path: "/reports/cost",
@@ -884,26 +878,16 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
                         )}
                         {section.items.map(item => {
                           const isActive = isItemActive(item.path);
-                          const isComingSoon = item.path === "/predictive";
                           return (
                             <SidebarMenuItem key={item.path} className="relative group/favorite">
                               <SidebarMenuButton
                                 isActive={isActive}
-                                onClick={() => {
-                                  if (isComingSoon) {
-                                    import("sonner").then(m => m.toast.info("الصيانة التنبؤية قيد التطوير"));
-                                  } else {
-                                    navigateFromSidebar(item.path);
-                                  }
-                                }}
+                                onClick={() => navigateFromSidebar(item.path)}
                                 tooltip={item.label}
-                                className={`h-9 transition-all font-normal text-[13px] group/item ${!isCollapsed ? "pl-8" : ""} ${isComingSoon ? "opacity-60" : ""}`}
+                                className={`h-9 transition-all font-normal text-[13px] group/item ${!isCollapsed ? "pl-8" : ""}`}
                               >
                                 <item.icon className={`h-3.5 w-3.5 shrink-0 transition-colors ${isActive ? "text-sidebar-primary" : "text-sidebar-foreground/55 group-hover/item:text-sidebar-foreground/80"}`} />
                                 <span className={`truncate ${isActive ? "font-medium" : ""}`}>{item.label}</span>
-                                {isComingSoon && !isCollapsed && (
-                                  <span className="mr-auto text-[9px] bg-amber-500/15 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded-full font-medium shrink-0">قريباً</span>
-                                )}
                               </SidebarMenuButton>
                               {!isCollapsed && (
                                 <button

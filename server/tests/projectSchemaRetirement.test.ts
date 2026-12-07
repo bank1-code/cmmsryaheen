@@ -30,9 +30,10 @@ describe("active schema after physical project retirement", () => {
       expect(createHash("sha256").update(readFileSync(file.archive)).digest("hex").toUpperCase()).toBe(file.sha256);
     }
   });
-  it("removes exactly sixteen project tables while preserving every other schema statement verbatim", () => {
+  it("removes exactly sixteen project tables and preserves the verified schema snapshot before subsequent legacy PM retirement", () => {
     const before = source(`${archive}schema.ts.before-project-drop.txt`);
-    const after = source("drizzle/schema.ts");
+    const after = source("docs/maintenance-retirement/2026-12-07/drizzle__schema.ts.before-retirement.txt");
+    const laterRetirement = JSON.parse(readFileSync("docs/maintenance-retirement/2026-12-07/manifest.json", "utf8"));
     const removed = tables(before).filter(table => table.exportName.startsWith("construction"));
     expect(removed).toHaveLength(16);
     expect(after.statements.map(statement => statement.getText(after))).toEqual(before.statements.filter(statement => !projectStatement(statement, before)).map(statement => statement.getText(before)));
@@ -41,7 +42,8 @@ describe("active schema after physical project retirement", () => {
       expect(tables(after).some(table => table.tableName === tableName)).toBe(false);
     }
     for (const { exportName, tableName } of tables(before).filter(table => !table.exportName.startsWith("construction"))) {
-      expect(getTableName((schema as any)[exportName]), exportName).toBe(tableName);
+      if ((schema as any)[exportName]) expect(getTableName((schema as any)[exportName]), exportName).toBe(tableName);
+      else expect(laterRetirement.tables).toContainEqual({ exportName, tableName });
     }
     expect(schema.userRoles).toContain("construction_procurement_manager");
   });

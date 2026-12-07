@@ -80,7 +80,6 @@ export const maintenanceReportsRouter = router({
       const allSections = await localizeNamedRecords("SECTION", await db.getSections() as any[], (ctx.user.preferredLanguage || "ar") as SupportedLanguage);
       const allTickets = await db.getTickets({});
       const allAssets = await db.listAssets({});
-      const allPMWorkOrders = await db.listPMWorkOrders();
       const dateFrom = input?.dateFrom ? new Date(input.dateFrom) : null;
       const dateTo = input?.dateTo ? new Date(input.dateTo) : null;
 
@@ -90,17 +89,6 @@ export const maintenanceReportsRouter = router({
         if (dateTo && new Date(t.createdAt) > dateTo) return false;
         return true;
       });
-
-      // فلترة أوامر العمل الوقائية حسب التاريخ
-      const filteredPMWOs = allPMWorkOrders.filter((wo: any) => {
-        if (dateFrom && new Date(wo.scheduledDate) < dateFrom) return false;
-        if (dateTo && new Date(wo.scheduledDate) > dateTo) return false;
-        return true;
-      });
-
-      // بناء خريطة assetId → sectionId من الأصول
-      const assetSectionMap = new Map<number, number | null>();
-      allAssets.forEach((a: any) => assetSectionMap.set(a.id, a.sectionId ?? null));
 
       const sectionStats = allSections
         .filter((s: any) => !input?.siteId || s.siteId === input.siteId)
@@ -122,104 +110,17 @@ export const maintenanceReportsRouter = router({
             return Math.round(totalHours / closed.length * 10) / 10;
           })();
 
-          // عدد أوامر العمل الوقائية لهذا القسم
-          // أولاً: من pmWorkOrders.siteId مباشرةً (plan مرتبط بالموقع)
-          // ثانياً: من assetId → sectionId عبر خريطة الأصول
-          const sectionPMWOs = filteredPMWOs.filter((wo: any) => {
-            // مطابقة مباشرة عبر siteId إذا كان القسم مرتبط بالموقع
-            if (wo.assetId && assetSectionMap.get(wo.assetId) === section.id) return true;
-            return false;
-          });
-          const preventiveCount = sectionPMWOs.length;
-          const preventiveCompleted = sectionPMWOs.filter((wo: any) => wo.status === "completed").length;
-
           return {
             sectionId: section.id, sectionName: section.name, siteId: section.siteId,
             totalTickets: sectionTickets.length, openTickets, closedTickets, urgentTickets,
             totalAssets: sectionAssets.length, maintenanceCost: Math.round(maintenanceCost * 100) / 100,
             avgCloseTimeHours: avgCloseTime,
-            preventiveCount,
-            preventiveCompleted,
             emergencyCount: sectionTickets.length, // البلاغات هي الصيانة الطارئة
           };
         })
         .sort((a: any, b: any) => b.totalTickets - a.totalTickets);
       const unassigned = filteredTickets.filter((t: any) => !t.sectionId);
       return { sections: sectionStats, unassignedTickets: unassigned.length, totalTickets: filteredTickets.length };
-    }),
-
-  technicianMonthlyReport: protectedProcedure.input(z.object({
-      monthsBack: z.number().min(1).max(12).default(6),
-    }).optional()).query(async ({ ctx }) => {
-      const ddb = await db.getDb();
-      if (!ddb) return { technicians: [], months: [] };
-
-      const { pmExecutionSessions: execSessions, pmExecutionResults: execResults } = await import("../../../drizzle/schema");
-
-      const rawUsers = await db.getAllUsers();
-      const allUsers = await localizeNamedRecords("USER", rawUsers as any[], (ctx.user.preferredLanguage || "ar") as SupportedLanguage);
-      const technicians = allUsers.filter((u: any) => u.role === "technician");
-
-      const sessions = await ddb
-        .select()
-        .from(execSessions)
-        .where(eq(execSessions.status, "completed"));
-
-      const results = await ddb.select().from(execResults);
-
-      const allTickets = await db.getTickets({});
-      const pmSourceTickets = allTickets.filter((t: any) =>
-        t.description && t.description.includes("صيانة دورية")
-      );
-
-      const months: string[] = [];
-      const now = new Date();
-      for (let i = 5; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
-      }
-
-      const technicianData = technicians.map((tech: any) => {
-        const techSessions = sessions.filter((s: any) => s.technicianId === tech.id);
-
-        const monthlyData = months.map(month => {
-          const [y, m] = month.split("-").map(Number);
-          const monthSessions = techSessions.filter((s: any) => {
-            const d = new Date(s.completedAt || s.startedAt);
-            return d.getFullYear() === y && d.getMonth() + 1 === m;
-          });
-          const sessionIds = monthSessions.map((s: any) => s.id);
-          const sessionResults = results.filter((r: any) => sessionIds.includes(r.sessionId));
-          const defectCount = sessionResults.filter((r: any) => r.status === "defect").length;
-          const totalItems = sessionResults.length;
-          const monthTickets = pmSourceTickets.filter((t: any) => {
-            const d = new Date(t.createdAt);
-            return d.getFullYear() === y && d.getMonth() + 1 === m && t.assignedToId === tech.id;
-          });
-          return {
-            month, inspections: monthSessions.length, defectsFound: defectCount,
-            totalItems, ticketsFromPM: monthTickets.length,
-            detectionRate: totalItems > 0 ? Math.round(defectCount / totalItems * 100) : 0,
-          };
-        });
-
-        const totalInspections = techSessions.length;
-        const totalDefects = results.filter((r: any) =>
-          techSessions.some((s: any) => s.id === r.sessionId) && r.status === "defect"
-        ).length;
-        const totalItems = results.filter((r: any) =>
-          techSessions.some((s: any) => s.id === r.sessionId)
-        ).length;
-
-        return {
-          technicianId: tech.id, technicianName: tech.name, role: tech.role,
-          totalInspections, totalDefects,
-          overallDetectionRate: totalItems > 0 ? Math.round(totalDefects / totalItems * 100) : 0,
-          monthlyData,
-        };
-      });
-
-      return { technicians: technicianData, months };
     }),
 
   maintenanceCycleReport: protectedProcedure.input(z.object({

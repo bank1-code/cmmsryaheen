@@ -1,0 +1,33 @@
+{
+  "commit": "0925ec8116f363012bc66df5f1dfe4f4ae9e75bc",
+  "database": "cmms",
+  "droppedTables": [
+    "construction_automations",
+    "construction_change_orders",
+    "construction_daily_reports",
+    "construction_field_values",
+    "construction_custom_fields",
+    "construction_goals",
+    "construction_project_members",
+    "construction_quantity_tracking",
+    "construction_safety_logs",
+    "construction_task_comments",
+    "construction_task_dependencies",
+    "construction_time_logs",
+    "construction_tasks",
+    "construction_activities",
+    "construction_phases",
+    "construction_projects"
+  ],
+  "backupTables": 16,
+  "backupRows": 5,
+  "beforeTables": 208,
+  "afterTables": 192,
+  "foreignKeyChecks": 1,
+  "remainingForeignKeys": 85,
+  "unrelatedTablesLost": [],
+  "newForeignKeyOrphans": [],
+  "existingOrphans": [],
+  "financialInventoryTablesChanged": [],
+  "verified": true
+}

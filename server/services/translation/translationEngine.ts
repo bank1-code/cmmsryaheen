@@ -20,8 +20,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import {
   entityTranslations, translationJobs, translationVersions,
   type SupportedLanguage, supportedLanguages, auditLogs,
-  tickets, assets, pmWorkOrders, purchaseOrderItems,
-  preventivePlans, pmExecutionResults, pmExecutionSessions, pmChecklistItems,
+  tickets, assets, purchaseOrderItems,
   centerCategories, assetCategories, users, sections,
 } from "../../../drizzle/schema";
 import { invokeLLM } from "../../_core/llm";
@@ -106,13 +105,6 @@ export const ENTITY_FIELD_MAP: Record<string, string[]> = {
   ASSET_CATEGORY: ["name"],
   USER: ["name"],
   NOTIFICATION: ["title", "message"],
-
-  // Legacy PM translation entities.
-  PM_PLAN: ["title", "description"],
-  PM_WORK_ORDER: ["title", "technicianNotes"],
-  PM_RESULT: ["fixNotes"],
-  PM_SESSION: ["generalNotes"],
-  PM_CHECKLIST: ["text"],
 
   // PM V2 entities.
   PMV2_SPECIALTY: ["name", "description"],
@@ -587,14 +579,6 @@ async function writeBackToDirectColumn(
         .set({ [columnName]: translatedText })
         .where(eq(assets.id, entityId));
 
-    } else if (entityType === "WORK_ORDER") {
-      const validColumns = [
-        "technicianNotesAr", "technicianNotesEn", "technicianNotesUr",
-      ];
-      if (!validColumns.includes(columnName)) return;
-      await db.update(pmWorkOrders)
-        .set({ [columnName]: translatedText })
-        .where(eq(pmWorkOrders.id, entityId));
 
     } else if (entityType === "PO_ITEM") {
       const validColumns = [
@@ -607,50 +591,11 @@ async function writeBackToDirectColumn(
         .set({ [columnName]: translatedText })
         .where(eq(purchaseOrderItems.id, entityId));
 
-    } else if (entityType === "PM_PLAN") {
-      const validColumns = [
-        "titleAr", "titleEn", "titleUr",
-        "descriptionAr", "descriptionEn", "descriptionUr",
-      ];
-      if (!validColumns.includes(columnName)) return;
-      await db.update(preventivePlans)
-        .set({ [columnName]: translatedText })
-        .where(eq(preventivePlans.id, entityId));
 
-    } else if (entityType === "PM_WORK_ORDER") {
-      const validColumns = [
-        "titleAr", "titleEn", "titleUr",
-        "technicianNotesAr", "technicianNotesEn", "technicianNotesUr",
-      ];
-      if (!validColumns.includes(columnName)) return;
-      await db.update(pmWorkOrders)
-        .set({ [columnName]: translatedText })
-        .where(eq(pmWorkOrders.id, entityId));
 
-    } else if (entityType === "PM_RESULT") {
-      const validColumns = [
-        "fixNotesAr", "fixNotesEn", "fixNotesUr",
-      ];
-      if (!validColumns.includes(columnName)) return;
-      await db.update(pmExecutionResults)
-        .set({ [columnName]: translatedText })
-        .where(eq(pmExecutionResults.id, entityId));
 
-    } else if (entityType === "PM_SESSION") {
-      const validColumns = [
-        "generalNotesAr", "generalNotesEn", "generalNotesUr",
-      ];
-      if (!validColumns.includes(columnName)) return;
-      await db.update(pmExecutionSessions)
-        .set({ [columnName]: translatedText })
-        .where(eq(pmExecutionSessions.id, entityId));
 
-    } else if (entityType === "PM_CHECKLIST") {
-      const validColumns = ["textAr", "textEn", "textUr"];
-      if (!validColumns.includes(columnName)) return;
-      await db.update(pmChecklistItems)
-        .set({ [columnName]: translatedText })
-        .where(eq(pmChecklistItems.id, entityId));
+
     }
   } catch (e) {
     // لا نوقف العملية إذا فشل الـ write-back

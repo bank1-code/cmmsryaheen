@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const data = vi.hoisted(() => ({
   getTickets: vi.fn(), getAllUsers: vi.fn(), getAllSites: vi.fn(),
   historyRowsForTicket: vi.fn(), getTicketHistoriesByTicketIds: vi.fn(), getSections: vi.fn(), listAssets: vi.fn(),
-  listPMWorkOrders: vi.fn(),
 }));
 vi.mock("../_core/db", () => data);
 vi.mock("../_core/db/client", () => { throw new Error("Live DB forbidden in report reader tests"); });
@@ -55,7 +54,6 @@ beforeEach(() => {
       .map((row: any) => ({ ...row, ticketId }))))).flat());
   data.getSections.mockResolvedValue([{ id: 11, name: "القسم الأول", siteId: 1 }]);
   data.listAssets.mockResolvedValue([]);
-  data.listPMWorkOrders.mockResolvedValue([]);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -248,7 +246,7 @@ describe("Section report closure counts and averages", () => {
     expect(result.sections[0]).toMatchObject({ openTickets: 0, closedTickets: 1, avgCloseTimeHours: null });
   });
 
-  it("preserves site/date boundaries, unassigned rows, assets and preventive counts", async () => {
+  it("preserves site/date boundaries, unassigned rows and assets without legacy PM readers", async () => {
     data.getSections.mockResolvedValue([{ id: 11, name: "القسم الأول", siteId: 1 }, { id: 22, name: "القسم الثاني", siteId: 2 }]);
     data.getTickets.mockResolvedValue([
       ticket(1, "requester_confirmed", { closedAt: date("2026-11-25T10:00:00Z"), estimatedCost: "15.5" }),
@@ -257,11 +255,12 @@ describe("Section report closure counts and averages", () => {
       ticket(4, "requester_confirmed", { sectionId: null }),
     ]);
     data.listAssets.mockResolvedValue([{ id: 51, sectionId: 11 }]);
-    data.listPMWorkOrders.mockResolvedValue([{ assetId: 51, scheduledDate: "2026-11-25", status: "completed" }]);
     const result = await caller().reports.sectionReport({ siteId: 1, dateFrom: "2026-11-01", dateTo: "2026-11-30" });
     expect(result.totalTickets).toBe(2);
     expect(result.unassignedTickets).toBe(1);
     expect(result.sections).toHaveLength(1);
-    expect(result.sections[0]).toMatchObject({ totalTickets: 1, openTickets: 0, closedTickets: 1, maintenanceCost: 15.5, totalAssets: 1, preventiveCount: 1, preventiveCompleted: 1 });
+    expect(result.sections[0]).toMatchObject({ totalTickets: 1, openTickets: 0, closedTickets: 1, maintenanceCost: 15.5, totalAssets: 1 });
+    expect(result.sections[0]).not.toHaveProperty("preventiveCount");
+    expect(result.sections[0]).not.toHaveProperty("preventiveCompleted");
   });
 });

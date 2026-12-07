@@ -1461,7 +1461,7 @@ const ar = {
     emergency: "صيانة طارئة",
     preventiveShort: "وقائي",
     emergencyShort: "طارئ",
-    subtitle: "مقارنة الصيانة الوقائية والطارئة مقسّمة حسب الأقسام",
+    subtitle: "البلاغات والأصول وتكاليف الصيانة حسب الأقسام",
     comparisonTitle: "مقارنة الصيانة الوقائية vs الطارئة لكل قسم",
     sectionDetails: "تفاصيل الأقسام",
     hours: "ساعة",
