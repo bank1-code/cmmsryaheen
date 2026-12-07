@@ -74,8 +74,9 @@ describe("Manager single ordinary item assignment", () => {
 
 describe("Reviewer delegate defaults preserve explicit and current choices", () => {
   const users = [{ id: 25, role: "delegate_manager", isActive: 1 }, { id: 20, role: "delegate_manager", isActive: 1 }, { id: 10, role: "delegate_manager", isActive: 0 }, { id: 1, role: "delegate", isActive: 1 }];
-  it("suggests the lowest active manager independently of directory order and leaves a missing manager blank", () => {
-    expect(defaultDelegateManagerId(users)).toBe(20); expect(defaultDelegateManagerId([...users].reverse())).toBe(20);
+  it("requires an explicit choice when merged delegates have multiple active candidates", () => {
+    expect(defaultDelegateManagerId(users)).toBeUndefined(); expect(defaultDelegateManagerId([...users].reverse())).toBeUndefined();
+    expect(defaultDelegateManagerId([{id:20,role:'delegate_manager',isActive:1},{id:21,role:'delegate_manager',isActive:0}])).toBe(20);
     expect(defaultDelegateManagerId(users.filter(user => user.role === "delegate" || user.isActive === 0))).toBeUndefined();
   });
   it("preserves manual/current item assignment and does not overwrite it when managers arrive asynchronously", () => {

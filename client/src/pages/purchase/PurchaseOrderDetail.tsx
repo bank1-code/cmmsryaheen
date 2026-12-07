@@ -608,7 +608,7 @@ const submitDraftMut = trpc.purchaseOrders.submitDraft.useMutation({
   const canManageDelegateChange = isAdminOrOwner ||
     (isMaintenanceManagerVariant &&
       (po?.reviewedById === null || po?.reviewedById === undefined || String(po?.reviewedById) === String(userId)));
-  const delegateUsers = (users || []).filter((u: any) => isDelegateRole(u.role));
+  const delegateUsers = (users || []).filter((u: any) => isDelegateRole(u.role) && Number(u.isActive) === 1);
   const isRequester = String(po?.requestedById) === String(userId);
   // الأصناف التي أعادها المندوب لاتخاذ قرار: القرار النهائي للمنشئ أو owner/admin.
   // مدير الصيانة يحتفظ بصلاحية التعديل الحالية، لكنه لا يعيد الإرسال ولا يلغي نهائياً نيابة عن المنشئ.
@@ -1817,7 +1817,7 @@ const visibleItems = useMemo(() => {
       </Card>
 
       {(hasRoutedReview ? reviewableItems.length > 0 : isManager && po.status === "pending_review") && (() => {
-        const delegates = users?.filter((u: any) => isDelegateRole(u.role)) || [];
+        const delegates = delegateUsers;
         const allDecided = selectedReviewItems.length > 0 && selectedReviewItems.every((item: any) => reviewDecisions[item.id]?.action);
         const isValid = selectedReviewItems.length > 0 && selectedReviewItems.every((item: any) => {
           const d = reviewDecisions[item.id];

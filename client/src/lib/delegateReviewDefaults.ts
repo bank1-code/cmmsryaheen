@@ -5,11 +5,12 @@ type ReviewItem = { id: number; delegateId?: number | null };
 type ReviewDecision = { delegateId?: number | null };
 const selectedId = (value: unknown): number | undefined => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : undefined;
 
-/** Stable suggestion only: no account creation or asynchronous state writes. */
+/** A merged role has no lead delegate. Suggest only an unambiguous sole candidate. */
 export function defaultDelegateManagerId(users: DelegateCandidate[]): number | undefined {
   const ids = users.filter(user => user.role === APP_ROLE.DELEGATE_MANAGER && Number(user.isActive) === 1)
     .map(user => selectedId(user.id)).filter((id): id is number => id !== undefined);
-  return ids.length > 0 ? Math.min(...ids) : undefined;
+  const unique = Array.from(new Set(ids));
+  return unique.length === 1 ? unique[0] : undefined;
 }
 
 export function reviewDelegateId(item: ReviewItem, decision: ReviewDecision | undefined, fallback?: number): number | undefined {
