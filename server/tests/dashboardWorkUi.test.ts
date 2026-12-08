@@ -16,6 +16,7 @@ describe("owner dashboard presentation", () => {
     state.role = "owner"; state.summary = { ...dashboardSummary(buildDashboard(fixture(), FILTERS, NOW)), snapshotId: "snapshot" };
     const html = renderToStaticMarkup(React.createElement(FollowupDashboard));
     for (const text of ["أعمال متأخرة", "بلاغات بانتظار الفرز والتصنيف", "بانتظار إسناد الفريق", "بانتظار بدء الفني", "الفني يعمل", "مشتريات مرتبطة ببلاغات", "تذاكر صيانة مغلقة", "أعمال تجاوزت المدة أو الموعد المحدد لها.", "المراحل التالية للبلاغات", "تذاكر بانتظار المواد", "عائق بانتظار المسؤول"]) expect(html).toContain(text);
+    expect(html).not.toContain('<option value="construction"');
   });
   it("does not render the dashboard for a warehouse user", () => {
     state.role = "warehouse";
