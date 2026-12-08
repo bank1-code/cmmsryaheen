@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_shared/procedures";
 import * as db from "../../_core/db";
 
@@ -41,7 +42,10 @@ export const auditRouter = router({
     dateFrom: z.string().optional(),
     dateTo: z.string().optional(),
     limit: z.number().optional(),
-  }).optional()).query(async ({ input }) => {
+  }).optional()).query(async ({ input, ctx }) => {
+    if (ctx.user.role !== "owner" && ctx.user.role !== "admin") {
+      throw new TRPCError({ code: "FORBIDDEN", message: "سجل التدقيق متاح للمالك ومدير النظام فقط" });
+    }
     const filters: any = {};
     if (input?.entityType) filters.entityType = input.entityType;
     if (input?.entityId) filters.entityId = input.entityId;

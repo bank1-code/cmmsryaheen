@@ -53,7 +53,10 @@ describe("Delegate directory denial at the central API boundary", () => {
   });
   it("blocks global staff-directory copies in monthly reports and the AI context", async () => {
     directory.mockClear();
-    for (const read of [() => caller().reports.technicianMonthlyReport({}), () => caller().maintenanceReports.technicianMonthlyReport({}), () => caller().reports.technicianPerformance({}), () => caller().maintenanceReports.technicianPerformance({}), () => caller().ai.analyze({ question: "List all users" })]) {
+    for (const read of [() => caller().reports.technicianMonthlyReport({}), () => caller().maintenanceReports.technicianMonthlyReport({})]) {
+      await expect(read()).rejects.toMatchObject({ code: "NOT_FOUND" });
+    }
+    for (const read of [() => caller().reports.technicianPerformance({}), () => caller().maintenanceReports.technicianPerformance({}), () => caller().ai.analyze({ question: "List all users" })]) {
       await expect(read()).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
     expect(directory).not.toHaveBeenCalled();

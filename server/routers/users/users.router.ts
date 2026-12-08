@@ -10,6 +10,7 @@ import { localizeNamedRecords } from "../../services/translation/localizedMaster
 import { canCreateUserRole } from "../../../shared/business-role-policy";
 import { isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "../../../shared/construction-retirement";
 import { isAssignableRole, ROLE_MERGED_MESSAGE } from "../../../shared/role-consolidation";
+import { userDirectoryForActor } from "../../../shared/user-directory";
 
 export const usersRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
@@ -18,7 +19,7 @@ export const usersRouter = router({
       () => db.getAllUsers(),
       600 // 10 minutes
     );
-    return localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any);
+    return userDirectoryForActor(localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
   }),
 
   byRole: protectedProcedure.input(z.object({ role: z.string() })).query(async ({ input, ctx }) => {
@@ -27,7 +28,7 @@ export const usersRouter = router({
       () => db.getUsersByRole(input.role),
       600 // 10 minutes
     );
-    return localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any);
+    return userDirectoryForActor(localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
   }),
 
   updateRole: protectedProcedure.input(z.object({ userId: z.number(), role: z.string() })).mutation(async ({ input, ctx }) => {
@@ -182,7 +183,7 @@ export const usersRouter = router({
       () => db.getUsersByRole("technician"),
       600 // 10 minutes
     );
-    return localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any);
+    return userDirectoryForActor(localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
   }),
 
   updateSpecialty: protectedProcedure.input(z.object({

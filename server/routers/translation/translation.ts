@@ -152,7 +152,10 @@ export const translationRouter = router({
   /**
    * Get translation statistics for monitoring
    */
-  getStats: protectedProcedure.query(async () => {
+  getStats: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.user.role !== "owner" && ctx.user.role !== "admin") {
+      throw new TRPCError({ code: "FORBIDDEN", message: "مراقبة الترجمة متاحة للمالك ومدير النظام فقط" });
+    }
     return getTranslationStats();
   }),
 
@@ -166,7 +169,10 @@ export const translationRouter = router({
       entityId: z.number().int().positive().optional(),
       limit: z.number().int().min(1).max(100).optional(),
     }).optional())
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      if (ctx.user.role !== "owner" && ctx.user.role !== "admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "مراقبة الترجمة متاحة للمالك ومدير النظام فقط" });
+      }
       return getTranslationJobsList(input || undefined);
     }),
 

@@ -302,6 +302,9 @@ export function canRoleAccessPath(role: string | null | undefined, path: string)
   if (isOwnerAdminOnlyPage(normalizedPath)) return isOwnerOrAdminRole(role);
   if (normalizedPath === "/warehouse-returns-followup") return isDelegateRole(role) || role === APP_ROLE.OWNER || role === APP_ROLE.ADMIN;
   if (isObserver(role)) return canRoleAccessPath(APP_ROLE.ADMIN, path);
+  if (normalizedPath === "/users" || normalizedPath === "/users/") return isOwnerOrAdminRole(role) || role === APP_ROLE.WAREHOUSE;
+  if (normalizedPath.startsWith("/users/")) return false;
+  if (["/audit-log", "/backup", "/translation-monitor"].some((adminPath) => matchesPrefix(normalizedPath, adminPath))) return isOwnerOrAdminRole(role);
   if (role === APP_ROLE.GATE_SECURITY) return gateSecurityPageAllowed(normalizedPath);
   if (!delegateDirectoryPageAllowed(role, normalizedPath)) return false;
   if (isBusinessGuardedRole(role)) return businessPageAllowed(role, normalizedPath);

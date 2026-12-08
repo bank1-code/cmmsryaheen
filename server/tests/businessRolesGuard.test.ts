@@ -17,6 +17,7 @@ import { assertConstructionRoleActive, isRetiredConstructionRoleError } from "..
 import { isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "../../shared/construction-retirement";
 import { technicianHttpAllowed } from "../../shared/technician-policy";
 import { ASSIGNABLE_ROLES, ROLE_CONSOLIDATION, isAssignableRole, ROLE_MERGED_MESSAGE } from "../../shared/role-consolidation";
+import { userDirectoryForActor } from "../../shared/user-directory";
 
 const spies = vi.hoisted(() => ({ audit: vi.fn(async () => [1]), write: vi.fn(async () => 1), po: vi.fn(), repair: vi.fn(), batches: vi.fn(async () => [{ id: 10 }]) }));
 vi.mock("../_core/db", () => ({ getAuditLogsEnhanced: spies.audit, getPurchaseOrderById: spies.po, addInventoryTransaction: spies.write, getUserIdsByRole: async () => [3, 4], getPurchaseItemReviewScopeRows: async () => [], getLegacyPricingBatchReadScopeRows: async () => [] }));
@@ -36,14 +37,18 @@ function expression(file: string, property: string, variable?: string) {
   walk(source); if (!found) throw Error(`Missing actual handler ${file}:${property}`); return found;
 }
 const evaluate = (code: string, scope: object) => vm.runInNewContext(ts.transpileModule(`(${code})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, scope);
-const common = { z, TRPCError, protectedProcedure, inventoryReadProcedure, accountantProcedure, managementProcedure, warehouseProcedure, isDelegateRole, isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE };
-const fixtureUser = { id: 1, name: "Fixture", role: "admin", passwordHash: "fixture-only-secret", signatureUrl: null };
+const common = { z, TRPCError, protectedProcedure, inventoryReadProcedure, accountantProcedure, managementProcedure, warehouseProcedure, isDelegateRole, isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE, userDirectoryForActor };
+const fixtureUser = { id: 1, name: "Fixture", role: "admin", email: "private@example.test", phone: "0500000000", passwordHash: "fixture-only-secret", signatureUrl: null };
 const api = router({
   ticketTeamExecution: router({ review: evaluate(expression("server/routers/maintenance-teams/execution.router.ts", "review"), {
     ...common, id: z.number().int().positive(), command: z.object({ assignmentId: z.number().int().positive(), expectedRevision: z.number().int().nonnegative(), operationKey: z.string().min(1) }),
     result: (work: () => unknown) => work(), service: () => ({ review: spies.write }),
   }) }),
   audit: router({ list: evaluate(expression("server/routers/system/audit.router.ts", "list"), { ...common, db: { getAuditLogsEnhanced: spies.audit } }) }),
+  translation: router({
+    getStats: evaluate(expression("server/routers/translation/translation.ts", "getStats"), { ...common, getTranslationStats: async () => ({ total: 1 }) }),
+    getJobs: evaluate(expression("server/routers/translation/translation.ts", "getJobs"), { ...common, getTranslationJobsList: async () => [{ id: 1 }] }),
+  }),
   inventory: router({ addTransaction: evaluate(expression("server/routers/inventory/inventory.router.ts", "addTransaction"), { ...common, db: { addInventoryTransaction: spies.write }, materialExecutionCostsEnabled: () => false }) }),
   users: router({
     updateRole: evaluate(expression("server/routers/users/users.router.ts", "updateRole"), { ...common, isAssignableRole, ROLE_MERGED_MESSAGE, db: { getUserById: async () => fixtureUser, updateUserRole: spies.write, createAuditLog: async () => {} }, invalidateCache: { users: () => {} } }),
@@ -64,6 +69,20 @@ const identity = (role: string, isActive = 1) => ({ id: 3, role, isActive, passw
 function context(role: string, isActive = 1, projected = false): any { const user = identity(role, isActive); return { user: projected ? { ...user, role: "admin" } : user, authenticatedUser: user, req: {}, res: {} }; }
 const caller = (role: string, isActive = 1, projected = false) => api.createCaller(context(role, isActive, projected));
 beforeEach(() => { vi.clearAllMocks(); spies.po.mockResolvedValue({ id: 1, status: "draft", requestedById: 90 }); });
+
+describe("Administration monitoring boundaries", () => {
+  it.each(["purchase_manager", "maintenance_manager", "warehouse", "accountant", "senior_management"])("denies %s direct audit and translation monitoring", async role => {
+    await expect(caller(role).audit.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller(role).translation.getStats()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller(role).translation.getJobs({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(spies.audit).not.toHaveBeenCalled();
+  });
+  it.each(["owner", "admin"])("retains %s administration monitoring", async role => {
+    await expect(caller(role).audit.list()).resolves.toEqual([1]);
+    await expect(caller(role).translation.getStats()).resolves.toEqual({ total: 1 });
+    await expect(caller(role).translation.getJobs({})).resolves.toEqual([{ id: 1 }]);
+  });
+});
 
 describe("Current role assignment API", () => {
   it.each(Object.keys(ROLE_CONSOLIDATION))("rejects assigning retired alias %s even for an owner", async role => {
@@ -114,6 +133,10 @@ describe.each(BUSINESS_GUARDED_ROLES)("Central enforcement for %s", role => {
     const rows = await caller(role).users.list();
     expect(rows[0]).toMatchObject({ id: 1, name: "Fixture", role: "admin" });
     expect(rows[0]).not.toHaveProperty("passwordHash");
+    if (role !== "warehouse") {
+      expect(rows[0]).not.toHaveProperty("email");
+      expect(rows[0]).not.toHaveProperty("phone");
+    }
     expect(await caller(role).auth.me()).not.toHaveProperty("passwordHash");
   });
   it("cannot impersonate admin through an identity projection", async () => {
@@ -134,6 +157,7 @@ describe.each(BUSINESS_GUARDED_ROLES)("Central enforcement for %s", role => {
   });
   it("preserves current pages and prevents direct URLs to administration", () => {
     for (const page of [businessHomePath(role), "/purchase-orders", "/purchase-orders/new", "/purchase-orders/edit-draft/11", "/purchase-orders/11", "/purchase-packages/11", "/documents", "/improvement-ideas", "/inventory/reconciliation", "/inventory/reports/stock-balance", "/inventory/reports/valuation", "/inventory/reports/movements", "/inventory/reports/analytics"]) expect(canRoleAccessPath(role, page), page).toBe(true);
+    expect(canRoleAccessPath(role, "/users")).toBe(role === "warehouse");
     for (const page of ["/audit-log", "/backup", "/translation-monitor", "/unknown-new-page", "/users/../audit-log", "/%61udit-log"]) expect(canRoleAccessPath(role, page), page).toBe(false);
   });
   it.each(["query", "mutation", "subscription"])("rejects lookalike/unreviewed %s names", type => {
