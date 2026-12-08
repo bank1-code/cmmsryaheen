@@ -555,7 +555,7 @@ export default function PurchaseCycle() {
     groups[key].push(item);
     return groups;
   }, {});
-  const { data: allUsers = [] } = trpc.users.list.useQuery();
+  const { data: allUsers = [] } = trpc.users.list.useQuery(undefined, { enabled: isWarehouse });
 
   const refetchAll = () => { refetchEstimate(); refetchPurchase(); refetchWarehouse(); refetchDelivery(); };
 
