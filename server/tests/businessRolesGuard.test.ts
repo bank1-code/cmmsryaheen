@@ -52,7 +52,7 @@ const api = router({
   inventory: router({ addTransaction: evaluate(expression("server/routers/inventory/inventory.router.ts", "addTransaction"), { ...common, db: { addInventoryTransaction: spies.write }, materialExecutionCostsEnabled: () => false }) }),
   users: router({
     updateRole: evaluate(expression("server/routers/users/users.router.ts", "updateRole"), { ...common, isAssignableRole, ROLE_MERGED_MESSAGE, db: { getUserById: async () => fixtureUser, updateUserRole: spies.write, createAuditLog: async () => {} }, invalidateCache: { users: () => {} } }),
-    list: evaluate(expression("server/routers/users/users.router.ts", "list", "usersRouter"), { ...common, db: { getAllUsers: async () => [fixtureUser] }, cacheManager: { getOrCompute: async (_k: unknown, fn: () => unknown) => fn() }, cacheKeys: { users: () => "fixture" }, localizeNamedRecords: (_e: unknown, rows: unknown) => rows }),
+    list: evaluate(expression("server/routers/users/users.router.ts", "list", "usersRouter"), { ...common, db: { getAllUsers: async () => [fixtureUser] }, cacheManager: { getOrCompute: async (_k: unknown, fn: () => unknown) => fn() }, cacheKeys: { users: () => "fixture" }, localizeNamedRecords: async (_e: unknown, rows: unknown) => rows }),
     create: evaluate(expression("server/routers/users/users.router.ts", "create"), { ...common, canCreateUserRole, db: { getUserByUsername: async () => null, createLocalUser: spies.write, createAuditLog: async () => {} }, bcrypt: { hash: async () => "hash" }, detectLanguage: async () => "ar", queueTranslation: async () => {}, invalidateCache: { users: () => {} } }),
   }),
   purchaseOrders: router({

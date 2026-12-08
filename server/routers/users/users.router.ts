@@ -19,7 +19,7 @@ export const usersRouter = router({
       () => db.getAllUsers(),
       600 // 10 minutes
     );
-    return userDirectoryForActor(localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
+    return userDirectoryForActor(await localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
   }),
 
   byRole: protectedProcedure.input(z.object({ role: z.string() })).query(async ({ input, ctx }) => {
@@ -28,7 +28,7 @@ export const usersRouter = router({
       () => db.getUsersByRole(input.role),
       600 // 10 minutes
     );
-    return userDirectoryForActor(localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
+    return userDirectoryForActor(await localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
   }),
 
   updateRole: protectedProcedure.input(z.object({ userId: z.number(), role: z.string() })).mutation(async ({ input, ctx }) => {
@@ -183,7 +183,7 @@ export const usersRouter = router({
       () => db.getUsersByRole("technician"),
       600 // 10 minutes
     );
-    return userDirectoryForActor(localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
+    return userDirectoryForActor(await localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
   }),
 
   updateSpecialty: protectedProcedure.input(z.object({
