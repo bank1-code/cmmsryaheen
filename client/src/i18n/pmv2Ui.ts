@@ -361,7 +361,7 @@ const M: Record<string, Entry> = {
   "{count} ساعات": { en: "{count} hours", ur: "{count} گھنٹے" },
   "ساعة واحدة": { en: "1 hour", ur: "1 گھنٹہ" },
   "ساعتان": { en: "2 hours", ur: "2 گھنٹے" },
-  "إدارة واختبار PM V2 للمرحلتين الأولى والثانية، منفصلة عن الصيانة الوقائية القديمة.": { en: "Manage and test PM V2 phases 1 and 2, separate from legacy preventive maintenance.", ur: "PM V2 کے مرحلہ 1 اور 2 کا انتظام اور جانچ، پرانی احتیاطی مینٹیننس سے الگ۔" },
+  "إدارة برامج الصيانة المجدولة ومهامها وتقاريرها.": { en: "Manage scheduled maintenance programs, tasks, and reports.", ur: "طے شدہ دیکھ بھال کے پروگرام، کام اور رپورٹس کا انتظام کریں۔" },
   "إعدادات SLA والتذكيرات": { en: "SLA and reminder settings", ur: "SLA اور یاد دہانی کی ترتیبات" },
   "إغلاق": { en: "Close", ur: "بند کریں" },
   "إلى تاريخ": { en: "To date", ur: "آخری تاریخ" },

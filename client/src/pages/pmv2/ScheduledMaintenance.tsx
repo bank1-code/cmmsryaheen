@@ -2027,7 +2027,7 @@ export default function ScheduledMaintenance() {
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="flex items-center gap-2"><CalendarClock className="h-7 w-7 text-primary" /><h1 className="text-2xl font-bold">{p("الصيانة المجدولة")}</h1></div>
-            <p className="mt-2 text-sm text-muted-foreground">{p("إدارة واختبار PM V2 للمرحلتين الأولى والثانية، منفصلة عن الصيانة الوقائية القديمة.")}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{p("إدارة برامج الصيانة المجدولة ومهامها وتقاريرها.")}</p>
           </div>
           <div className="rounded-lg border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">{p("متاح لمديري الصيانة والمسؤولين المخولين فقط")}</div>
         </div>
