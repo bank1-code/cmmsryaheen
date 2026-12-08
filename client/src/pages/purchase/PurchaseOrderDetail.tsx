@@ -1650,10 +1650,15 @@ const visibleItems = useMemo(() => {
                         {t.workflow.purchase.cancelPurchase}
                       </Button>
                       <Button size="sm" className="flex-1 gap-1.5" onClick={() => {
+                        const photos = itemPhotos[item.id];
+                        if (!photos?.invoice || !photos?.purchased) {
+                          toast.error(t.purchaseOrders.purchasePhotosRequired);
+                          return;
+                        }
                         confirmPurchaseMut.mutate({
                           itemId: item.id,
-                          invoicePhotoUrl: itemPhotos[item.id]?.invoice || "",
-                          purchasedPhotoUrl: itemPhotos[item.id]?.purchased || "",
+                          invoicePhotoUrl: photos.invoice,
+                          purchasedPhotoUrl: photos.purchased,
                         });
                       }} disabled={confirmPurchaseMut.isPending}>
                         {confirmPurchaseMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}

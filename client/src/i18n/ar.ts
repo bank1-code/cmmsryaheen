@@ -537,6 +537,7 @@ const ar = {
     itemPhoto: "صورة الصنف",
     invoicePhoto: "صورة الفاتورة",
     purchasedItemPhoto: "صورة الصنف المشترى",
+    purchasePhotosRequired: "أرفق صورة الفاتورة وصورة الصنف المشترى قبل تأكيد الشراء.",
     supplierItemName: "اسم الصنف كما في الفاتورة",
     itemCost: "تكلفة الصنف",
     warehousePhoto: "صورة الصنف عند الاستلام",

@@ -528,6 +528,7 @@ const en: TranslationKeys = {
     itemPhoto: "Item Photo",
     invoicePhoto: "Invoice Photo",
     purchasedItemPhoto: "Purchased Item Photo",
+    purchasePhotosRequired: "Attach the invoice photo and purchased item photo before confirming the purchase.",
     supplierItemName: "Item Name as on Invoice",
     itemCost: "Item Cost",
     warehousePhoto: "Item Photo at Receiving",

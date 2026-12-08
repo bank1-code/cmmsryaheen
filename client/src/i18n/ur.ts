@@ -521,6 +521,7 @@ const ur: TranslationKeys = {
     itemPhoto: "آئٹم کی تصویر",
     invoicePhoto: "رسید کی تصویر",
     purchasedItemPhoto: "خریدہ گئی آئٹم کی تصویر",
+    purchasePhotosRequired: "خریداری کی تصدیق سے پہلے رسید اور خریدی گئی چیز کی تصویر منسلک کریں۔",
     supplierItemName: "رسید میں آئٹم کا نام",
     itemCost: "آئٹم کی لاگت",
     warehousePhoto: "وصولی پر آئٹم کی تصویر",
