@@ -753,6 +753,15 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
   };
 
   const handleSubmit = () => {
+    if (invoiceData.grandTotal !== undefined) {
+      const linesTotal = items.reduce((sum, item) => sum + Number(item.lineTotal || 0), 0);
+      if (Math.abs(Math.round(linesTotal * 100) - Math.round(invoiceData.grandTotal * 100)) > 1) {
+        toast.error("إجمالي الفاتورة لا يطابق مجموع الأصناف", {
+          description: `الفاتورة ${invoiceData.grandTotal.toFixed(2)} ر.س، والأصناف ${linesTotal.toFixed(2)} ر.س. راجع ضريبة كل صنف أو مبلغ الفاتورة قبل الاستلام.`,
+        });
+        return;
+      }
+    }
     const invalidConversion = items.find(i => !Number.isFinite(i.conversionFactor) || i.conversionFactor <= 0 || !i.issueUnit);
     if (invalidConversion) {
       toast.error(!invalidConversion.issueUnit ? "اختر وحدة الصرف" : INVALID_CONVERSION_MESSAGE, { description: invalidConversion.itemName });

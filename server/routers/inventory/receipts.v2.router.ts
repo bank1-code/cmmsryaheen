@@ -70,6 +70,14 @@ const receivedItemSchema = z.object({
   manuallyEdited:       z.boolean().default(false),
 });
 
+function assertInvoiceItemsTotal(grandTotal: number | undefined, items: Array<{ lineTotal: string }>) {
+  if (grandTotal === undefined) return;
+  const linesTotal = items.reduce((sum, item) => sum + Number(item.lineTotal), 0);
+  if (!Number.isFinite(linesTotal) || Math.abs(Math.round(linesTotal * 100) - Math.round(grandTotal * 100)) > 1) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "إجمالي الفاتورة لا يطابق مجموع الأصناف. راجع ضريبة الأصناف ومبلغ الفاتورة قبل الاستلام." });
+  }
+}
+
 export const receiptsV2Router = router({
 
   purchaseReceiptContext: createPurchaseReceiptContextProcedure(db.getDb),
@@ -220,6 +228,7 @@ export const receiptsV2Router = router({
       items:            z.array(receivedItemSchema),
     }))
     .mutation(async ({ input, ctx }) => {
+      assertInvoiceItemsTotal(input.grandTotal, input.items);
       if (!isCatalogEnabled()) {
         for (const item of input.items) {
           try { item.linkedItemId = optionalCatalogReference(false, item.linkedItemId, null) ?? undefined; }
@@ -464,6 +473,7 @@ export const receiptsV2Router = router({
       items:            z.array(receivedItemSchema).min(1, "أضف صنفاً واحداً على الأقل للاستلام").max(500),
     }))
     .mutation(async ({ input, ctx }) => {
+      assertInvoiceItemsTotal(input.grandTotal, input.items);
       const po = await db.getPurchaseOrderById(input.purchaseOrderId);
       if (!po) throw new TRPCError({ code: "NOT_FOUND", message: "طلب الشراء غير موجود" });
       if (input.invoiceNumber) {
