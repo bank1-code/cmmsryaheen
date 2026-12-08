@@ -46,7 +46,7 @@ beforeEach(() => {
 
 describe("قائمة السماح لأنواع الكيانات (Default Deny)", () => {
   it("يقبل الأنواع المدعومة فقط", async () => {
-    expect(ALLOWED_ATTACHMENT_ENTITY_TYPES).toEqual(["ticket", "improvement_idea", "catalog_item"]);
+    expect(ALLOWED_ATTACHMENT_ENTITY_TYPES).toEqual(["ticket", "improvement_idea", "catalog_item", "pmv2_item_action"]);
   });
 
   it("يرفض أي نوع كيان غير مذكور بالقائمة", async () => {
@@ -118,22 +118,22 @@ describe("ticket — أصبح مقيَّدًا بعد إغلاق tickets.getById
   });
 
 
-  it("مدير الإنشاءات يقرأ مرفقات بلاغ عام مرتبط بطلب شراء، لكن لا يرفع عليه", async () => {
+  it("الدور الملغى لا يقرأ أو يضيف مرفقات بلاغ عام مرتبط بطلب شراء", async () => {
     await expect(
       assertCanAccessAttachments({ id: 30, role: "construction_procurement_manager" }, "ticket", 70, "read")
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow();
     await expect(
       assertCanAccessAttachments({ id: 30, role: "construction_procurement_manager" }, "ticket", 70, "write")
     ).rejects.toThrow();
   });
 
-  it("مدير الإنشاءات يقرأ ويضيف مرفقات لبلاغ إنشائي محوّل له", async () => {
+  it("الدور الملغى لا يقرأ أو يضيف مرفقات بلاغ إنشائي تاريخي", async () => {
     await expect(
       assertCanAccessAttachments({ id: 30, role: "construction_procurement_manager" }, "ticket", 71, "read")
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow();
     await expect(
       assertCanAccessAttachments({ id: 30, role: "construction_procurement_manager" }, "ticket", 71, "write")
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow();
   });
 
   it("الأدوار غير المقيَّدة (مدير صيانة/مالك) مسموح لها — مطابقة لسلوك list()", async () => {
