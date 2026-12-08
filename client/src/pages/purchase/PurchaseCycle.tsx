@@ -1,6 +1,8 @@
 import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { SupplyWaitProvider, SupplyWaitExplanation } from "@/components/purchase/SupplyWaitExplanation";
 import { isDelegateRole } from "@shared/roles";
+import { useLocation } from "wouter";
+import { pricingBundleText } from "@/i18n/pricingBundles";
 import { ExternalWorkshopPricingFields, externalWorkshopForm, externalWorkshopIssue, externalWorkshopPayload, type ExternalWorkshopForm } from "@/components/purchase/ExternalWorkshopPricingFields";
 import { externalMaintenanceLabels } from "@/i18n/externalMaintenanceFollowup";
 import { isItTeamRole, MAINTENANCE_RESPONSIBLE_DEPARTMENT } from "@shared/roles";
@@ -444,6 +446,7 @@ body{font-family:${dir === "rtl" ? "'Cairo',Arial,sans-serif" : "Arial,sans-seri
   );
 }
 export default function PurchaseCycle() {
+  const [, navigate] = useLocation();
   // Dialog states
   const [purchaseDialog, setPurchaseDialog] = useState<any>(null);
   const [cancelDialog, setCancelDialog] = useState<any>(null);
@@ -518,6 +521,7 @@ export default function PurchaseCycle() {
   const displayItemDescription = (item: any) => getLocalizedItemField(item, "description", language) || item?.description || "";
   const isRTL = language === "ar" || language === "ur";
   const role = user?.role || "";
+  const pricingBundleStatus = trpc.delegatePricingBundles.status.useQuery(undefined, { enabled: isDelegateRole(role), retry: false });
   const isAdminOrOwner = role === "admin" || role === "owner";
   const isDelegate = isDelegateRole(role) || isAdminOrOwner;
   const isWarehouse = role === "warehouse" || isAdminOrOwner;
@@ -976,7 +980,12 @@ export default function PurchaseCycle() {
                         </div>
                         {/* داخل حزمة: الإرسال يتم من زر الحزمة الموحّد أعلاه،
                             فلا يُعرض زر مستقل لكل صنف تفاديًا لإرسالين متوازيين. */}
-                        {!item.packageId && (
+                        {!item.packageId && isDelegateRole(role) && pricingBundleStatus.data?.enabled !== false ? (
+                          <Button size="sm" onClick={() => navigate("/purchase-orders")} className="gap-2 bg-emerald-600 hover:bg-emerald-700">
+                            <Boxes className="w-3 h-3" />
+                            {pricingBundleText[language].add}
+                          </Button>
+                        ) : !item.packageId && (
                           <Button
                             size="sm"
                             disabled={submitPricedBatchMut.isPending}
