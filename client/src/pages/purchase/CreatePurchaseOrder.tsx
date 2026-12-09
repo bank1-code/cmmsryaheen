@@ -159,14 +159,17 @@ export default function CreatePurchaseOrder() {
 
   const linkedTicketId = ticketId ?? draftPO?.ticketId ?? undefined;
   const linkedTicketItemId = ticketItemId ?? draftPO?.ticketItemId ?? undefined;
+  // Material requests already carry a scoped handoff. Warehouse staff must not
+  // fetch the general ticket APIs, which intentionally deny that broader read.
+  const canReadLinkedTicket = !!linkedTicketId && !!user && !(isTicketMaterial && user.role === "warehouse");
   const { data: ticket, isLoading: isLinkedTicketLoading } = trpc.tickets.getById.useQuery(
     { id: linkedTicketId || 0 },
-    { enabled: !!linkedTicketId }
+    { enabled: canReadLinkedTicket }
   );
   // بند البلاغ المستهدف (إن وُجد) — للتحقق من مساره وحالته بدل البلاغ كاملًا.
   const { data: linkedTicketItems } = trpc.tickets.items.useQuery(
     { ticketId: linkedTicketId || 0 },
-    { enabled: !!linkedTicketId && !!linkedTicketItemId }
+    { enabled: canReadLinkedTicket && !!linkedTicketItemId }
   );
   const linkedTicketItem = linkedTicketItemId
     ? linkedTicketItems?.find((i: any) => i.id === linkedTicketItemId)

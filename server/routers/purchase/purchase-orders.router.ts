@@ -61,6 +61,7 @@ import { assertCatalogItemNameUnchanged } from "./catalog-item-name";
 import { isPurchasePdfApprover, purchaseDocumentPermission, withPurchaseDocumentPermissions } from "../../_core/authz/purchase-document";
 import { loadDocumentListPort } from "../../_core/db/document-list";
 import { groupReadRows } from "../../_core/authz/read-batch";
+import { readUnifiedPricingBatchReferences } from "../../services/delegate-pricing-bundles/batch-references";
 import { reserveReplacementPricing, markReplacementPurchased } from "../../supplier-return-followup/pricing-bridge";
 import { trialEnabled, readRows } from "../../supplier-return-followup/runtime";
 import {
@@ -2620,6 +2621,7 @@ export const purchaseOrdersRouter = router({
     const scopedBatches = readScope.filterBatches(po, batches);
     const visible = isDelegateRole(ctx.user.role) ? scopedBatches.filter(batch => Number(batch.submittedById) === ctx.user.id) : scopedBatches;
     const pricingDb = typeof db.getDb === "function" ? await db.getDb() : null;
+    const unifiedReferences = pricingDb ? await readUnifiedPricingBatchReferences(pricingDb, input.purchaseOrderId, visible.map(batch=>Number(batch.id))) : new Map();
     const replacementRows = pricingDb && await trialEnabled(pricingDb)
       ? await readRows(pricingDb, sql`SELECT p.id,p.quotedTotal,p.creditAllocated,p.additionalFunding,i.batchId
           FROM supplier_return_replacement_plans p INNER JOIN purchase_order_items i ON i.id=p.purchaseOrderItemId AND i.purchaseOrderId=p.purchaseOrderId
@@ -2631,6 +2633,7 @@ export const purchaseOrdersRouter = router({
       entityId: batch.purchasePackageSubmissionId ?? batch.id,
     })), undefined, { actor: ctx.user, orders: [po] }) : undefined;
     return Promise.all(visible.map(async batch => ({ ...batch,
+      ...(unifiedReferences.has(Number(batch.id)) ? {unifiedBundle:unifiedReferences.get(Number(batch.id))} : {}),
       ...(replacementByBatch.has(batch.id) ? { replacementFunding: {
         quotedTotal: String(replacementByBatch.get(batch.id).quotedTotal),
         creditAllocated: String(replacementByBatch.get(batch.id).creditAllocated),

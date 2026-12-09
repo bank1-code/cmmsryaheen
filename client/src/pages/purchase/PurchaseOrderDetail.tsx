@@ -1,4 +1,5 @@
 import { useCatalogMode } from "@/hooks/useCatalogMode";
+import { PricingBatchApprovalSource } from "@/components/purchase/PricingBatchApprovalSource";
 import SeniorLinkedPurchaseOrder from "@/components/purchase/SeniorLinkedPurchaseOrder";
 import { SupplyWaitProvider, SupplyWaitExplanation } from "@/components/purchase/SupplyWaitExplanation";
 import { isDelegateRole } from "@shared/roles";
@@ -2024,6 +2025,7 @@ const visibleItems = useMemo(() => {
                   </Badge>
                 </div>
 
+                <PricingBatchApprovalSource bundle={batch.unifiedBundle} role={role} language={language}>
                 {(isDelegate || isAccountant || role === "senior_management") && ["pending_accounting", "pending_management", "approved"].includes(batch.status) && (() => {
                   if (!canOpenApprovalPdf(role, batch)) return <p className="text-xs text-muted-foreground">{approvalPdfNotice(language)}</p>;
                   const isPackageSubmissionBatch = batch.purchasePackageSubmissionId != null;
@@ -2142,6 +2144,7 @@ const visibleItems = useMemo(() => {
                     {t.workflow.purchase.approveBatchManagement}
                   </Button>
                 )}
+                </PricingBatchApprovalSource>
               </div>
             ))}
           </CardContent>
