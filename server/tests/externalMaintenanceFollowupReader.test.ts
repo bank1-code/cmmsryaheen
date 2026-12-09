@@ -71,7 +71,7 @@ const list = (user = actor(), view: "active" | "all" | "received" = "active") =>
 const detail = (user = actor(), jobId = 300) => externalMaintenanceFollowupDetail(database, user, { jobId });
 
 describe("External followup uses actual source approval and bounded read scope", () => {
-  it.each([["warehouse", 1], ["delegate", 2], ["senior_management", 4], ["maintenance_manager", 5], ["construction_procurement_manager", 6], ["admin", 7], ["owner", 8], ["general_maintenance_manager", 9]])("allows the existing/narrow %s read only after final approval", async (role, id) => {
+  it.each([["warehouse", 1], ["delegate", 2], ["senior_management", 4], ["maintenance_manager", 5], ["admin", 7], ["owner", 8], ["general_maintenance_manager", 9]])("allows the existing/narrow %s read only after final approval", async (role, id) => {
     expect((await list(actor(String(role), Number(id)))).rows).toHaveLength(1);
     expect(await detail(actor(String(role), Number(id)))).toMatchObject({ jobId: 300, workshopName: "Workshop", gateExitApprovedAt: "2026-11-04 08:00:00", ticketDescription: "Item fault" });
   });
@@ -81,7 +81,7 @@ describe("External followup uses actual source approval and bounded read scope",
     expect((await list(actor("delegate_manager", 3))).rows).toEqual([]);
     await expect(detail(actor("delegate_manager", 3))).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
-  it.each(["user", "accountant", "executive_director", "technician", "it_manager", "it_member", "operator", "observer", "gate_security", "purchase_manager", "purchase_requester"])("denies %s directly without a capability leak", async role => {
+  it.each(["construction_procurement_manager", "user", "accountant", "executive_director", "technician", "it_manager", "it_member", "operator", "observer", "gate_security", "purchase_manager", "purchase_requester"])("denies %s directly without a capability leak", async role => {
     await expect(list(actor(role))).rejects.toMatchObject({ code: "FORBIDDEN" }); expect(f.queries).toHaveLength(0);
   });
   it.each([
@@ -209,7 +209,7 @@ describe("Exact asset image keys and central read grants", () => {
   });
   it("has exact query-only central grants and no observer/admin projection", () => {
     for (const role of Object.values(APP_ROLE)) {
-      const allowed = ["warehouse", "delegate", "delegate_manager", "maintenance_manager", "general_maintenance_manager", "construction_procurement_manager", "senior_management", "owner", "admin"].includes(role);
+      const allowed = ["warehouse", "delegate", "delegate_manager", "maintenance_manager", "general_maintenance_manager", "senior_management", "owner", "admin"].includes(role);
       expect(externalFollowupRpcAllowed(actor(role), "query", "externalMaintenance.listFollowup")).toBe(allowed);
       expect(externalFollowupRpcAllowed(actor(role), "mutation", "externalMaintenance.listFollowup")).toBe(false);
       if (["warehouse", "senior_management", "accountant", "executive_director"].includes(role)) expect(businessRpcAllowed(actor(role), "query", "externalMaintenance.listFollowup")).toBe(allowed);

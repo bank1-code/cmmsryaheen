@@ -113,6 +113,7 @@ function externalMaintenanceJobRows(db: NonNullable<Awaited<ReturnType<typeof ge
     ticketTitle: tickets.title,
     ticketDescription: sql<string | null>`CASE WHEN TRIM(COALESCE(${currentItem.description},''))<>'' THEN ${currentItem.description} ELSE ${tickets.description} END`,
     ticketStatus: tickets.status,
+    ticketBeforePhotoUrl: tickets.beforePhotoUrl,
     ticketAssignedToId: tickets.assignedToId,
     ticketAssetId: tickets.assetId,
     assetRegisteredName: assets.name,

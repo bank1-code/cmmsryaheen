@@ -256,7 +256,7 @@ describe("Warehouse title and re-preparation", () => {
 
 describe("Warehouse external asset handover confirmation", () => {
   const submit = { jobId: 20, actualRecipientId: 8, notes: "Returned asset is ready" };
-  const warning = "الفني المختار ليس عضوًا في الفريق المسند إليه البلاغ. هل تريد متابعة التسليم إليه؟";
+  const warning = "الفني المختار غير مسند إلى هذا البلاغ. هل تريد متابعة التسليم إليه؟";
   const renderWarehouse = () => render(<ExternalMaintenanceWarehouseTab />);
 
   function openHandover() {
@@ -367,8 +367,8 @@ describe("Warehouse external asset handover confirmation", () => {
 
   it.each([
     ["ar", ar, "rtl", warning, "متابعة التسليم", "العودة لاختيار الفني"],
-    ["en", en, "ltr", "The selected technician is not a member of the ticket&#x27;s assigned team.", "Continue handover", "Return to choose a technician"],
-    ["ur", ur, "rtl", "منتخب ٹیکنیشن اس ٹکٹ کی مقررہ ٹیم کا رکن نہیں ہے۔", "حوالگی جاری رکھیں", "ٹیکنیشن منتخب کرنے کے لیے واپس جائیں"],
+    ["en", en, "ltr", "The selected technician is not assigned to this ticket.", "Continue handover", "Return to choose a technician"],
+    ["ur", ur, "rtl", "منتخب ٹیکنیشن اس ٹکٹ پر مقرر نہیں ہے۔", "حوالگی جاری رکھیں", "ٹیکنیشن منتخب کرنے کے لیے واپس جائیں"],
   ] as const)("localizes the non-member warning and dialog direction in %s", (language, translations, direction, message, continueLabel, returnLabel) => {
     fixture.language = language; fixture.translations = translations;
     openHandover(); requestHandover();
@@ -557,5 +557,37 @@ describe("Exit print and delegate-tab integration", () => {
     walk(source); expect(cards).toBe(1);
     for (const role of Object.values(APP_ROLE)) expect(vm.runInNewContext(condition, { authenticatedUser: { role, isActive: 1 }, Number, isDelegateRole })).toBe(isDelegateRole(role));
     expect(vm.runInNewContext(condition, { authenticatedUser: { role: "delegate", isActive: 0 }, Number, isDelegateRole })).toBe(false);
+  });
+});
+
+
+describe("Warehouse return report upload readiness", () => {
+  it("waits for the selected report before receipt and prevents closing or concurrent uploads", async () => {
+    fixture.user = fixture.actual = {id:50,role:"warehouse",name:"Warehouse",isActive:1};
+    const row=prepared();row.job.status="waiting_warehouse_receipt";
+    fixture.warehouse={waitingPreparation:[],jobs:[row]};
+    const renderWarehouse=()=>render(<ExternalMaintenanceWarehouseTab/>);
+    renderWarehouse();button(ar.workflow.purchase.receiveAsset).onClick();renderWarehouse();
+    fixture.areas[0].onChange({target:{value:"Returned and checked"}});renderWarehouse();
+    let resolveReport!: (response: Response)=>void;
+    const fetchMock=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({url:"uploads/after.png"}),{headers:{"Content-Type":"application/json"}}))
+      .mockImplementationOnce(()=>new Promise<Response>(resolve=>{resolveReport=resolve;}));
+    vi.stubGlobal("fetch",fetchMock);
+    const event=(name:string)=>({target:{files:[new File(["UAT"],name,{type:"image/png"})],value:""}});
+    fixture.inputs.filter(p=>p.type==="file")[0].onChange(event("after.png"));
+    await vi.waitFor(()=>{renderWarehouse();expect(button(ar.workflow.purchase.confirmReceipt).disabled).toBe(false);});
+    fixture.inputs.filter(p=>p.type==="file")[1].onChange(event("report.png"));
+    await vi.waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(2));
+    renderWarehouse();
+    expect(button(ar.workflow.purchase.confirmReceipt).disabled).toBe(true);
+    expect(fixture.inputs.filter(p=>p.type==="file").every(p=>p.disabled)).toBe(true);
+    expect(button(ar.workflow.purchase.cancel).disabled).toBe(true);
+    button(ar.workflow.purchase.cancel).onClick();
+    expect(renderWarehouse()).toContain('role="dialog"');
+    expect(fixture.calls).toEqual([]);
+    resolveReport(new Response(JSON.stringify({url:"uploads/report.png"}),{headers:{"Content-Type":"application/json"}}));
+    await vi.waitFor(()=>{renderWarehouse();expect(button(ar.workflow.purchase.confirmReceipt).disabled).toBe(false);});
+    button(ar.workflow.purchase.confirmReceipt).onClick();
+    expect(fixture.calls).toEqual([{name:"receive",input:{jobId:20,assetAfterReturnPhotoUrl:"uploads/after.png",returnCondition:"Returned and checked",workshopReportUrl:"uploads/report.png",notes:undefined}}]);
   });
 });
