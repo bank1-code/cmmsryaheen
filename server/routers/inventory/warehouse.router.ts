@@ -2,9 +2,13 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, warehouseProcedure, inventoryReadProcedure, adminOwnerProcedure } from "../_shared/procedures";
 import * as db from "../../_core/db";
+import { initializeMainWarehouse } from "../../services/main-warehouse-initialization";
+import { withTransaction } from "../../_core/db/client";
 
 // Warehouse delivery confirmations — called after PO items are purchased
 export const warehouseRouter = router({
+  initializeMain: adminOwnerProcedure.mutation(({ctx}) =>
+    initializeMainWarehouse(ctx.authenticatedUser ?? ctx.user, {transaction:withTransaction})),
   // ── إدارة المخازن (رئيسي/فرعي) — البند 7، 2026-08-05 ──────────────
   // راجع docs/CHANGELOG_TECHNICAL.md قبل أي تعديل: كل مخزن فرعي يجب أن
   // يُربط بتصنيف واحد من المستوى الأول بالكتالوج، ولا يجوز تكرار الربط.

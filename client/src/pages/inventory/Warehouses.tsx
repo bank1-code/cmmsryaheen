@@ -29,6 +29,10 @@ export default function Warehouses() {
   const canOperateWarehouse = user?.role === "warehouse" || user?.role === "admin" || user?.role === "owner";
 
   const { data: warehousesList, isLoading, refetch } = trpc.warehouse.list.useQuery();
+  const initializeMain = trpc.warehouse.initializeMain.useMutation({
+    onSuccess: () => { toast.success("المستودع العام جاهز"); void refetch(); },
+    onError: error => toast.error(error.message),
+  });
   const { data: availableCategories, isLoading: loadingCategories } =
     trpc.warehouse.getAvailableCategories.useQuery(undefined, { enabled: canOperateWarehouse && catalogEnabled });
 
@@ -119,6 +123,15 @@ export default function Warehouses() {
           </Button>
         </>}
       </div>
+
+      {!isLoading && warehousesList && !warehousesList.some(warehouse => warehouse.type === "main") && (
+        <Card><CardContent className="p-4 space-y-3">
+          <p>المستودع العام غير مهيأ. يلزم تهيئته لاستقبال المشتريات وطلبات مواد البلاغات.</p>
+          {canEditWarehouseName
+            ? <Button disabled={initializeMain.isPending} onClick={() => initializeMain.mutate()}>تهيئة المستودع العام</Button>
+            : <p className="text-sm text-muted-foreground">اطلب من الأدمن أو المالك تهيئة المستودع العام.</p>}
+        </CardContent></Card>
+      )}
 
       {isLoading && (
         <Card><CardContent className="p-8 text-center text-muted-foreground">
