@@ -427,6 +427,7 @@ const { getField } = useResolvedTranslation(
   // Requester completion confirmation state
   const [confirmNote, setConfirmNote] = useState("");
   const [confirmPhotos, setConfirmPhotos] = useState<UploadedFile[]>([]);
+  const [confirmUploadIncomplete, setConfirmUploadIncomplete] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [printingTask, setPrintingTask] = useState(false);
 
@@ -656,7 +657,7 @@ const { getField } = useResolvedTranslation(
     ticket?.status,
     ticket?.maintenancePath,
   );
-  const isPathARepairEvidenceReady = isPathARepairEvidenceComplete(repairNotes, afterPhotoUrl);
+  const isPathARepairEvidenceReady = !uploading && isPathARepairEvidenceComplete(repairNotes, afterPhotoUrl);
 
   // Gate Security (Path C)
   // موافقات المسار C تُنفذ حصراً من صفحة الحراسة بعد وثيقة المستودع ودورة المندوب.
@@ -675,7 +676,7 @@ const { getField } = useResolvedTranslation(
     ticket?.status === "in_progress" &&
     ticket?.maintenancePath === "C";
   const canCompleteWithParts = canCompletePathBWithParts || canCompletePathCWithParts;
-  const isPathBRepairEvidenceReady = isPathBRepairEvidenceComplete(repairNotes, afterPhotoUrl);
+  const isPathBRepairEvidenceReady = !uploading && isPathBRepairEvidenceComplete(repairNotes, afterPhotoUrl);
 
   // Requester completion confirmation: only the ticket creator (or owner/admin) — NOT the manager who closed it
   const canConfirmCompletion = !isTicketReadOnly && ticket?.status === "closed" && (ticket?.reportedById === user?.id || isAdminOrOwner);
@@ -742,10 +743,10 @@ const { getField } = useResolvedTranslation(
 
   const workflowSteps = [
     { key: "new", label: getStatusLabel("new"), done: true },
-    { key: "approved", label: getStatusLabel("approved"), done: ["approved", "assigned", "in_progress", "needs_purchase", "purchase_pending_estimate", "purchase_pending_accounting", "purchase_pending_management", "purchase_approved", "partial_purchase", "purchased", "received_warehouse", "repaired", "verified", "closed", "requester_confirmed"].includes(ticket.status) },
-    { key: "assigned", label: getStatusLabel("assigned"), done: ["assigned", "in_progress", "needs_purchase", "purchase_pending_estimate", "purchase_pending_accounting", "purchase_pending_management", "purchase_approved", "partial_purchase", "purchased", "received_warehouse", "repaired", "verified", "closed", "requester_confirmed"].includes(ticket.status) },
-    { key: "in_progress", label: getStatusLabel("in_progress"), done: ["in_progress", "repaired", "verified", "closed", "requester_confirmed"].includes(ticket.status) },
-    { key: "repaired", label: getStatusLabel("repaired"), done: ["repaired", "verified", "closed", "requester_confirmed"].includes(ticket.status) },
+    { key: "approved", label: getStatusLabel("approved"), done: ["work_approved", "approved", "assigned", "in_progress", "needs_purchase", "purchase_pending_estimate", "purchase_pending_accounting", "purchase_pending_management", "purchase_approved", "partial_purchase", "purchased", "received_warehouse", "ready_for_closure", "repaired", "verified", "closed", "requester_confirmed"].includes(ticket.status) },
+    { key: "assigned", label: getStatusLabel("assigned"), done: ["work_approved", "assigned", "in_progress", "needs_purchase", "purchase_pending_estimate", "purchase_pending_accounting", "purchase_pending_management", "purchase_approved", "partial_purchase", "purchased", "received_warehouse", "ready_for_closure", "repaired", "verified", "closed", "requester_confirmed"].includes(ticket.status) },
+    { key: "in_progress", label: getStatusLabel("in_progress"), done: ["in_progress", "ready_for_closure", "repaired", "verified", "closed", "requester_confirmed"].includes(ticket.status) },
+    { key: "repaired", label: getStatusLabel("repaired"), done: ["ready_for_closure", "repaired", "verified", "closed", "requester_confirmed"].includes(ticket.status) },
     { key: "closed", label: getStatusLabel("closed"), done: ["closed", "requester_confirmed"].includes(ticket.status) },
     { key: "requester_confirmed", label: getStatusLabel("requester_confirmed"), done: ticket.status === "requester_confirmed" },
   ];
@@ -1627,7 +1628,7 @@ const { getField } = useResolvedTranslation(
                     )}
                   </div>
 
-                  <Button onClick={() => completeMut.mutate({ id: ticket.id, repairNotes: repairNotes.trim(), materialsUsed, afterPhotoUrl: afterPhotoUrl || undefined })} disabled={completeMut.isPending || !repairNotes.trim()} className="w-full gap-2" size="lg">
+                  <Button onClick={() => completeMut.mutate({ id: ticket.id, repairNotes: repairNotes.trim(), materialsUsed, afterPhotoUrl: afterPhotoUrl || undefined })} disabled={uploading || completeMut.isPending || !repairNotes.trim()} className="w-full gap-2" size="lg">
                     {completeMut.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                     {t.tickets.completeRepair}
                   </Button>
@@ -1663,7 +1664,7 @@ const { getField } = useResolvedTranslation(
                   { label: t.workflow.ticket.stageApproval, statuses: ["work_approved", "approved"] },
                   { label: t.workflow.ticket.stagePurchase, statuses: ["needs_purchase", "purchase_pending_estimate", "purchase_pending_accounting", "purchase_pending_management", "purchase_approved", "partial_purchase", "purchased", "received_warehouse"] },
                   { label: t.workflow.ticket.stageRepair, statuses: ["assigned", "in_progress", "out_for_repair", "ready_for_closure", "repaired", "verified"] },
-                  { label: t.workflow.ticket.stageClosure, statuses: ["closed"] },
+                  { label: t.workflow.ticket.stageClosure, statuses: ["closed", "requester_confirmed"] },
                 ];
                 const currentStepIndex = steps.findIndex(s => s.statuses.includes(ticket.status));
                 const scrollTargets: Record<number, string> = {
@@ -2190,6 +2191,7 @@ const { getField } = useResolvedTranslation(
                     <Label className="text-xs text-muted-foreground mb-1.5 block">{t.tickets.confirmCompletionPhotos}</Label>
                     <DropZone
                       onFilesUploaded={setConfirmPhotos}
+                      onIncompleteChange={setConfirmUploadIncomplete}
                       accept="image/*"
                       maxFiles={4}
                       disabled={confirmCompletionMut.isPending}
@@ -2204,6 +2206,7 @@ const { getField } = useResolvedTranslation(
                     })}
                     disabled={
                       confirmCompletionMut.isPending ||
+                      confirmUploadIncomplete ||
                       !confirmNote.trim() ||
                       confirmPhotos.filter(f => f.status === "done").length > 4
                     }

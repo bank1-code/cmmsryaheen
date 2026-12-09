@@ -18,13 +18,17 @@ import {
 
 const documentRoles = [
   APP_ROLE.MAINTENANCE_MANAGER,
-  APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER,
   APP_ROLE.GENERAL_MAINTENANCE_MANAGER,
   APP_ROLE.ADMIN,
   APP_ROLE.OWNER,
 ];
 
 describe("ticket document visibility", () => {
+  it("denies the retired construction role document and assignment permissions", () => {
+    expect(canPrintTicketTask("construction_procurement_manager", "closed")).toBe(false);
+    expect(canDownloadTicketArchive("construction_procurement_manager", "closed")).toBe(false);
+    expect(hasTicketTechnicianAssignmentRole("construction_procurement_manager")).toBe(false);
+  });
   it("hides both ticket documents before classification", () => {
     expect(canPrintTicketTask(APP_ROLE.TECHNICIAN, "pending_triage")).toBe(false);
     expect(canDownloadTicketArchive(APP_ROLE.OWNER, "pending_triage")).toBe(false);

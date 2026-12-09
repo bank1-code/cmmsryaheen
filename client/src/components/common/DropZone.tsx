@@ -2,7 +2,7 @@
  * DropZone - Reusable Drag & Drop file upload component
  * Additive layer: does NOT replace existing upload logic, only adds D&D capability
  */
-import { useRef, useState, useCallback } from "react";
+import { useRef, useState, useCallback, useEffect } from "react";
 import { Upload, Loader2, CheckCircle2, XCircle, RotateCcw, X, FileText, Image, Camera, ScanLine, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,8 @@ export type UploadedFile = {
 
 type DropZoneProps = {
   onFilesUploaded: (files: UploadedFile[]) => void;
+  /** Lets a form retain selected files until uploaded, retried, or removed. */
+  onIncompleteChange?: (incomplete: boolean) => void;
   accept?: string; // e.g. "image/*,application/pdf"
   maxSizeMB?: number;
   maxFiles?: number;
@@ -53,6 +55,7 @@ function getFileIcon(mimeType: string) {
 
 export default function DropZone({
   onFilesUploaded,
+  onIncompleteChange,
   accept = DEFAULT_ACCEPT,
   maxSizeMB = DEFAULT_MAX_MB,
   maxFiles = 10,
@@ -66,6 +69,9 @@ export default function DropZone({
 }: DropZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [files, setFiles] = useState<UploadedFile[]>([]);
+  useEffect(() => {
+    onIncompleteChange?.(files.some(file => file.status !== "done"));
+  }, [files, onIncompleteChange]);
   const [isScanning, setIsScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scannerNotInstalled, setScannerNotInstalled] = useState(false);
