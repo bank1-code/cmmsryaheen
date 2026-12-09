@@ -1,3 +1,4 @@
+import { buildMaterialUsageSnapshot } from "../../../shared/maintenance-team-tickets/material-usage-snapshot";
 import { sql } from "drizzle-orm";
 import {
   TeamTicketError,
@@ -29,13 +30,7 @@ export async function bridgeTicketExecution(
     Number(sourceTicket.assignedToId) === actor.id &&
     ["ok", "fixed"].includes(action.kind);
   if (itExecutionResult) {
-    const materials = state.needs.map(n => ({
-      name: n.name,
-      unit: n.unit,
-      used: n.used,
-      requested: n.requested,
-      ...(state.deliveries.some(d => d.needId === n.id && d.replacementPlanId != null) ? { actualDeliveries: state.deliveries.filter(d => d.needId === n.id).map(d => ({ deliveryId: d.deliveryId, itemName: d.replacementName ?? n.name, quantity: d.quantity, unit: d.physicalUnit ?? n.unit, used: d.used, returned: d.returned })) } : {}),
-    }));
+    const materials = buildMaterialUsageSnapshot(state);
     a.stage = "closed";
     await tx.execute(
       sql`UPDATE ticket_items SET status='closed',maintenancePath='B',repairNotes=${action.note},materialsUsed=${JSON.stringify(materials)},closedAt=CURRENT_TIMESTAMP WHERE id=${a.ticketItemId} AND ticketId=${a.ticketId}`
@@ -71,13 +66,7 @@ export async function bridgeTicketExecution(
     const result = state.actions
       .filter(x => ["ok", "fixed"].includes(x.kind))
       .at(-1)!;
-    const materials = state.needs.map(n => ({
-      name: n.name,
-      unit: n.unit,
-      used: n.used,
-      requested: n.requested,
-      ...(state.deliveries.some(d => d.needId === n.id && d.replacementPlanId != null) ? { actualDeliveries: state.deliveries.filter(d => d.needId === n.id).map(d => ({ deliveryId: d.deliveryId, itemName: d.replacementName ?? n.name, quantity: d.quantity, unit: d.physicalUnit ?? n.unit, used: d.used, returned: d.returned })) } : {}),
-    }));
+    const materials = buildMaterialUsageSnapshot(state);
     if (path === "C") {
       const [job] = await selectRows(
         tx,

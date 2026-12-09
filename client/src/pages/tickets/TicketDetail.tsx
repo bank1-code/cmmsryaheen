@@ -58,7 +58,7 @@ import { EntityTranslatedText } from "@/components/i18n/EntityTranslatedText";
 import { localizeApiError } from "@/i18n/apiError";
 import { localizeTicketTimelineSystemText } from "@/i18n/ticketTimelineUi";
 import { formatTicketMaterialsUsed } from "@/lib/ticketMaterialsUsed";
-import { createReportTimestampFormatter } from "@/lib/reportTimestamp";
+import { createReportTimestampFormatter, createReportDateFormatter } from "@/lib/reportTimestamp";
 
 // ── مشغّل فيديو للمرفقات ──
 // بعض المتصفحات (تحديداً Safari على آيفون) لا تدعم صيغة WebM إطلاقاً،
@@ -120,6 +120,7 @@ function TicketDetailContent({ ticketId, onBack }: { ticketId: number; onBack?: 
 const locale = language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-US";
 const currency = language === "en" ? "SAR" : "ر.س";
 const formatTimestamp = createReportTimestampFormatter(language, "medium");
+const formatEventDate = createReportDateFormatter(language);
 
 const { data: ticket, isLoading, refetch } = trpc.tickets.getById.useQuery({ id: ticketId }, { enabled: !!ticketId });
 const directMaterialScope = ticket?.workflowModel === "sub_ticket" && ticket?.maintenanceResponsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL && ["owner","admin","maintenance_manager","general_maintenance_manager","technician"].includes(user?.role ?? "");
@@ -778,7 +779,7 @@ const { getField } = useResolvedTranslation(
                     {t.tickets.confirmedBy}: {ticketConfirmation.confirmedByName}
                   </span>
                   <span className="text-muted-foreground text-xs">
-                    {t.tickets.confirmedAt}: {new Date(ticketConfirmation.createdAt).toLocaleDateString(locale)}
+                    {t.tickets.confirmedAt}: {formatEventDate(ticketConfirmation.createdAt)}
                   </span>
                 </div>
                 {ticketConfirmation.note && (
@@ -2279,13 +2280,13 @@ const { getField } = useResolvedTranslation(
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-muted-foreground shrink-0" />
                 <span className="text-muted-foreground">{t.tickets.timeline}:</span>
-                <span className="font-medium">{new Date(ticket.createdAt).toLocaleDateString(locale)}</span>
+                <span className="font-medium">{formatEventDate(ticket.createdAt)}</span>
               </div>
               {ticket.closedAt && (
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span className="text-muted-foreground">{t.tickets.closeTicket}:</span>
-                  <span className="font-medium">{new Date(ticket.closedAt).toLocaleDateString(locale)}</span>
+                  <span className="font-medium">{formatEventDate(ticket.closedAt)}</span>
                 </div>
               )}
               {linkedPOs.length > 0 && (

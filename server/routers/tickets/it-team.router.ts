@@ -94,9 +94,9 @@ const executionMaterialRequest = protectedProcedure.input(z.object({
       const changes = { status: "work_approved", maintenancePath: "B" } as const;
       await db.updateTicket(ticket.id, changes, tx);
       if (!await db.syncSingleTicketItem(ticket.id, changes, tx)) fail("تعذر مزامنة بند البلاغ");
-      await tx.insert(ticketStatusHistory).values({ ticketId: ticket.id, fromStatus: ticket.status, toStatus: "work_approved", changedById: ctx.user.id, notes: "حُفظ احتياج مواد تقنية المعلومات وأُرسل للمستودع" });
+      await tx.insert(ticketStatusHistory).values({ ticketId: ticket.id, fromStatus: ticket.status, toStatus: "work_approved", changedById: ctx.user.id, notes: "حُفظ احتياج مواد البلاغ وأُرسل للمستودع العام" });
       await audit(tx, ctx.user.id, ticket.id, "request_it_ticket_materials", { assignmentId, executorId: ctx.user.id, warehouseId, items: normalized, reason: input.reason });
-      await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,eventKey,relatedTicketId) SELECT id,'📦 طلب مواد لتذكرة IT',${`${ticket.ticketNumber}: احتياج مواد جديد بانتظار معالجة المستودع.`},'warning','ticket_material_request',${ticket.id} FROM users WHERE isActive=1 AND role='warehouse'`);
+      await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,eventKey,relatedTicketId) SELECT id,'📦 طلب مواد لتذكرة صيانة',${`${ticket.ticketNumber}: احتياج مواد جديد بانتظار معالجة المستودع.`},'warning','ticket_material_request',${ticket.id} FROM users WHERE isActive=1 AND role='warehouse'`);
     });
     return { success: true, assignmentId };
   });
