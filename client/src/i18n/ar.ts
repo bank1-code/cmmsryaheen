@@ -3,7 +3,7 @@ import { purchaseReviewRoleLabels } from "@shared/purchase-review-role-labels";
 const ar = {
   // App
   appName: "نظام إدارة الصيانة المتكامل",
-  appShort: "رياحين",
+  appShort: "رياحين دمشق",
   login: "تسجيل الدخول",
   loginDesc: "قم بتسجيل الدخول للوصول إلى لوحة التحكم وإدارة عمليات الصيانة",
   logout: "تسجيل الخروج",
