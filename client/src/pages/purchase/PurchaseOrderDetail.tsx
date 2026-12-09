@@ -1239,13 +1239,13 @@ const visibleItems = useMemo(() => {
                   <div className="flex gap-3 border-t pt-2">
                     {item.invoicePhotoUrl && (
                       <button onClick={() => setPreviewImage(mediaUrl(item.invoicePhotoUrl))} className="group text-start hover:opacity-80 transition-opacity">
-                        <p className="text-[10px] text-muted-foreground mb-1">{t.purchaseOrders.accountingNotes}</p>
+                        <p className="text-[10px] text-muted-foreground mb-1">{t.purchaseOrders.invoicePhoto}</p>
                         <img src={mediaUrl(item.invoicePhotoUrl)} className="w-20 h-20 rounded-lg object-cover border group-hover:ring-2 ring-primary/30 transition-all" />
                       </button>
                     )}
                     {item.purchasedPhotoUrl && (
                       <button onClick={() => setPreviewImage(mediaUrl(item.purchasedPhotoUrl))} className="group text-start hover:opacity-80 transition-opacity">
-                        <p className="text-[10px] text-muted-foreground mb-1">{t.tickets.photos}</p>
+                        <p className="text-[10px] text-muted-foreground mb-1">{t.purchaseOrders.purchasedItemPhoto}</p>
                         <img src={mediaUrl(item.purchasedPhotoUrl)} className="w-20 h-20 rounded-lg object-cover border group-hover:ring-2 ring-primary/30 transition-all" />
                       </button>
                     )}
@@ -1563,7 +1563,7 @@ const visibleItems = useMemo(() => {
                     </p>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <Label className="text-[11px] text-teal-700">{t.purchaseOrders.accountingNotes}</Label>
+                        <Label className="text-[11px] text-teal-700">{t.purchaseOrders.invoicePhoto}</Label>
                         {itemPhotos[item.id]?.invoice ? (
                           <div className="relative mt-1">
                             <button onClick={() => setPreviewImage(itemPhotos[item.id]!.invoice || null)} className="w-full hover:opacity-80 transition-opacity">
@@ -1601,7 +1601,7 @@ const visibleItems = useMemo(() => {
                         )}
                       </div>
                       <div>
-                        <Label className="text-[11px] text-teal-700">{t.tickets.photos}</Label>
+                        <Label className="text-[11px] text-teal-700">{t.purchaseOrders.purchasedItemPhoto}</Label>
                         {itemPhotos[item.id]?.purchased ? (
                           <div className="relative mt-1">
                             <button onClick={() => setPreviewImage(itemPhotos[item.id]!.purchased || null)} className="w-full hover:opacity-80 transition-opacity">

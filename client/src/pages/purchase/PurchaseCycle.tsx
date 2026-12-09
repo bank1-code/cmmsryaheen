@@ -879,12 +879,12 @@ export default function PurchaseCycle() {
             <>
               <TabsTrigger value="estimate" className="gap-1.5">
                 <Clock className="w-4 h-4" />
-                <span className="hidden sm:inline">{t.workflow.purchase.pricing}</span>
+                <span className="text-[10px] sm:text-sm">{t.workflow.purchase.pricing}</span>
                 {pendingEstimate.length > 0 && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">{pendingEstimate.length}</Badge>}
               </TabsTrigger>
               <TabsTrigger value="purchase" className="gap-1.5">
                 <ShoppingCart className="w-4 h-4" />
-                <span className="hidden sm:inline">{t.purchaseOrders.step1Purchase}</span>
+                <span className="text-[10px] sm:text-sm">{t.purchaseOrders.step1Purchase}</span>
                 {pendingPurchase.length > 0 && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">{pendingPurchase.length}</Badge>}
               </TabsTrigger>
             </>
@@ -893,22 +893,22 @@ export default function PurchaseCycle() {
             <>
               <TabsTrigger value="warehouse" className="gap-1.5">
                 <Package className="w-4 h-4" />
-                <span className="hidden sm:inline">{t.purchaseOrders.step2Warehouse}</span>
+                <span className="text-[10px] sm:text-sm">{t.purchaseOrders.step2Warehouse}</span>
                 {pendingWarehouse.length > 0 && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">{pendingWarehouse.length}</Badge>}
               </TabsTrigger>
               <TabsTrigger value="inventory-entry" className="gap-1.5">
                 <Archive className="w-4 h-4" />
-                <span className="hidden sm:inline">{t.workflow.purchase.inventoryEntry}</span>
+                <span className="text-[10px] sm:text-sm">{t.workflow.purchase.inventoryEntry}</span>
                 {Object.keys(groupedByInvoiceNumber).length > 0 && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">{pendingDelivery.length}</Badge>}
               </TabsTrigger>
               {showDeliveryDocuments && <><TabsTrigger value="delivery" className="gap-1.5">
                 <Truck className="w-4 h-4" />
-                <span className="hidden sm:inline">{t.purchaseOrders.step3Delivery}</span>
+                <span className="text-[10px] sm:text-sm">{t.purchaseOrders.step3Delivery}</span>
                 {(inventoryItems as any[]).length > 0 && <Badge variant="destructive" className="text-[10px] px-1.5 py-0">{(inventoryItems as any[]).length}</Badge>}
               </TabsTrigger>
               <TabsTrigger value="documents" className="gap-1.5">
                 <FileText className="w-4 h-4" />
-                <span className="hidden sm:inline">{t.workflow.purchase.documents}</span>
+                <span className="text-[10px] sm:text-sm">{t.workflow.purchase.documents}</span>
               </TabsTrigger>
               </>}
             </>

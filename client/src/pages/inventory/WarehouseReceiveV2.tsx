@@ -363,7 +363,7 @@ function WarehouseReceiveForm({ poId, invoiceNumberParam, purchaseOrderIds }: { 
               conversionFactor:    0,
               unitCost,
               expectedUnitCost:    suggested?.estimatedUnitCost || undefined,
-              taxRate:             ocrItem.taxRate || 15,
+              taxRate:             ocrItem.taxRate ?? 15,
               taxAmount:           taxAmt,
               lineTotal,
               manufacturerBarcode: barcodes[idx],
@@ -1876,6 +1876,14 @@ function ReceiveItemCard({ item, index, poCandidates, linkedElsewhereIds, onUpda
                     </span>
                   )}
                 </div>
+              </Field>
+              <Field label="نسبة ضريبة الصنف (%)">
+                <Input
+                  aria-label="نسبة ضريبة الصنف (%)"
+                  type="number" min={0} max={100} step={0.01} dir="ltr"
+                  value={item.taxRate}
+                  onChange={e => onUpdate({ taxRate: Number(e.target.value) })}
+                />
               </Field>
               <Field label="الإجمالي شامل الضريبة">
                 <Input value={parseFloat(item.lineTotal || "0").toFixed(2)} readOnly dir="ltr" className="font-mono bg-muted/30" />
