@@ -256,7 +256,7 @@ export function createTicketTeamExecutionRouter(
                         n.catalogItemId
                       ),
                 main:
-                  n.catalogItemId == null
+                  n.catalogItemId == null || main === a.warehouseId
                     ? 0
                     : await effects.availability(main, n.catalogItemId),
               });

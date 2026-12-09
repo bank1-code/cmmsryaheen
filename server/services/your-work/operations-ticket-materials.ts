@@ -61,12 +61,13 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
   const managementActor = { id: actor.id, role: actor.role, active: true };
   const headers = await operationRows(db, sql`/* your-work:ticket-material-heads */
     SELECT a.id AS assignmentId,a.ticketId,a.ticketItemId,a.ticketNumber,a.titleSnapshot AS title,a.teamId,a.warehouseId,a.materialRound,
-      t.name AS teamName,t.isActive AS teamActive,w.nameAr AS warehouseName,w.isActive AS warehouseActive,a.stage,k.status AS sourceStatus,i.status AS itemStatus,
+      t.name AS teamName,CASE WHEN a.teamId IS NULL THEN EXISTS (SELECT 1 FROM users directExecutor WHERE directExecutor.id=k.assignedToId AND directExecutor.isActive=1 AND directExecutor.role IN ('it_manager','it_member') AND k.maintenanceResponsibleDepartment='maintenance_report_department_it') ELSE t.isActive END AS teamActive,w.nameAr AS warehouseName,w.isActive AS warehouseActive,a.stage,k.status AS sourceStatus,i.status AS itemStatus,
       s.name AS siteName,c.name AS sectionName,k.description,
       EXISTS (SELECT 1 FROM users recipient WHERE recipient.isActive=1 AND (recipient.role IN (${sql.join(TICKET_TEAM_EXECUTION_OVERRIDE_ROLES.map(role => sql`${role}`), sql`,`)})
-        OR (EXISTS (SELECT 1 FROM maintenance_team_members member WHERE member.teamId=a.teamId AND member.userId=recipient.id AND member.isActive=1)
+        OR (a.teamId IS NULL AND recipient.id=k.assignedToId AND recipient.role IN ('it_manager','it_member') AND k.maintenanceResponsibleDepartment='maintenance_report_department_it')
+        OR (a.teamId IS NOT NULL AND EXISTS (SELECT 1 FROM maintenance_team_members member WHERE member.teamId=a.teamId AND member.userId=recipient.id AND member.isActive=1)
           AND (recipient.role='technician' OR (recipient.role IN ('it_manager','it_member') AND k.assignedToId=recipient.id AND k.maintenanceResponsibleDepartment='maintenance_report_department_it'))))) AS hasRecipient
-    FROM ticket_team_assignments a INNER JOIN maintenance_teams t ON t.id=a.teamId
+    FROM ticket_team_assignments a LEFT JOIN maintenance_teams t ON t.id=a.teamId
     INNER JOIN tickets k ON k.id=a.ticketId AND k.workflowModel='sub_ticket'
     INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=a.ticketId
     LEFT JOIN warehouses w ON w.id=a.warehouseId LEFT JOIN sites s ON s.id=a.siteId LEFT JOIN sections c ON c.id=a.sectionId

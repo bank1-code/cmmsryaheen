@@ -1,9 +1,9 @@
 /**
- * Temporary UI switch. Keep the named-assignment workflow intact for existing
- * records while new maintenance/construction tasks are assigned by team only.
- * Set to true to restore the selector without changing stored data or APIs.
+ * New maintenance tasks use the existing named-technician workflow.
+ * The team module is being retired; saved assignments keep their original APIs
+ * until their callers and database dependencies have been removed together.
  */
-export const SHOW_DIRECT_NAMED_TASK_ASSIGNMENT = false;
+export const SHOW_DIRECT_NAMED_TASK_ASSIGNMENT = true;
 
 export type TaskAssignmentUiMode = "name" | "team";
 

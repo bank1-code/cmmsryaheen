@@ -294,7 +294,7 @@ export class SqlTicketTeamAssignmentRepository implements TeamAssignmentReposito
       SELECT selected.ticketId FROM ticket_team_assignments selected WHERE selected.id=${options.assignmentId})`;
     const tickets = rows(
       await db.execute(
-        sql`SELECT a.id AS assignmentId,a.ticketId,a.ticketNumber,a.titleSnapshot AS title,a.teamId,t.name AS teamName,w.nameAr AS warehouseName,a.stage,k.status AS sourceStatus,s.name AS siteName,c.name AS sectionName,k.description FROM ticket_team_assignments a INNER JOIN maintenance_teams t ON t.id=a.teamId INNER JOIN tickets k ON k.id=a.ticketId INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=a.ticketId LEFT JOIN warehouses w ON w.id=a.warehouseId LEFT JOIN sites s ON s.id=a.siteId LEFT JOIN sections c ON c.id=a.sectionId WHERE ${scope}${materialScope}${searchScope}${selectionScope} ORDER BY a.createdAt DESC,a.id DESC LIMIT 200`
+        sql`SELECT a.id AS assignmentId,a.ticketId,a.ticketNumber,a.titleSnapshot AS title,a.teamId,COALESCE(t.name,'تنفيذ مباشر') AS teamName,w.nameAr AS warehouseName,a.stage,k.status AS sourceStatus,s.name AS siteName,c.name AS sectionName,k.description FROM ticket_team_assignments a LEFT JOIN maintenance_teams t ON t.id=a.teamId INNER JOIN tickets k ON k.id=a.ticketId INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=a.ticketId LEFT JOIN warehouses w ON w.id=a.warehouseId LEFT JOIN sites s ON s.id=a.siteId LEFT JOIN sections c ON c.id=a.sectionId WHERE ${scope}${materialScope}${searchScope}${selectionScope} ORDER BY a.createdAt DESC,a.id DESC LIMIT 200`
       )
     ).map(r => ({
       ...r,

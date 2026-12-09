@@ -1,4 +1,5 @@
 import { useCatalogMode } from "@/hooks/useCatalogMode";
+import { isMaterialExecutionMember } from "@shared/maintenance-team-tickets/direct-executor";
 import { TicketManualMaterialIssue } from "./TicketManualMaterialIssue";
 import { MaterialCostPanel } from "@/components/inventory/MaterialCostPanel";
 import { ExternalRouteReviewPanel } from "../tickets/ExternalRouteReviewPanel";
@@ -320,10 +321,7 @@ export function ExecutionPanel({
     u =>
       u.active &&
       (canExecuteAllTicketTeams(u.role) ||
-        (["technician", "it_manager", "it_member"].includes(u.role) &&
-          state.memberships.some(
-            m => m.teamId === a.teamId && m.userId === u.id && m.active
-          )))
+        isMaterialExecutionMember(state, a, u))
   );
   const selectClass =
     "h-10 rounded-md border border-input bg-background px-3 text-sm w-full";
@@ -523,7 +521,7 @@ export function ExecutionPanel({
                     <>
                       {n.catalogItemId == null ? (
                         <TicketManualMaterialIssue assignmentId={assignmentId} needId={n.id} quantity={left} unit={n.unit} busy={busy} language={language}
-                          recipients={state.users.filter(user => user.active && (canExecuteAllTicketTeams(user.role) || state.memberships.some(member => member.userId === user.id && member.teamId === a.teamId && member.active))).map(user => ({ id: user.id, name: user.name }))}
+                          recipients={materialRecipients.map(user => ({ id: user.id, name: user.name }))}
                           onIdentify={catalogEnabled && left === n.requested ? () => { setCatalogNeedId(n.id); setError(""); } : undefined}
                           onPurchase={() => void openSupply(n.id, "purchase")}
                           onIssue={(inventoryId, recipientId, selection) => void run("warehouse_issue", { needId: n.id, inventoryId, recipientId, selection }, command => utils.client.ticketTeamExecution.issue.mutate({ ...command, needId: n.id, inventoryId, recipientId, selection }))} />
@@ -564,19 +562,7 @@ export function ExecutionPanel({
                                       "وصول کنندہ منتخب کریں"
                                     )}
                                   </option>
-                                  {state.users
-                                    .filter(
-                                      u =>
-                                        u.active &&
-                                        (canExecuteAllTicketTeams(u.role) ||
-                                          (u.role === "technician" &&
-                                            state.memberships.some(
-                                              m =>
-                                                m.teamId === a.teamId &&
-                                                m.userId === u.id &&
-                                                m.active
-                                            )))
-                                    )
+                                  {materialRecipients
                                     .map(u => (
                                       <option key={u.id} value={u.id}>
                                         {u.name}
@@ -885,21 +871,12 @@ export function ExecutionPanel({
                 >
                   <option value="">
                     {l(
-                      "اختر الفني المستلم من الفريق",
-                      "Select actual team recipient",
+                      "اختر المنفذ المستلم",
+                      "Select actual recipient",
                       "ٹیم سے اصل وصول کنندہ منتخب کریں"
                     )}
                   </option>
-                  {state.memberships
-                    .filter(m => m.active)
-                    .flatMap(m =>
-                      state.users.filter(
-                        u =>
-                          u.id === m.userId &&
-                          u.active &&
-                          u.role === "technician"
-                      )
-                    )
+                  {state.users.filter(u => isMaterialExecutionMember(state, a, u))
                     .map(u => (
                       <option key={u.id} value={u.id}>
                         {u.name}

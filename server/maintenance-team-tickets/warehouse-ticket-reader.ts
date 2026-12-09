@@ -23,7 +23,7 @@ async function scope(db: Port, actor: Actor, selector: SQL, detail = false) {
     FROM ticket_team_assignments a
     INNER JOIN tickets k ON k.id=a.ticketId
     INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=k.id
-    INNER JOIN maintenance_teams t ON t.id=a.teamId
+    LEFT JOIN maintenance_teams t ON t.id=a.teamId
     INNER JOIN users viewer ON viewer.id=${actor.id} AND viewer.role='warehouse' AND viewer.isActive=1
     LEFT JOIN tickets original ON original.id=k.parentTicketId
     LEFT JOIN ticket_tasks originTask ON originTask.id=k.sourceTaskId AND originTask.ticketId=original.id AND originTask.convertedTicketId=k.id

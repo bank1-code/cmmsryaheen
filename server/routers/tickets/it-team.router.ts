@@ -242,11 +242,14 @@ export const itTeamRouter = router({
       if (!ticket.siteId || !ticket.sectionId || !ticket.maintenanceResponsibleManagerId) fail("الموقع والقسم ومسؤول تقنية المعلومات مطلوبة قبل طلب المواد");
       const existingResult = await tx.execute(sql`SELECT id FROM ticket_team_assignments WHERE ticketItemId=${ticketItems[0].id} LIMIT 1 FOR UPDATE`);
       if ((existingResult as any)?.[0]?.length) fail("يوجد طلب مواد محفوظ لهذا البلاغ بالفعل");
-      const teamResult = await tx.execute(sql`SELECT t.id,t.warehouseId FROM maintenance_team_members m INNER JOIN maintenance_teams t ON t.id=m.teamId AND t.isActive=1 INNER JOIN warehouses w ON w.id=t.warehouseId AND w.isActive=1 AND w.type='branch' INNER JOIN users u ON u.id=m.userId AND u.isActive=1 AND u.role IN ('it_manager','it_member') WHERE m.userId=${ctx.user.id} AND m.isActive=1 ORDER BY t.id FOR UPDATE`);
-      const teams = (teamResult as any)?.[0] ?? [];
-      if (teams.length === 0) fail("اربط منفذ تقنية المعلومات بفريق نشط له مستودع فرعي قبل طلب المواد");
-      if (teams.length > 1) fail("منفذ تقنية المعلومات مرتبط بأكثر من فريق نشط؛ أبقِ له فريق مواد واحدًا فقط");
-      const teamId = Number(teams[0].id), warehouseId = Number(teams[0].warehouseId);
+      const executorResult = await tx.execute(sql`SELECT id,role,isActive FROM users WHERE id=${ctx.user.id} FOR UPDATE`);
+      const executor = (executorResult as any)?.[0]?.[0];
+      if (!executor || Number(executor.isActive) !== 1 || executor.role !== ctx.user.role || !isItTeamRole(executor.role))
+        throw new TRPCError({ code: "FORBIDDEN", message: "منفذ تقنية المعلومات لم يعد نشطًا أو تغير دوره" });
+      const warehouseResult = await tx.execute(sql`SELECT id FROM warehouses WHERE type='main' AND isActive=1 ORDER BY id FOR UPDATE`);
+      const mainWarehouses = (warehouseResult as any)?.[0] ?? [];
+      if (mainWarehouses.length !== 1) fail("يلزم وجود مستودع عام نشط واحد لاستقبال طلب المواد");
+      const warehouseId = Number(mainWarehouses[0].id);
       const catalogResult = catalogIds.length
         ? await tx.execute(sql`SELECT id,nameAr,unit,isActive FROM catalog_items WHERE id IN (${sql.join(catalogIds.map(id => sql`${id}`), sql`,`)}) FOR UPDATE`)
         : [[], []];
@@ -259,7 +262,7 @@ export const itTeamRouter = router({
         if (String(catalog.unit).trim() !== item.unit.trim()) fail(`وحدة الصنف «${catalog.nameAr}» لا تطابق الكتالوج`);
         return { ...item, itemName: String(catalog.nameAr) };
       });
-      const insertResult = await tx.execute(sql`INSERT INTO ticket_team_assignments (ticketId,ticketItemId,ticketNumber,titleSnapshot,teamId,warehouseId,responsibleManagerId,siteId,sectionId,assetId,stage,outcome,revision,materialRound,assignedById) VALUES (${ticket.id},${ticketItems[0].id},${ticket.ticketNumber},${String(ticket.title).slice(0,250)},${teamId},${warehouseId},${ticket.maintenanceResponsibleManagerId},${ticket.siteId},${ticket.sectionId},${ticket.assetId ?? null},'waiting_material','needs_material',1,1,${ctx.user.id})`);
+      const insertResult = await tx.execute(sql`INSERT INTO ticket_team_assignments (ticketId,ticketItemId,ticketNumber,titleSnapshot,teamId,warehouseId,responsibleManagerId,siteId,sectionId,assetId,stage,outcome,revision,materialRound,assignedById) VALUES (${ticket.id},${ticketItems[0].id},${ticket.ticketNumber},${String(ticket.title).slice(0,250)},NULL,${warehouseId},${ticket.maintenanceResponsibleManagerId},${ticket.siteId},${ticket.sectionId},${ticket.assetId ?? null},'waiting_material','needs_material',1,1,${ctx.user.id})`);
       assignmentId = Number(
         (insertResult as any)?.insertId ??
           (insertResult as any)?.[0]?.insertId ??
@@ -274,7 +277,7 @@ export const itTeamRouter = router({
       await db.updateTicket(ticket.id, changes, tx);
       if (!await db.syncSingleTicketItem(ticket.id, changes, tx)) fail("تعذر مزامنة بند البلاغ");
       await tx.insert(ticketStatusHistory).values({ ticketId: ticket.id, fromStatus: ticket.status, toStatus: "work_approved", changedById: ctx.user.id, notes: "حُفظ احتياج مواد تقنية المعلومات وأُرسل للمستودع" });
-      await audit(tx, ctx.user.id, ticket.id, "request_it_ticket_materials", { assignmentId, teamId, warehouseId, items: normalized, reason: input.reason });
+      await audit(tx, ctx.user.id, ticket.id, "request_it_ticket_materials", { assignmentId, executorId: ctx.user.id, warehouseId, items: normalized, reason: input.reason });
       await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,eventKey,relatedTicketId) SELECT id,'📦 طلب مواد لتذكرة IT',${`${ticket.ticketNumber}: احتياج مواد جديد بانتظار معالجة المستودع.`},'warning','ticket_material_request',${ticket.id} FROM users WHERE isActive=1 AND role='warehouse'`);
     });
     return { success: true, assignmentId };

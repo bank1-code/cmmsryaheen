@@ -5,12 +5,12 @@ import {
   showNamedAssignmentEditor,
 } from "../../shared/task-assignment-ui-policy";
 
-describe("temporary task assignment UI policy", () => {
-  it("starts new maintenance and construction tasks in team mode", () => {
-    expect(SHOW_DIRECT_NAMED_TASK_ASSIGNMENT).toBe(false);
-    expect(initialTaskAssignmentUiMode()).toBe("team");
+describe("direct task assignment UI policy", () => {
+  it("starts maintenance tasks with named technicians", () => {
+    expect(SHOW_DIRECT_NAMED_TASK_ASSIGNMENT).toBe(true);
+    expect(initialTaskAssignmentUiMode()).toBe("name");
     expect(showNamedAssignmentEditor("team", false)).toBe(false);
-    expect(showNamedAssignmentEditor("name", false)).toBe(false);
+    expect(showNamedAssignmentEditor("name", false)).toBe(true);
   });
 
   it("keeps the existing named-assignment editor available for saved records", () => {

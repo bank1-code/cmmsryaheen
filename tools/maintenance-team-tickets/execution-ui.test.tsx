@@ -89,18 +89,18 @@ describe("production execution UI rendered with mock queries only", () => {
     fixture.balances = [];
     fixture.balanceError = null;
   });
-  it("offers construction manager only result approval for the owned construction assignment", async () => {
+  it("does not restore approval to the retired construction role", async () => {
     await render("construction_procurement_manager", "awaiting_review", false, 90);
     const a = fixture.state.assignments[0]; a.responsibleManagerId = 90;
     Object.assign(fixture.state.tickets[0], { responsibleDepartment: "maintenance_report_department_construction", ticketManagerId: 90, itemResponsibleDepartment: "maintenance_report_department_construction", itemResponsibleManagerId: 90 });
     const show = (actorId: number) => renderToStaticMarkup(<ExecutionPanel assignmentId={a.id} actorId={actorId} role="construction_procurement_manager" language="ar" onChanged={() => {}} />);
-    expect(show(90)).toContain("اعتماد نتيجة الفريق");
+    expect(show(90)).not.toContain("اعتماد نتيجة الفريق");
     expect(show(90)).not.toContain("إعادة للفريق");
     expect(show(91)).not.toContain("اعتماد نتيجة الفريق");
     fixture.state.tickets[0].ticketManagerId = 91;
     expect(show(90)).not.toContain("اعتماد نتيجة الفريق");
     fixture.state.tickets[0].ticketManagerId = 90; a.stage = "closed";
-    expect(show(90)).toContain("متابعة اعتماد وإغلاق البلاغ");
+    expect(show(90)).not.toContain("متابعة اعتماد وإغلاق البلاغ");
   });
   it("shows translated action notes and falls back to the original without changing it", async () => {
     await render("technician", "awaiting_review", false, 3);
@@ -218,7 +218,6 @@ describe("production execution UI rendered with mock queries only", () => {
     "admin",
     "maintenance_manager",
     "general_maintenance_manager",
-    "construction_procurement_manager",
   ])("%s sees all five execution choices without membership", async role => {
     const html = await render(role, "action_required", false, 99);
     for (const label of [
@@ -233,7 +232,6 @@ describe("production execution UI rendered with mock queries only", () => {
   it.each([
     "maintenance_manager",
     "general_maintenance_manager",
-    "construction_procurement_manager",
   ])(
     "%s can receive materials but cannot approve another manager's assignment",
     async role => {
@@ -253,5 +251,17 @@ describe("production execution UI rendered with mock queries only", () => {
     expect(html).toContain("اكتمل تنفيذ الفريق");
     expect(html).toContain("متابعة اعتماد وإغلاق البلاغ");
     expect(html).not.toContain("مغلقة باعتماد المسؤول");
+  });
+  it("offers the direct IT recipient with no team or membership rows", async () => {
+    fixture.balances = [{needId:12,branch:3,main:0}];
+    await render("warehouse", "waiting_material", true, 2, "warehouse");
+    const s = fixture.state, a = s.assignments[0];
+    a.teamId = 0; a.directExecutorId = 3; a.warehouseId = 10;
+    s.teams = []; s.memberships = [];
+    s.users.find((u:any)=>u.id===3).role = "it_member";
+    Object.assign(s.tickets[0], {assignedToId:3,responsibleDepartment:"maintenance_report_department_it"});
+    const html = renderToStaticMarkup(<ExecutionPanel assignmentId={a.id} actorId={2} role="warehouse" mode="warehouse" language="ar" onChanged={()=>{}} />);
+    expect(html).toContain('<option value="3"');
+    expect(html).not.toContain('<option value="4"');
   });
 });

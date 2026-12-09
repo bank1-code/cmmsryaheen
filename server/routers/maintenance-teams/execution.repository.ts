@@ -135,7 +135,7 @@ export async function loadExecution(
     sql`SELECT teamId,ticketId FROM ticket_team_assignments WHERE id=${id}`
   );
   if (!ref) throw new TeamTicketError("NOT_FOUND", "إسناد الفريق غير موجود");
-  const teams = await selectRows(
+  const teams = ref.teamId == null ? [] : await selectRows(
     tx,
     sql`SELECT * FROM maintenance_teams WHERE id=${num(ref.teamId)}${suffix}`
   );
@@ -156,7 +156,13 @@ export async function loadExecution(
       "CONFLICT",
       "ربط إسناد الفريق بالبلاغ وبنده غير صحيح"
     );
-  const memberships = await selectRows(
+  const directExecutorId = r.teamId == null
+    && r.maintenanceResponsibleDepartment === "maintenance_report_department_it"
+    && Number.isSafeInteger(num(r.assignedToId)) && num(r.assignedToId) > 0
+      ? num(r.assignedToId) : undefined;
+  if (r.teamId == null && !directExecutorId)
+    throw new TeamTicketError("CONFLICT", "طلب المواد المباشر غير مرتبط بمنفذ صالح");
+  const memberships = r.teamId == null ? [] : await selectRows(
     tx,
     sql`SELECT * FROM maintenance_team_members WHERE teamId=${num(r.teamId)} ORDER BY userId${suffix}`
   );
@@ -165,6 +171,7 @@ export async function loadExecution(
       actor.id,
       ...(options.recipientId ? [options.recipientId] : []),
       num(r.responsibleManagerId),
+      ...(directExecutorId ? [directExecutorId] : []),
       ...memberships.map(m => num(m.userId)),
     ])
   );
@@ -181,7 +188,9 @@ export async function loadExecution(
   );
   const privileged =
     canExecuteAllTicketTeams(u && observerReadActorRole(num(u.id), u.role)) || u?.role === "warehouse";
-  const member =
+  const member = directExecutorId
+    ? u && ["it_manager", "it_member"].includes(u.role) && num(u.id) === directExecutorId
+    :
     (u?.role === "technician" ||
       (["it_manager", "it_member"].includes(u?.role) &&
         num(r.assignedToId) === actor.id &&
@@ -192,8 +201,10 @@ export async function loadExecution(
     throw new TeamTicketError("FORBIDDEN", "لا توجد صلاحية لتنفيذ هذه التذكرة");
   const [warehouse] = await selectRows(
     tx,
-    sql`SELECT id,nameAr,isActive FROM warehouses WHERE id=${num(r.warehouseId)}${suffix}`
+    sql`SELECT id,nameAr,type,isActive FROM warehouses WHERE id=${num(r.warehouseId)}${suffix}`
   );
+  if (directExecutorId && lock && (!warehouse || warehouse.type !== "main" || num(warehouse.isActive) !== 1))
+    throw new TeamTicketError("CONFLICT", "المستودع العام لطلب المواد غير متاح");
   const needs = await selectRows(
     tx,
     sql`SELECT * FROM ticket_team_material_needs WHERE assignmentId=${id} ORDER BY id${suffix}`
@@ -358,6 +369,7 @@ export async function loadExecution(
     ticketNumber: r.ticketNumber,
     title: r.titleSnapshot,
     teamId: num(r.teamId),
+    ...(directExecutorId ? { directExecutorId } : {}),
     warehouseId: num(r.warehouseId),
     responsibleManagerId: num(r.responsibleManagerId),
     location: {
@@ -433,7 +445,7 @@ export async function loadExecution(
         location: a.location,
         responsibleManagerId: a.responsibleManagerId,
         closed,
-        assignmentMode: "team",
+        assignmentMode: directExecutorId ? "name" : "team",
         assignedToId: r.assignedToId == null ? null : num(r.assignedToId),
         responsibleDepartment: r.maintenanceResponsibleDepartment ?? null,
         ticketManagerId: r.ticketManagerId == null ? null : num(r.ticketManagerId),

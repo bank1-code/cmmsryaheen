@@ -47,7 +47,6 @@ import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { TeamAssignmentSlot, supportsTeamTaskAssignmentDepartment } from "@/pages/maintenance-teams/TeamTaskAssignment";
 import { useStaticLabels, useBatchTranslation } from "@/hooks/useContentTranslation";
 import { WarehouseMaterialTicketView } from "@/pages/maintenance-teams/WarehouseMaterialTicketView";
 import { useResolvedTranslation, getLocalizedName } from "@/hooks/useTranslatedField";
@@ -999,7 +998,6 @@ const { getField } = useResolvedTranslation(
                               isItDepartmentPlan ? (
                                 <ItTaskActions ticketId={ticketId} taskId={task.id} assigneeIds={persistedAssigneeIds} canAssign={canManageDept} onChanged={() => { refetch(); refetchDepartmentPlan(); }} />
                               ) : (
-                                <TeamAssignmentSlot enabled={supportsTeamTaskAssignmentDepartment(dept.department)} ticketId={ticketId} taskId={task.id} hasNamedAssignment={persistedAssigneeIds.length > 0} onChanged={() => { refetch(); refetchDepartmentPlan(); }}>
                                 <div className="space-y-2">
                                   <div className="flex items-center justify-between gap-2">
                                     <Label className="text-xs">{t.workflow.ticket.assignedTechnicians}</Label>
@@ -1036,7 +1034,6 @@ const { getField } = useResolvedTranslation(
                                     </Button>
                                   </div>
                                 </div>
-                                </TeamAssignmentSlot>
                               )
                             )}
                             {!!task.convertedTicketId && (

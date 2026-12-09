@@ -1,4 +1,5 @@
 import type { WarehouseLotSelection } from "../../shared/warehouse-lot-selection";
+import { isDirectMaterialExecutor, isMaterialExecutionMember } from "../../shared/maintenance-team-tickets/direct-executor";
 import { isCatalogEnabled } from "../_core/catalog-mode";
 import {
   TeamTicketError,
@@ -70,23 +71,17 @@ function warehouse(s: Snapshot, id: number) {
 }
 function member(s: Snapshot, id: number, a: Assignment) {
   const actor = user(s, id);
-  const ticket = s.tickets.find(t => t.ticketId === a.ticketId);
-  const namedItExecutor =
-    ["it_manager", "it_member"].includes(actor.role) &&
-    ticket?.responsibleDepartment === "maintenance_report_department_it" &&
-    ticket.assignedToId === id;
-  if (
-    !(actor.role === "technician" || namedItExecutor) ||
-    !s.teams.some(t => t.id === a.teamId && t.active) ||
-    !s.memberships.some(
-      m => m.teamId === a.teamId && m.userId === id && m.active
-    )
-  )
+  if (!isMaterialExecutionMember(s, a, actor))
     throw new TeamTicketError("FORBIDDEN", "التذكرة غير مسندة إلى فريقك النشط");
 }
 function executor(s: Snapshot, id: number, a: Assignment) {
   const u = user(s, id);
   if (canExecuteAllTicketTeams(u.role)) {
+    if (a.directExecutorId) {
+      if (!s.users.some(person => isDirectMaterialExecutor(s, a, person)))
+        throw new TeamTicketError("FORBIDDEN", "منفذ البلاغ غير متاح");
+      return;
+    }
     if (!s.teams.some(t => t.id === a.teamId && t.active))
       throw new TeamTicketError("FORBIDDEN", "فريق التذكرة غير نشط");
     return;
@@ -183,6 +178,7 @@ export class MaintenanceTeamTicketService {
       s,
       s.assignments
         .filter(a => {
+          if (a.directExecutorId) return isDirectMaterialExecutor(s, a, u);
           if (!teamIds.includes(a.teamId)) return false;
           if (!itExecutor) return true;
           const ticket = s.tickets.find(t => t.ticketId === a.ticketId);
@@ -1073,7 +1069,9 @@ export class MaintenanceTeamTicketService {
         inventoryId: undefined, replacementFulfillment: true };
     }
     const branch = await effects.availability(a.warehouseId, item.id);
-    const availableMain = await effects.availability(main, item.id);
+    // When the request is fulfilled directly from main, its balance was already
+    // counted above. Counting it twice would suppress a genuine purchase shortage.
+    const availableMain = main === a.warehouseId ? 0 : await effects.availability(main, item.id);
     const pending = s.supplies
       .filter(x => x.needId === n.id && x.status === "pending")
       .reduce((sum, x) => sum + x.quantity, 0);

@@ -95,6 +95,33 @@ function fixture() {
     read: () => loadExecution(tx, 1, warehouseActor, {}, false), proof: () => confirmedManualPurchaseReceiptQuantity(tx, proofSource) };
 }
 
+describe("direct material execution SQL adapter", () => {
+  function directFixture() {
+    const f = fixture();
+    f.memory.exec(`UPDATE users SET role='it_member' WHERE id IN (3,4);
+      UPDATE tickets SET assignedToId=3,maintenanceResponsibleDepartment='maintenance_report_department_it';
+      UPDATE ticket_items SET responsibleDepartment='maintenance_report_department_it';
+      UPDATE ticket_team_assignments SET teamId=NULL,warehouseId=10;
+      UPDATE ticket_team_material_needs SET warehouseId=10;
+      DROP TABLE maintenance_team_members; DROP TABLE maintenance_teams;`);
+    return f;
+  }
+  it("loads current direct assignee and main warehouse without querying either team table", async () => {
+    const f = directFixture();
+    const state = await loadExecution(f.tx, 1, {id:3,role:"it_member",active:true}, {}, false);
+    expect(state.teams).toEqual([]);
+    expect(state.memberships).toEqual([]);
+    expect(state.assignments[0]).toMatchObject({directExecutorId:3,teamId:0,warehouseId:10});
+    expect(state.tickets[0]).toMatchObject({assignmentMode:"name",assignedToId:3});
+  });
+  it("denies a foreign executor and rejects writes if main is deactivated", async () => {
+    const f = directFixture();
+    await expect(loadExecution(f.tx,1,{id:4,role:"it_member",active:true},{},false)).rejects.toMatchObject({code:"FORBIDDEN"});
+    f.memory.exec("UPDATE warehouses SET isActive=0 WHERE id=10");
+    await expect(loadExecution(f.tx,1,warehouseActor,{},true)).rejects.toMatchObject({code:"CONFLICT"});
+  });
+});
+
 describe("manual team purchase receipt after the same Lot moves to branch", () => {
   it("recovers the pending source from posted receipt facts with main=0 and branch=2, and does not mutate during a read", async () => {
     const f = fixture();

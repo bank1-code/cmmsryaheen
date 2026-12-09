@@ -147,7 +147,8 @@ describe("IT execution RPC boundary", () => {
     fixture.ticket = ticket({ status: "in_progress" });
     fixture.sqlResults.push(
       [[]],
-      [[{ id: 21, warehouseId: 20 }]],
+      [[{ id: 7, role: APP_ROLE.IT_MEMBER, isActive: 1 }]],
+      [[{ id: 10 }]],
       [{ insertId: 501 }],
       [],
       [],
@@ -162,7 +163,7 @@ describe("IT execution RPC boundary", () => {
       status: "work_approved",
       maintenancePath: "B",
     });
-    expect(fixture.sqlCalls).toHaveLength(6);
+    expect(fixture.sqlCalls).toHaveLength(7);
     expect(fixture.audits.at(-1)).toMatchObject({
       action: "request_it_ticket_materials",
     });
@@ -180,5 +181,30 @@ describe("IT execution RPC boundary", () => {
       status: "in_progress",
       maintenancePath: null,
     });
+  });
+
+  it.each([[], [{id:10},{id:11}]])("rejects a missing or ambiguous main warehouse before creating the request", async warehouses => {
+    fixture.ticket = ticket({status:"in_progress"});
+    fixture.sqlResults.push([[]], [[{id:7,role:APP_ROLE.IT_MEMBER,isActive:1}]], [warehouses]);
+    await expect(caller().requestItMaterials({ticketId:44,items:[{itemName:"مادة اختبار",quantity:1,unit:"قطعة"}],reason:""}))
+      .rejects.toMatchObject({code:"BAD_REQUEST"});
+    expect(fixture.sqlCalls).toHaveLength(3);
+    expect(fixture.ticket.maintenancePath).toBeNull();
+  });
+
+  it("rechecks current active role inside the request transaction", async () => {
+    fixture.ticket = ticket({status:"in_progress"});
+    fixture.sqlResults.push([[]], [[{id:7,role:APP_ROLE.IT_MEMBER,isActive:0}]]);
+    await expect(caller().requestItMaterials({ticketId:44,items:[{itemName:"مادة اختبار",quantity:1,unit:"قطعة"}],reason:""}))
+      .rejects.toMatchObject({code:"FORBIDDEN"});
+    expect(fixture.sqlCalls).toHaveLength(2);
+    expect(fixture.ticket.maintenancePath).toBeNull();
+  });
+
+  it("refuses a duplicate material context before resolving stock or writing", async () => {
+    fixture.ticket = ticket({status:"in_progress"}); fixture.sqlResults.push([[{id:501}]]);
+    await expect(caller().requestItMaterials({ticketId:44,items:[{itemName:"مادة اختبار",quantity:1,unit:"قطعة"}],reason:""}))
+      .rejects.toMatchObject({code:"BAD_REQUEST"});
+    expect(fixture.sqlCalls).toHaveLength(1);
   });
 });

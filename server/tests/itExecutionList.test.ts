@@ -137,7 +137,7 @@ describe("IT state reflects actual workflow",()=>{
 describe("IT read authorization stays within existing ticket scope",()=>{
   it("shares IT-department reads across IT roles and keeps warehouse empty before SQL",async()=>{
     const f=fixture(2);expect((await f.list({},actor("it_member",12))).total).toBe(2);
-    expect((await f.list({},actor("construction_procurement_manager",7))).total).toBe(2);
+    await expect(f.list({},actor("construction_procurement_manager",7))).rejects.toMatchObject({code:"FORBIDDEN"});
     const before=f.queries.length;expect((await f.list({},actor("warehouse",7)))).toMatchObject({itTickets:[],total:0,options:{executors:[],sites:[],sections:[]}});
     expect(f.queries).toHaveLength(before);
   });
