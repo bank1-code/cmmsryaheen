@@ -44,7 +44,7 @@ export function ticketExecutionSession(s: Pick<Snapshot, "actions">, a: Pick<Ass
 }
 export function ticketSessionActionText(action: Action, language: string): string | undefined {
   const labels: Record<string, [string, string, string]> = {
-    execution_protocol: ["إسناد الفريق — تنفيذ بآلية PMV2", "Team assigned — PMV2 execution experience", "ٹیم تفویض — PMV2 طرز عمل"],
+    execution_protocol: ["إسناد المنفذ — تنفيذ البلاغ", "Executor assigned — ticket execution", "ذمہ دار فرد مقرر — ٹکٹ پر عمل"],
     execution_started: ["بدء التنفيذ وفتح الزيارة", "Execution started; visit opened", "کام شروع، دورہ کھولا گیا"],
     execution_resumed: ["استكمال العمل", "Work resumed", "کام دوبارہ شروع"],
     execution_joined: ["انضمام إلى الزيارة", "Joined the visit", "دورے میں شمولیت"],

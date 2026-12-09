@@ -14,7 +14,7 @@ const ar = {
   forbidden: "ليست لديك صلاحية الوصول إلى مركز المرتجعات.",
   panels: {
     suppliers: { title: "الموردون والتعويض", description: "تسليم المرتجع للمندوب ومتابعة الاستبدال أو الاسترداد، مع الجارية والمكتملة." },
-    materials: { title: "مرتجعات الفنيين والفرق", description: "استلام المواد المرتجعة من أعمال الصيانة والمهام والصرف التشغيلي." },
+    materials: { title: "مرتجعات المواد", description: "استلام المواد المرتجعة من أعمال الصيانة والمهام والصرف التشغيلي." },
     specifications: { title: "مرفوضات المواصفات", description: "الأصناف المرفوضة في المطابقة والتي تنتظر بدء الإرجاع للمورد." },
     documents: { title: "سندات المرتجعات", description: "استعراض سندات المرتجعات المحفوظة وطباعتها." },
   },
@@ -38,7 +38,7 @@ const en: ReturnsCenterLabels = {
   forbidden: "You cannot access the returns center.",
   panels: {
     suppliers: { title: "Suppliers and replacements", description: "Hand returns to the delegate and follow replacements or refunds, including active and completed cases." },
-    materials: { title: "Technician and team returns", description: "Receive materials returned from maintenance work, tasks and operational issues." },
+    materials: { title: "Material returns", description: "Receive materials returned from maintenance work, tasks and operational issues." },
     specifications: { title: "Specification rejections", description: "Items rejected during specification review and awaiting a supplier return." },
     documents: { title: "Return documents", description: "View and print saved return documents." },
   },
@@ -61,7 +61,7 @@ const ur: ReturnsCenterLabels = {
   forbidden: "آپ کو واپسی مرکز تک رسائی کی اجازت نہیں ہے۔",
   panels: {
     suppliers: { title: "سپلائر اور متبادل", description: "مندوب کو واپسی دیں اور جاری یا مکمل متبادل اور رقم کی واپسی دیکھیں۔" },
-    materials: { title: "ٹیکنیشن اور ٹیم کی واپسی", description: "مرمت، کاموں اور عملی اجرا سے واپس آنے والا مواد وصول کریں۔" },
+    materials: { title: "مواد کی واپسی", description: "مرمت، کاموں اور عملی اجرا سے واپس آنے والا مواد وصول کریں۔" },
     specifications: { title: "تفصیلات کی مسترد اشیا", description: "جانچ میں مسترد اشیا جن کی سپلائر کو واپسی شروع ہونا باقی ہے۔" },
     documents: { title: "واپسی کی دستاویزات", description: "محفوظ واپسی کی دستاویزات دیکھیں اور پرنٹ کریں۔" },
   },

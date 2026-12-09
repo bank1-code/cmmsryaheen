@@ -181,7 +181,7 @@ export function IssueCostAllocationEditor({
             </SelectContent>
           </Select>
           {targets.error && <p className="text-xs text-destructive">تعذر قراءة البلاغات. أعد المحاولة قبل اختيار المرجع.</p>}
-          <p className="text-xs text-muted-foreground">اختيار بلاغ يثبت جهته المستفيدة. احتياجات الفرق وPMV2 تُصرف من مساراتها الحالية؛ ارتباط B القائم له الأولوية ولا يمكن تحويله لبلاغ آخر.</p>
+          <p className="text-xs text-muted-foreground">اختيار بلاغ يثبت جهته المستفيدة. احتياجات مواد البلاغات تُصرف من طلبات المستودع؛ ارتباط B القائم له الأولوية ولا يمكن تحويله لبلاغ آخر.</p>
         </div>}
         <div className="space-y-1">
           <Label className="text-xs">كمية الصرف</Label>
