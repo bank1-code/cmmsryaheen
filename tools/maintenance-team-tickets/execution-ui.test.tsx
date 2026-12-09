@@ -98,11 +98,11 @@ describe("production execution UI rendered with mock queries only", () => {
     const a = fixture.state.assignments[0]; a.responsibleManagerId = 90;
     Object.assign(fixture.state.tickets[0], { responsibleDepartment: "maintenance_report_department_construction", ticketManagerId: 90, itemResponsibleDepartment: "maintenance_report_department_construction", itemResponsibleManagerId: 90 });
     const show = (actorId: number) => renderToStaticMarkup(<ExecutionPanel assignmentId={a.id} actorId={actorId} role="construction_procurement_manager" language="ar" onChanged={() => {}} />);
-    expect(show(90)).not.toContain("اعتماد نتيجة الفريق");
-    expect(show(90)).not.toContain("إعادة للفريق");
-    expect(show(91)).not.toContain("اعتماد نتيجة الفريق");
+    expect(show(90)).not.toContain("اعتماد نتيجة التنفيذ");
+    expect(show(90)).not.toContain("إعادة للمنفذ");
+    expect(show(91)).not.toContain("اعتماد نتيجة التنفيذ");
     fixture.state.tickets[0].ticketManagerId = 91;
-    expect(show(90)).not.toContain("اعتماد نتيجة الفريق");
+    expect(show(90)).not.toContain("اعتماد نتيجة التنفيذ");
     fixture.state.tickets[0].ticketManagerId = 90; a.stage = "closed";
     expect(show(90)).not.toContain("متابعة اعتماد وإغلاق البلاغ");
   });
@@ -168,7 +168,7 @@ describe("production execution UI rendered with mock queries only", () => {
       ).not.toContain("تم الإصلاح");
       expect(
         await render(role, "awaiting_review", true, 1, "warehouse")
-      ).not.toContain("اعتماد نتيجة الفريق");
+      ).not.toContain("اعتماد نتيجة التنفيذ");
     }
   );
   it("technician sees all five choices in the original theme components", async () => {
@@ -191,7 +191,7 @@ describe("production execution UI rendered with mock queries only", () => {
     expect(html).toContain("فلتر أصلي");
     expect(html).toContain("قطعة");
     expect(html).toContain("استلام المواد من مخزن الفريق");
-    expect(html).not.toContain("اعتماد نتيجة الفريق");
+    expect(html).not.toContain("اعتماد نتيجة التنفيذ");
   });
   it.each([false, true])("shows the actual balance failure to a technician without relying on stale stock (%s)", async cached => {
     fixture.balances = cached ? [{ needId: 12, branch: 3, main: 0 }] : [];
@@ -201,7 +201,7 @@ describe("production execution UI rendered with mock queries only", () => {
     expect(html).toContain(fixture.balanceError.message);
     expect(html).not.toContain(ar.workflow.pmv2.recheckingBalance);
     expect(html).not.toContain("استلام المواد من مخزن الفريق");
-    expect(html).not.toContain("اعتماد نتيجة الفريق");
+    expect(html).not.toContain("اعتماد نتيجة التنفيذ");
     expect(html).not.toContain("تحقق من الاستلام الفعلي بالمستودع الرئيسي");
 
     fixture.balanceError = null;
@@ -212,8 +212,8 @@ describe("production execution UI rendered with mock queries only", () => {
   });
   it("responsible manager sees evidence and approve/return options at review", async () => {
     const html = await render("maintenance_manager", "awaiting_review", true);
-    expect(html).toContain("اعتماد نتيجة الفريق");
-    expect(html).toContain("إعادة للفريق");
+    expect(html).toContain("اعتماد نتيجة التنفيذ");
+    expect(html).toContain("إعادة للمنفذ");
     expect(html).toContain("فلتر أصلي");
     expect(html).not.toContain("تأكيد استلام المرتجع للمستودع");
   });
@@ -245,14 +245,14 @@ describe("production execution UI rendered with mock queries only", () => {
       );
       fixture.balances = [];
       const html = await render(role, "awaiting_review", true, 99);
-      expect(html).not.toContain("اعتماد نتيجة الفريق");
-      expect(html).not.toContain("إعادة للفريق");
+      expect(html).not.toContain("اعتماد نتيجة التنفيذ");
+      expect(html).not.toContain("إعادة للمنفذ");
       expect(html).not.toContain("تأكيد استلام المرتجع للمستودع");
     }
   );
   it("execution completed links to current ticket closure without claiming actual ticket closure", async () => {
     const html = await render("maintenance_manager", "closed");
-    expect(html).toContain("اكتمل تنفيذ الفريق");
+    expect(html).toContain("اكتمل التنفيذ");
     expect(html).toContain("متابعة اعتماد وإغلاق البلاغ");
     expect(html).not.toContain("مغلقة باعتماد المسؤول");
   });

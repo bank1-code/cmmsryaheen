@@ -108,9 +108,9 @@ export default function TicketWarehouseRequests({
           </h1>
           <p className="text-sm text-muted-foreground">
             {l(
-              "كل بطاقة تمثل احتياج مادة مرتبطًا بتذكرته وفريقه؛ اختر الإجراء حسب المخزون والحالة.",
-              "Each card is a material need linked to its ticket and team; act according to stock and status.",
-              "ہر کارڈ اپنے ٹکٹ اور ٹیم سے منسلک مواد کی ضرورت ہے؛ اسٹاک اور حالت کے مطابق کارروائی کریں۔"
+              "كل بطاقة تمثل احتياج مادة مرتبطًا بتذكرته ومنفذها؛ اختر الإجراء حسب المخزون والحالة.",
+              "Each card is a material need linked to its ticket and executor; act according to stock and status.",
+              "ہر کارڈ اپنے ٹکٹ اور ذمہ دار فرد سے منسلک مواد کی ضرورت ہے؛ اسٹاک اور حالت کے مطابق کارروائی کریں۔"
             )}
           </p>
         </div>}

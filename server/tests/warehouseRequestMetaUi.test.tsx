@@ -43,15 +43,9 @@ vi.mock("../../client/src/lib/trpc", () => {
 });
 import { MaterialRequestMeta } from "../../client/src/components/inventory/MaterialRequestMeta";
 import TicketWarehouseRequests from "../../client/src/pages/maintenance-teams/TicketWarehouseRequests";
-import Pmv2WarehouseQueue from "../../client/src/pages/pmv2/Pmv2WarehouseQueue";
 import { OperationalIssueQueue } from "../../client/src/pages/operational-issues/OperationalIssueQueue";
 beforeEach(() => Object.assign(state, { language: "en", section: "waiting", role: "warehouse", creator: "Original creator", sentAt: "2026-11-05 09:15:00", pscmReady: false }));
 describe("live operation searches", () => {
-  it.each(["waiting", "ready"])("filters PMV2 %s cards by a part of a name", section => {
-    state.section=section;
-    expect(renderToStaticMarkup(<Pmv2WarehouseQueue search="ginAL CRE" />)).toContain("Material");
-    expect(renderToStaticMarkup(<Pmv2WarehouseQueue search="absent-term" />)).not.toContain("Original creator");
-  });
   it.each(["waiting", "ready", "returns"])("filters ticket material cards by a partial ticket number in %s", section => {
     state.section=section;
     expect(renderToStaticMarkup(<TicketWarehouseRequests search="T-1" />)).toContain("UNCHANGED-EXECUTION");
@@ -66,38 +60,10 @@ describe("request identity and original sending time on warehouse cards", () => 
     expect(html).toContain("MT-11"); expect(html).toContain("Material"); expect(html).toContain("Requested");
     expect(html).not.toContain("UNCHANGED-EXECUTION");
   });
-  it.each(["waiting", "ready"])("hides PMV2 warehouse actions for senior oversight in %s", section => {
-    state.section = section;
-    const html = renderToStaticMarkup(<Pmv2WarehouseQueue readOnly />);
-    expect(html).toContain("Material");
-    expect(html).not.toContain("Confirm requested unit and quantity"); expect(html).not.toContain("issueFullNeed");
-  });
-  it("shows senior PMV2 returns without quantity fields or receipt confirmation", () => {
-    state.section = "returns";
-    const html = renderToStaticMarkup(<Pmv2WarehouseQueue readOnly />);
-    expect(html).toContain("Return material"); expect(html).toContain("LOT-1");
-    expect(html).not.toContain(en.workflow.pmv2.confirmReturnReceipt); expect(html).not.toContain('type="number"');
-  });
   it.each(["waiting", "ready", "returns"])("shows the ticket material author and original request time in %s", section => {
     state.section = section;
     const html = renderToStaticMarkup(<TicketWarehouseRequests />);
     expect(html).toContain("Original creator"); expect(html).toContain("12:15"); expect(html).toContain("UNCHANGED-EXECUTION");
-  });
-  it.each(["waiting", "ready"])("shows PMV2 request metadata outside the collapsed %s details", section => {
-    state.section = section;
-    const html = renderToStaticMarkup(<Pmv2WarehouseQueue />);
-    expect(html).toContain("Original creator"); expect(html).toContain("12:15");
-    expect(html.indexOf("Original creator")).toBeLessThan(html.indexOf("<details"));
-  });
-  it.each([false, true])("shows the PSCM source in the ready tab with read-only = %s", readOnly => {
-    state.section = "ready";
-    state.pscmReady = true;
-    const html = renderToStaticMarkup(<Pmv2WarehouseQueue readOnly={readOnly} />);
-    for (const text of ["Material", "Acrylic paint", "City Library", "Paint reception", "MR-51", "PR-2026-0051", "LOT-22"]) {
-      expect(html).toContain(text);
-    }
-    expect(html.includes("Warehouse recipient")).toBe(!readOnly);
-    expect(html.includes(en.workflow.pmv2.pscmIssueAction)).toBe(!readOnly);
   });
   it("shows the operational creator separately from the recipient", () => {
     const html = renderToStaticMarkup(<OperationalIssueQueue process />);

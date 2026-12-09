@@ -215,15 +215,15 @@ export const outcomeLabels: Record<Outcome, string> = {
   external: "صيانة خارجية",
 };
 export const stageLabels: Record<Stage, string> = {
-  action_required: "مطلوب إجراء الفريق",
+  action_required: "مطلوب إجراء المنفذ",
   waiting_material: "بانتظار المواد",
   ready_to_repair: "المواد مستلمة — أكمل الإصلاح",
-  awaiting_review: "انتهى إجراء الفريق — بانتظار المسؤول",
+  awaiting_review: "انتهى التنفيذ — بانتظار المسؤول",
   blocked: "عائق بانتظار المسؤول",
   external_requested: "طلب صيانة خارجية بانتظار المسؤول",
   external_in_progress: "الصيانة الخارجية جارية",
   reinstall_required: "مطلوب إعادة التركيب",
-  closed: "اكتمل تنفيذ الفريق",
+  closed: "اكتمل التنفيذ",
 };
 export function integer(value: number, label: string, minimum = 1): number {
   if (!Number.isSafeInteger(value) || value < minimum)

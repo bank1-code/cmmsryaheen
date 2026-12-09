@@ -58,14 +58,14 @@ const english: Record<string, string> = {
   needs_material: "Materials needed",
   blocked: "Obstacle",
   external: "External maintenance",
-  action_required: "Team action required",
+  action_required: "Executor action required",
   waiting_material: "Waiting for materials",
   ready_to_repair: "Materials received — complete repair",
   awaiting_review: "Awaiting manager review",
   external_requested: "External maintenance requested",
   external_in_progress: "External maintenance in progress",
   reinstall_required: "Reinstallation required",
-  closed: "Team execution completed",
+  closed: "Execution completed",
 };
 const urdu: Record<string, string> = {
   ok: "درست",
@@ -243,7 +243,7 @@ export function ExecutionPanel({
           params.set("assetId", String(h.location.assetId));
         params.set(
           "prefillNotes",
-          `مواد فريق تذكرة الصيانة ${h.ticketNumber} — الاستلام بالمستودع الرئيسي ثم التحويل لمستودع الفريق`
+          `مواد تذكرة الصيانة ${h.ticketNumber} — الاستلام والصرف من المستودع العام`
         );
       }
       window.location.assign(
@@ -815,7 +815,7 @@ export function ExecutionPanel({
                   onClick={() => review("approve_result")}
                 >
                   {l(
-                    "اعتماد نتيجة الفريق",
+                    "اعتماد نتيجة التنفيذ",
                     "Approve team result",
                     "ٹیم کے نتیجے کی منظوری"
                   )}
@@ -830,7 +830,7 @@ export function ExecutionPanel({
                     disabled={busy || !reviewNote.trim()}
                     onClick={() => review("return_to_team")}
                   >
-                    {l("إعادة للفريق", "Return to team", "ٹیم کو واپس کریں")}
+                    {l("إعادة للمنفذ", "Return to executor", "ٹیم کو واپس کریں")}
                   </Button>
                 )}
               {manager && a.stage === "external_requested" && (
@@ -910,8 +910,8 @@ export function ExecutionPanel({
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer font-medium">
             {l(
-              "سجل إجراءات الفريق",
-              "Team action history",
+              "سجل إجراءات التنفيذ",
+              "Execution history",
               "ٹیم کی کارروائیوں کا ریکارڈ"
             )}
           </summary>
