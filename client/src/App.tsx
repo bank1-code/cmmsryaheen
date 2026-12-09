@@ -196,7 +196,7 @@ function App() {
       <ThemeProvider defaultTheme="light">
         <LanguageProvider>
           <TooltipProvider>
-            <Toaster position="top-center" richColors />
+            <Toaster position="top-center" mobileOffset={{ top: 64, left: 16, right: 16 }} richColors />
             <AppUpdateBanner />
             <DailySessionBoundary />
             <SystemUsageTracker />

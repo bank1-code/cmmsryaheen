@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import { toast } from "sonner";
+import { parseInventoryCountQuantity } from "@/lib/inventoryCountQuantity";
 import {
   fmtDate, fmtMoney,
   printCountDocument, printSettlementDocument, printDisposalDocument,
@@ -805,6 +806,7 @@ export default function InventoryOperations() {
   // ── تسجيل عد صنف ──
   const [editingItem, setEditingItem] = useState<any>(null);
   const [editCountedQty, setEditCountedQty] = useState("");
+  const parsedCountedQty = parseInventoryCountQuantity(editCountedQty);
   const [editLot, setEditLot] = useState("");
   const [editExpiry, setEditExpiry] = useState("");
   const [editNotes, setEditNotes] = useState("");
@@ -1987,10 +1989,15 @@ export default function InventoryOperations() {
             )}
 
             <div className="space-y-1.5">
-              <Label className="text-xs">الكمية الفعلية المعدودة *</Label>
-              <Input type="number" value={editCountedQty} onChange={e => setEditCountedQty(e.target.value)} autoFocus />
-              {editCountedQty !== "" && editingItem && (() => {
-                const d = parseFloat(editCountedQty || "0") - parseFloat(String(editingItem.systemQuantity || 0));
+              <Label htmlFor="counted-quantity" className="text-xs">الكمية الفعلية المعدودة *</Label>
+              <Input id="counted-quantity" type="number" min={0} step="any" value={editCountedQty} onChange={e => setEditCountedQty(e.target.value)} autoFocus
+                aria-invalid={editCountedQty !== "" && parsedCountedQty === undefined}
+                aria-describedby={editCountedQty !== "" && parsedCountedQty === undefined ? "counted-quantity-error" : undefined} />
+              {editCountedQty !== "" && parsedCountedQty === undefined && (
+                <p id="counted-quantity-error" role="alert" className="text-xs text-red-600">أدخل كمية صحيحة تساوي صفرًا أو أكثر.</p>
+              )}
+              {parsedCountedQty !== undefined && editingItem && (() => {
+                const d = parsedCountedQty - parseFloat(String(editingItem.systemQuantity || 0));
                 if (d === 0) return <p className="text-xs text-emerald-600">مطابق لكمية النظام — لا يوجد فرق</p>;
                 return (
                   <p className={`text-xs flex items-center gap-1 ${d > 0 ? "text-blue-600" : "text-red-600"}`}>
@@ -2018,9 +2025,12 @@ export default function InventoryOperations() {
           </div>
           <DialogFooter>
             <Button
-              onClick={() => recordItemMut.mutate({
+              onClick={() => {
+                const countedQuantity = parseInventoryCountQuantity(editCountedQty);
+                if (!editingItem || countedQuantity === undefined || recordItemMut.isPending) return;
+                recordItemMut.mutate({
                 countItemId: editingItem.countItemId,
-                countedQuantity: parseFloat(editCountedQty || "0"),
+                countedQuantity,
                 entryMode: isPeriodicLotCount
                   ? (editingItem.entryMode === "manual" ? "manual" : "qr")
                   : undefined,
@@ -2030,8 +2040,9 @@ export default function InventoryOperations() {
                 lotNumber: editLot || undefined,
                 expiryDate: editExpiry || undefined,
                 notes: editNotes || undefined,
-              })}
-              disabled={recordItemMut.isPending || editCountedQty === ""}
+                });
+              }}
+              disabled={recordItemMut.isPending || parsedCountedQty === undefined}
             >
               حفظ
             </Button>
