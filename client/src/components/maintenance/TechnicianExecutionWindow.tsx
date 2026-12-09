@@ -166,7 +166,7 @@ export function TechnicianExecutionWindow({
       <Button variant="outline" disabled={busy} onClick={onClose}>
         {presentation === "page"
           ? l(
-              "العودة إلى مهام الفريق",
+              "العودة إلى المهام المسندة",
               "Back to team tasks",
               "ٹیم کے کاموں پر واپس"
             )
@@ -179,7 +179,7 @@ export function TechnicianExecutionWindow({
       <section className="space-y-5" dir={language === "en" ? "ltr" : "rtl"}>
         <Button variant="outline" disabled={busy} onClick={onClose}>
           {l(
-            "العودة إلى مهام الفريق",
+            "العودة إلى المهام المسندة",
             "Back to team tasks",
             "ٹیم کے کاموں پر واپس"
           )}

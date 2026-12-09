@@ -458,7 +458,7 @@
       ]
     }
   ],
-  "executed": false,
+  "executed": true,
   "execution": {
     "expand": {
       "completedAt": "2026-12-09T19:38:08.194Z",
@@ -477,6 +477,64 @@
       "backup": "output/retirement-expand/cmms-before-expand-2026-12-09.json.gz",
       "backupSha256": "8935a0aea84e723aad4af2721488d57b235a66487c29ed8f087fb9f3ef3261c2"
     },
-    "contractApplied": false
+    "contractApplied": true,
+    "contract": {
+      "phase": "contract",
+      "startedAt": "2026-12-09T19:55:44.221Z",
+      "backup": "output/retirement-contract/cmms-before-contract-2026-12-09.json.gz",
+      "backupSha256": "a733db863155ec656a3e68ca1ba8f3cd158cfdf941784c901ea178f2d52a1922",
+      "deployedAsset": "/assets/index-C1EyA30E.js",
+      "healthBefore": {
+        "status": "ok",
+        "timestamp": "2026-12-09T19:55:40.630Z",
+        "database": "connected",
+        "uptime": 282
+      },
+      "dropped": [
+        "pmv2_material_usages",
+        "pmv2_material_purchase_links",
+        "pmv2_request_reminders",
+        "pmv2_material_request_items",
+        "pmv2_visit_members",
+        "pmv2_task_ticket_links",
+        "pmv2_material_requests",
+        "pmv2_item_actions",
+        "pmv2_alert_deliveries",
+        "pmv2_visits",
+        "pmv2_task_items",
+        "ticket_team_return_links",
+        "pmv2_tasks",
+        "pmv2_simplified_plan_revisions",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links",
+        "pmv2_simplified_plans",
+        "pmv2_program_targets",
+        "ticket_team_operations",
+        "ticket_team_material_needs",
+        "ticket_team_actions",
+        "pmv2_unified_team_links",
+        "pmv2_team_members",
+        "pmv2_simplified_item_modes",
+        "pmv2_programs",
+        "pmv2_daily_report_reviews",
+        "ticket_team_assignments",
+        "pmv2_teams",
+        "pmv2_checklist_items",
+        "maintenance_team_members",
+        "pmv2_specialties",
+        "pmv2_sla_rules",
+        "pmv2_checklists",
+        "maintenance_teams"
+      ],
+      "completedAt": "2026-12-09T19:56:06.743Z",
+      "remainingTables": 153,
+      "users": 160,
+      "preservedMasters": {
+        "users": 160,
+        "sites": 1,
+        "sections": 1,
+        "assets": 1
+      }
+    }
   }
 }

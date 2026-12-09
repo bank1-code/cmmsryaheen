@@ -23,8 +23,8 @@ vi.mock("../../client/src/lib/trpc", () => ({ trpc: {
   useUtils: () => ({ warehouseRequestDocuments: { detail: { fetch: f.detail } } }),
   warehouseRequestDocuments: { list: { useQuery: (input: any, options: any) => { f.query.push({ input, options }); return { data: { rows: f.rows, total: f.rows.length, page: input.page, pageSize: 20 }, isLoading: false, refetch: vi.fn() }; } }, recordPrint: { useMutation: () => ({ mutateAsync: f.print }) } },
 } }));
-import WarehouseRequestsPage from "../../client/src/pages/pmv2/WarehouseRequestsPage";
-import WarehouseRequestDocuments, { buildWarehouseRequestHtml } from "../../client/src/pages/pmv2/WarehouseRequestDocuments";
+import WarehouseRequestsPage from "../../client/src/pages/inventory/WarehouseRequestsPage";
+import WarehouseRequestDocuments, { buildWarehouseRequestHtml } from "../../client/src/pages/inventory/WarehouseRequestDocuments";
 const text = (v: any): string => Array.isArray(v) ? v.map(text).join("") : React.isValidElement(v) ? text((v.props as any).children) : typeof v === "string" ? v : "";
 const render = (element = <WarehouseRequestsPage/>) => { f.cursor = 0; f.inputs = []; f.buttons = []; f.tabs = []; return renderToStaticMarkup(element); };
 beforeEach(() => { f.search = ""; f.role = "warehouse"; f.language = "ar"; f.cells = []; f.query = []; f.mounted = []; f.operationTerms = []; vi.clearAllMocks(); f.rows = [{ id: 100, kind: "delivery", number: "DLV-100", createdAt: "2026-11-07", referenceNumber: "OPR-672", referenceTitle: "إنارة الموقع", itemName: "مصباح", quantity: 2, unit: "حبة", itemCount: 1, recipientName: "المستلم", issuerName: "المصدر", warehouseName: "المخزن", lotCode: "LOT-1", source: "operational" }]; f.detail.mockResolvedValue({ row: f.rows[0], document: { deliveryNumber: "DLV-100", itemName: "مصباح", quantity: 2, deliveredToName: "المستلم", deliveredByName: "المصدر", createdAt: "2026-11-07", poItemId: 0 } }); });

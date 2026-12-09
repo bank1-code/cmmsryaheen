@@ -791,7 +791,7 @@ export default function ExternalMaintenanceWarehouseTab() {
           <DialogHeader><DialogTitle>{t.workflow.purchase.handoverReinstallTitle}</DialogTitle></DialogHeader>
           {handoverConfirmation ? <>
             <div role="alert" className="rounded-md border border-amber-400 bg-amber-50 p-4 text-start text-amber-950 space-y-2">
-              <p className="font-semibold">{routeText("الفني المختار ليس عضوًا في الفريق المسند إليه البلاغ. هل تريد متابعة التسليم إليه؟", "The selected technician is not a member of the ticket's assigned team. Do you want to continue handing over the asset to them?", "منتخب ٹیکنیشن اس ٹکٹ کی مقررہ ٹیم کا رکن نہیں ہے۔ کیا آپ اسے اثاثہ حوالے کرنا جاری رکھنا چاہتے ہیں؟")}</p>
+              <p className="font-semibold">{routeText("الفني المختار غير مسند إلى هذا البلاغ. هل تريد متابعة التسليم إليه؟", "The selected technician is not assigned to this ticket. Do you want to continue handing over the asset to them?", "منتخب ٹیکنیشن اس ٹکٹ کی مقررہ ٹیم کا رکن نہیں ہے۔ کیا آپ اسے اثاثہ حوالے کرنا جاری رکھنا چاہتے ہیں؟")}</p>
               <p>{recipients.find((person: any) => person.id === handoverConfirmation.actualRecipientId)?.name}</p>
             </div>
             <DialogFooter>

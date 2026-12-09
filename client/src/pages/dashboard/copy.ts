@@ -8,7 +8,7 @@ const ar = {
   purchase_in_transit: "أصناف بانتظار التوريد", purchase_received: "أصناف مستلمة خلال الفترة", received_value: "قيمة المشتريات المستلمة",
   critical_execution: "تنفيذ حرج مفتوح", pending_triage: "بانتظار الفرز", under_inspection: "قيد الفحص",
   awaiting_confirmation: "مغلق بانتظار تأكيد مقدم البلاغ", organizing_reports: "بلاغات رئيسية قيد التنظيم أو الإغلاق",
-  work_overdue: "أعمال متأخرة", work_triage: "بلاغات بانتظار الفرز والتصنيف", work_assignment: "بانتظار إسناد الفريق", work_start: "بانتظار بدء الفني", work_active: "الفني يعمل", work_purchases: "مشتريات مرتبطة ببلاغات",
+  work_overdue: "أعمال متأخرة", work_triage: "بلاغات بانتظار الفرز والتصنيف", work_assignment: "بانتظار إسناد الفني", work_start: "بانتظار بدء الفني", work_active: "الفني يعمل", work_purchases: "مشتريات مرتبطة ببلاغات",
   work_blocked: "عائق بانتظار المسؤول", work_external: "الصيانة الخارجية", work_review: "بانتظار مراجعة النتيجة",
   periodHint: "الجديد والمنجز والاستلام حسب الفترة. المفتوح والانتظار يشملان الأعمال السابقة التي لم تنتهِ. الإغلاق يُحسب إنجازًا حتى قبل تأكيد مقدم البلاغ.",
   countHint: "البلاغ الرئيسي يُحسب مرة واحدة. التنفيذ يحتسب الفرعية والأحادية فقط. الرئيسي التنظيمي يظهر مستقلاً ولا يضاف إلى تنفيذ المدير.",
@@ -42,7 +42,7 @@ const en: Copy = {
   purchase_in_transit: "Items awaiting receipt", purchase_received: "Items received in period", received_value: "Received Purchases Value",
   critical_execution: "Open critical execution", pending_triage: "Awaiting triage", under_inspection: "Under inspection",
   awaiting_confirmation: "Closed, awaiting requester confirmation", organizing_reports: "Main reports awaiting planning or closure",
-  work_overdue: "Overdue work", work_triage: "Reports awaiting triage", work_assignment: "Awaiting team assignment", work_start: "Awaiting technician start", work_active: "Technician working", work_purchases: "Purchases linked to reports",
+  work_overdue: "Overdue work", work_triage: "Reports awaiting triage", work_assignment: "Awaiting technician assignment", work_start: "Awaiting technician start", work_active: "Technician working", work_purchases: "Purchases linked to reports",
   work_blocked: "Blocker awaiting manager", work_external: "External maintenance", work_review: "Awaiting result review",
   periodHint: "New reports, completions and receipts follow the selected period. Open work and waiting include earlier unfinished work. Closure counts as completion before requester confirmation.",
   countHint: "Each main report is counted once. Execution includes child and standalone tickets only. Organizational parents are shown separately from managers' execution.",
@@ -101,7 +101,7 @@ const ur: Copy = {
 export const dashboardCopy = (language: string): Copy => language === "en" ? en : language === "ur" ? ur : ar;
 const stages: Record<string, [string, string, string]> = {
   "work:triage": ["بانتظار الفرز والتصنيف", "Awaiting triage", "درجہ بندی کا انتظار"],
-  "work:assignment": ["بانتظار إسناد الفريق", "Awaiting team assignment", "ٹیم تفویض کا انتظار"],
+  "work:assignment": ["بانتظار إسناد الفني", "Awaiting technician assignment", "ٹیم تفویض کا انتظار"],
   "work:await_start": ["بانتظار بدء الفني", "Awaiting technician start", "ٹیکنیشن کے آغاز کا انتظار"],
   "work:working": ["الفني يعمل", "Technician working", "ٹیکنیشن کام کر رہا ہے"],
   "team:action_required": ["بانتظار إجراء الفريق", "Awaiting team action", "ٹیم کی کارروائی کا انتظار"],

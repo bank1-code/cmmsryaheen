@@ -66,7 +66,6 @@ vi.mock("../../client/src/lib/trpc", () => {
   } };
 });
 
-import Pmv2WarehouseQueue from "../../client/src/pages/pmv2/Pmv2WarehouseQueue";
 import TicketWarehouseRequests from "../../client/src/pages/maintenance-teams/TicketWarehouseRequests";
 import OperationalWarehouseRequests from "../../client/src/pages/operational-issues/OperationalWarehouseRequests";
 import WarehouseReturnsList from "../../client/src/pages/inventory/WarehouseReturnsList";
@@ -80,42 +79,6 @@ beforeEach(() => {
 });
 
 describe("returns-only embeds reuse their original source panels", () => {
-  it("shows only PMV2 returns, searches actual task/material/lot references and disables unrelated reads", async () => {
-    fixture.mode = "pmv2";
-    fixture.pmv2Rows = [{ declarationActionId: 9, itemName: "مادة مرتجعة", taskNumber: "PM-101", taskItemTitle: "Task", issuedQuantity: 3, usedQuantity: 1, remainingReturnQuantity: 2, unit: "قطعة", singleLot: false, lots: [{ lotId: 3, lotCode: "LOT-001", returnableQuantity: 2 }] },
-      { declarationActionId: 10, itemName: "Different", taskNumber: "PM-102", taskItemTitle: "Hidden", issuedQuantity: 1, usedQuantity: 0, remainingReturnQuantity: 1, unit: "قطعة", singleLot: true, lots: [{ lotId: 4, lotCode: "LOT-002", returnableQuantity: 1 }] }];
-    fixture.lotQuantities = { "9:3": "2" };
-    const html = renderToStaticMarkup(<Pmv2WarehouseQueue section="returns" embedded search="lot-001" />);
-    expect(html).toContain("PM-101"); expect(html).not.toContain("PM-102"); expect(html).not.toContain("warehouseQueueTitle"); expect(html).not.toContain("IDENTITY-DIALOG");
-    expect(fixture.queries.find(row => row.name === "waiting").options.enabled).toBe(false);
-    expect(fixture.queries.find(row => row.name === "ready").options.enabled).toBe(false);
-    expect(fixture.queries.find(row => row.name === "pscmReady").options.enabled).toBe(false);
-    expect(fixture.queries.find(row => row.name === "pscmRecipients").options.enabled).toBe(false);
-    expect(fixture.queries.find(row => row.name === "pmv2Returns").options.enabled).not.toBe(false);
-    await button("confirmReturnReceipt").onClick();
-    expect(fixture.pmv2Input).toEqual({ declarationActionId: 9, lotAllocations: [{ lotId: 3, quantity: 2 }] });
-    expect(fixture.refetches).toEqual(["pmv2Returns"]);
-  });
-  it("preserves PMV2 waiting/ready/returns reads and chrome when no embedding props are supplied", () => {
-    const html = renderToStaticMarkup(<Pmv2WarehouseQueue />);
-    expect(html).toContain("warehouseQueueTitle"); expect(html).toContain("needsProcessing"); expect(html).toContain("readyForIssue");
-    expect(fixture.queries.find(row => row.name === "waiting").options.enabled).toBe(true);
-    expect(fixture.queries.find(row => row.name === "ready").options.enabled).toBe(true);
-  });
-  it("keeps PMV2 return details visible without quantity inputs or receipt actions in read-only mode", () => {
-    fixture.mode = "pmv2"; fixture.role = "senior_management";
-    fixture.pmv2Rows = [{ declarationActionId: 9, itemName: "مادة مرتجعة", taskNumber: "PM-101", taskItemTitle: "Task", issuedQuantity: 3, usedQuantity: 1, remainingReturnQuantity: 2, unit: "قطعة", singleLot: false, lots: [{ lotId: 3, lotCode: "LOT-001", returnableQuantity: 2 }] }];
-    const html = renderToStaticMarkup(<Pmv2WarehouseQueue section="returns" embedded readOnly />);
-    for (const text of ["PM-101", "مادة مرتجعة", "LOT-001"]) expect(html).toContain(text);
-    expect(html).not.toContain('type="number"'); expect(button("confirmReturnReceipt")).toBeUndefined();
-    expect(fixture.pmv2Input).toBeNull();
-  });
-  it("reports a PMV2 return read error without claiming an empty queue or issuing any return", () => {
-    fixture.errors.pmv2Returns = { message: "PMV2 return source unavailable" };
-    const html = renderToStaticMarkup(<Pmv2WarehouseQueue section="returns" embedded />);
-    expect(html).toContain('role="alert"'); expect(html).toContain("PMV2 return source unavailable"); expect(html).not.toContain("noPendingReturns");
-    expect(fixture.pmv2Input).toBeNull(); expect(fixture.refetches).toEqual([]);
-  });
   it("uses the ticket's existing return section and exact assignment/need IDs without rendering other material sections", () => {
     fixture.tickets = [{ assignmentId: 31, ticketId: 40, ticketNumber: "MT-040", title: "تكييف", teamName: "Team", warehouseName: "Warehouse", materialNeeds: [
       { needId: 1, name: "Waiting", unit: "قطعة", section: "waiting" }, { needId: 2, name: "Ready", unit: "قطعة", section: "ready" }, { needId: 3, name: "مرتجع سلك", unit: "لفة", section: "returns" },

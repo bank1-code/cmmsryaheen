@@ -356,7 +356,7 @@ export function TicketMaterialNeedPanel({
               <p>
                 {row.shortage === 0
                   ? l(
-                      "الكمية كاملة في مخزن الفريق؛ يمكنك تأكيد استلامها الآن دون طلب للمستودع الرئيسي.",
+                      "الكمية كاملة في المستودع العام؛ يمكنك تأكيد استلامها الآن دون طلب للمستودع الرئيسي.",
                       "The full quantity is in the team warehouse; confirm receipt without a main-warehouse request.",
                       "پوری مقدار ٹیم کے گودام میں ہے؛ مرکزی گودام کی درخواست کے بغیر وصولی کی تصدیق کریں۔"
                     )

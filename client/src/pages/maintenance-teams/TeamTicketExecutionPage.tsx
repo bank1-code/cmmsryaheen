@@ -40,10 +40,10 @@ export default function TeamTicketExecutionPage() {
   );
   const unavailable =
     language === "ar"
-      ? "المهمة غير متاحة لك ضمن مهام الفريق الحالية."
+      ? "المهمة غير متاحة لك ضمن المهام المسندة الحالية."
       : language === "ur"
         ? "یہ کام آپ کی موجودہ ٹیم کی فہرست میں دستیاب نہیں۔"
-        : "This task is not available in your current team assignments.";
+        : "This task is not available in your current assignments.";
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 p-3 sm:p-6" dir={dir}>
       <ExecutionLeaveGuard language={language} busy={busy}>

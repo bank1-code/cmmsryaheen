@@ -32,7 +32,7 @@ vi.mock("../../client/src/lib/trpc", () => {
 });
 import OperationalIssues from "../../client/src/pages/operational-issues/OperationalIssues";
 import OperationalWarehouseRequests from "../../client/src/pages/operational-issues/OperationalWarehouseRequests";
-import WarehouseRequestsPage from "../../client/src/pages/pmv2/WarehouseRequestsPage";
+import WarehouseRequestsPage from "../../client/src/pages/inventory/WarehouseRequestsPage";
 
 describe("Independent operational issue pages and existing warehouse source tabs", () => {
   it.each(["maintenance_manager", "it_manager", "warehouse", "owner", "admin"].flatMap(role => ["ar", "en", "ur"].map(language => ({ role, language }))))("renders the inventory form and warehouse queue using the program components for $role in $language", ({ role, language }) => {
@@ -53,14 +53,14 @@ describe("Independent operational issue pages and existing warehouse source tabs
     const html = renderToStaticMarkup(<OperationalIssues />);
     expect(html).toContain(operationalIssueText.ar.disabled); expect(html).not.toContain(operationalIssueText.ar.save);
   });
-  it("adds the third tab and keeps both existing source selections", () => {
+  it("keeps the two surviving source selections and defaults to ticket materials", () => {
     state.role = "warehouse"; state.enabled = true; state.search = "?source=operational";
     const html = renderToStaticMarkup(<WarehouseRequestsPage />);
-    expect((html.match(/role="tab"/g) || []).length).toBe(5);
+    expect((html.match(/role="tab"/g) || []).length).toBe(4);
     expect(html).toContain("OPR-TEST-1");
     expect(warehouseRequestsSelection("?source=tickets&ticketId=12")).toEqual({ source: "tickets", ticketId: 12 });
-    expect(warehouseRequestsSelection("").source).toBe("pmv2");
+    expect(warehouseRequestsSelection("").source).toBe("tickets");
     state.search = "?source=tickets"; expect(renderToStaticMarkup(<WarehouseRequestsPage />)).toContain("Existing ticket queue");
-    state.search = ""; expect(renderToStaticMarkup(<WarehouseRequestsPage />)).toContain("Existing PMV2 queue");
+    state.search = ""; expect(renderToStaticMarkup(<WarehouseRequestsPage />)).toContain("Existing ticket queue");
   });
 });

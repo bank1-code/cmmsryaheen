@@ -296,11 +296,11 @@ export function buildDashboard(data: DashboardData, filters: DashboardFilters, n
     const journey: NonNullable<DashboardRow["journey"]> = [
       { label: "إنشاء البلاغ", at: parent?.createdAt ?? null, actor: parent?.reportedById ? users.get(parent.reportedById)?.name ?? null : null },
       { label: "انتهاء الفرز والتصنيف", at: parent?.routedAt ?? null, actor: parent?.routedById ? users.get(parent.routedById)?.name ?? null : null },
-      { label: `إسناد الفريق ${team.teamName}`, at: team.createdAt, actor: team.assignedById ? users.get(team.assignedById)?.name ?? null : null },
+      { label: `إسناد الفني ${team.teamName}`, at: team.createdAt, actor: team.assignedById ? users.get(team.assignedById)?.name ?? null : null },
       { label: "بدء التنفيذ", at: team.startedAt ?? null, actor: team.startedById ? users.get(team.startedById)?.name ?? null : null },
       { label: ({ ok: "النتيجة: سليم", fixed: "النتيجة: تم الإصلاح", needs_material: "النتيجة: تحتاج مواد", blocked: "تسجيل عائق", external: "النتيجة: صيانة خارجية" } as Record<string, string>)[team.outcomeKind ?? ""] ?? "تسجيل النتيجة", at: team.outcomeAt ?? null, actor: team.outcomeById ? users.get(team.outcomeById)?.name ?? null : null, note: team.outcomeKind === "needs_material" ? null : team.outcomeNote ?? null },
     ];
-    const labels: Record<string, string> = { purchase_requested: "إنشاء طلب شراء المادة", purchase_received: "تسجيل استلام الشراء في المستودع", transfer_confirmed: "تأكيد تحويل المواد", warehouse_issue: "صرف المواد للفني", material_received: "تسجيل استلام الفريق للمواد", execution_resumed: "استكمال التنفيذ", fixed: "تسجيل إتمام الإصلاح", return_to_team: "إعادة العمل للفريق", approve_external: "اعتماد طلب الصيانة الخارجية", external_handover: "تسليم الأصل لإعادة التركيب", approve_result: "اعتماد نتيجة الفريق", return_received: "تسجيل مرتجع المواد" };
+    const labels: Record<string, string> = { purchase_requested: "إنشاء طلب شراء المادة", purchase_received: "تسجيل استلام الشراء في المستودع", transfer_confirmed: "تأكيد تحويل المواد", warehouse_issue: "صرف المواد للفني", material_received: "تسجيل استلام المنفذ للمواد", execution_resumed: "استكمال التنفيذ", fixed: "تسجيل إتمام الإصلاح", return_to_team: "إعادة العمل للمنفذ", approve_external: "اعتماد طلب الصيانة الخارجية", external_handover: "تسليم الأصل لإعادة التركيب", approve_result: "اعتماد نتيجة التنفيذ", return_received: "تسجيل مرتجع المواد" };
     for (const event of team.followupEvents ?? []) if (labels[event.kind]) journey.push({ label: labels[event.kind], at: event.at, actor: event.actorId ? users.get(event.actorId)?.name ?? null : null, note: event.note });
     if (FINISHED.has(ticket.status) && ticket.closedAt != null) journey.push({ label: "إغلاق تذكرة التنفيذ", at: ticket.closedAt, actor: null });
     return journey;
@@ -432,7 +432,7 @@ export function buildDashboard(data: DashboardData, filters: DashboardFilters, n
       currentSince: start, waitHours: start != null && start <= now ? (now - start) / 3600000 : null,
       ageHours: ticket.createdAt != null && ticket.createdAt <= now ? (now - ticket.createdAt) / 3600000 : null,
       reportAgeHours: ticket.createdAt != null && ticket.createdAt <= now ? (now - ticket.createdAt) / 3600000 : null,
-      note: null, actionStage: "work:assignment", workLabel: task.sourceKind === "department" ? "بانتظار إعداد المهام وإسناد الفريق" : null, parentTicketId: ticket.parentTicketId, date: ticket.createdAt, amount: null,
+      note: null, actionStage: "work:assignment", workLabel: task.sourceKind === "department" ? "بانتظار إعداد المهام وإسناد الفني" : null, parentTicketId: ticket.parentTicketId, date: ticket.createdAt, amount: null,
       journey: [{ label: "إنشاء البلاغ", at: ticket.createdAt, actor: ticket.reportedById ? users.get(ticket.reportedById)?.name ?? null : null }, { label: "انتهاء الفرز والتصنيف", at: start, actor: ticket.routedById ? users.get(ticket.routedById)?.name ?? null : null }],
     });
   }

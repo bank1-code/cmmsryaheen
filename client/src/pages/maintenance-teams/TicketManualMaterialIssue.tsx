@@ -22,7 +22,7 @@ export function TicketManualMaterialIssue({ assignmentId, needId, quantity, unit
   const stock = trpc.ticketTeamExecution.materialStockChoices.useQuery({ assignmentId, needId, search }, { retry: false, enabled: quantity > 0 });
   const selected = stock.data?.find(row => row.inventoryId === inventoryId);
   return <div className="space-y-3 rounded-lg border p-3">
-    <p className="text-sm">{text("حدد المادة الفعلية من مخزون الفريق، ثم أكد صرف", "Select actual team stock, then approve issuing", "ٹیم اسٹاک منتخب کریں اور اجرا منظور کریں")} {quantity} {unit}.</p>
+    <p className="text-sm">{text("حدد المادة الفعلية من المستودع العام، ثم أكد صرف", "Select actual main-warehouse stock, then approve issuing", "ٹیم اسٹاک منتخب کریں اور اجرا منظور کریں")} {quantity} {unit}.</p>
     <Input aria-label={text("بحث في المخزون", "Search stock", "اسٹاک تلاش کریں")} value={search} maxLength={200} onChange={event => { setSearch(event.target.value); setInventoryId(0); }} />
     {stock.error && <p role="alert">{stock.error.message}</p>}
     <select className="h-10 w-full rounded-md border bg-background px-2" aria-label={text("المادة المخزنية", "Inventory item", "اسٹاک آئٹم")} value={inventoryId || ""} disabled={busy || stock.isFetching} onChange={event => { setInventoryId(Number(event.target.value)); setSelection({ mode: "fifo" }); }}>

@@ -75,7 +75,7 @@ export function TicketExecutionBackButton({
       }}
     >
       {isFromYourWork ? backLabel : language === "ar"
-        ? "العودة إلى مهام الفريق"
+        ? "العودة إلى المهام المسندة"
         : language === "ur"
           ? "ٹیم کے کاموں پر واپس"
           : "Back to team tasks"}

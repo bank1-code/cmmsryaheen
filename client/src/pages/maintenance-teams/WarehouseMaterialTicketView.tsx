@@ -86,7 +86,7 @@ export function WarehouseMaterialTicketView({
               {l("القسم", "Section", "شعبہ")}: {ticket.sectionName || "—"}
             </p>
             <p>
-              {l("الفريق", "Team", "ٹیم")}: {ticket.teamName || "—"}
+              {l("المنفذ", "Executor", "ذمہ دار فرد")}: {ticket.teamName || "—"}
             </p>
             <p>
               {l("الحالة", "Status", "حالت")}: {getStatusLabel(ticket.status)}

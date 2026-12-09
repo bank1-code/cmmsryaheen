@@ -320,8 +320,8 @@ export function TicketWarehouseMaterialCard({
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   {box(
                     l(
-                      "المتاح في مخزن الفريق الآن",
-                      "Available in team store now",
+                      "المتاح في المستودع العام الآن",
+                      "Available in main warehouse now",
                       "ٹیم کے گودام میں دستیاب"
                     ),
                     amount(need.catalogItemId == null ? null : balance?.branch)
@@ -336,15 +336,15 @@ export function TicketWarehouseMaterialCard({
                   )}
                   {box(
                     l(
-                      "مخزن الفريق المستهدف",
-                      "Target team store",
+                      "المستودع العام المستهدف",
+                      "Target main warehouse",
                       "ٹیم کا مطلوبہ گودام"
                     ),
                     ticket?.warehouseName ??
                       state.warehouses.find(w => w.id === a.warehouseId)?.name
                   )}
                   {box(
-                    l("الفريق", "Team", "ٹیم"),
+                    l("المنفذ", "Executor", "ذمہ دار فرد"),
                     ticket?.teamName ??
                       state.teams.find(t => t.id === a.teamId)?.name
                   )}
