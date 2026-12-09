@@ -10,7 +10,6 @@ import { localizeNamedRecords } from "../../services/translation/localizedMaster
 import * as db from "../../_core/db";
 import { prepareIdeaExecution, linkCreatedExecution, assertNotTrackedIdeaSource } from "../../services/improvement-ideas/execution";
 import { assertTicketReadable, isRoleDeniedFromTickets } from "./tickets.access";
-import { Pmv2TicketHandoffError, pmv2TicketHandoffService } from "../../pmv2/tickets/handoff-service";
 import { saveTicketCreationAttachments, ticketCreationAttachmentSchema } from "./ticket-creation-attachments";
 
 
@@ -400,7 +399,7 @@ export const ticketsRouter = router({
     }
 
     const { pmv2TaskItemId, fromIdeaId, attachments: initialAttachments = [], ...rawTicketInput } = input;
-    if (fromIdeaId && pmv2TaskItemId) throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن الجمع بين مصدر فكرة تحسين ومهمة PMV2" });
+    if (pmv2TaskItemId) throw new TRPCError({code:"BAD_REQUEST",message:"أُلغيت الصيانة المجدولة؛ أنشئ بلاغًا مستقلًا"});
     const centerCategory = await resolveCenterCategoryForTicket(rawTicketInput.categoryId);
     if (!centerCategory && !rawTicketInput.category) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار التصنيف" });
@@ -442,64 +441,6 @@ export const ticketsRouter = router({
         return result;
       });
       id = created.id; ticketNumber = created.ticketNumber;
-    } else if (pmv2TaskItemId) {
-      try {
-        const created = await db.withTransaction(async (tx) => {
-          await pmv2TicketHandoffService.prepareAtomicTicketCreation(
-            tx,
-            ctx.user.id,
-            pmv2TaskItemId,
-            {
-              siteId: ticketInput.siteId,
-              sectionId: ticketInput.sectionId,
-              assetId: ticketInput.assetId,
-            },
-          );
-
-          const atomicTicketNumber = await db.getNextTicketNumber(tx);
-          let result: { id: number; ticketNumber: string };
-          if (itManager) {
-            result = await createDirectItPlanningTicket({
-              tx,
-              ticketNumber: atomicTicketNumber,
-              actorUserId: ctx.user.id,
-              itManager,
-              ticketData: {
-                ...ticketInput,
-                originalLanguage: detectedLang,
-                reportedById: ctx.user.id,
-              },
-            });
-          } else {
-            const atomicTicketId = await db.createTicket({
-              ...ticketInput,
-              originalLanguage: detectedLang,
-              ticketNumber: atomicTicketNumber,
-              reportedById: ctx.user.id,
-              status: "pending_triage",
-              workflowModel: "department_tasks",
-            }, tx);
-            if (!atomicTicketId) throw new Error("تعذر إنشاء البلاغ");
-            result = { id: Number(atomicTicketId), ticketNumber: atomicTicketNumber };
-          }
-
-          await pmv2TicketHandoffService.linkAtomicCreatedTicket(tx, {
-            userId: ctx.user.id,
-            taskItemId: pmv2TaskItemId,
-            ticketId: result.id,
-            ticketNumber: result.ticketNumber,
-          });
-          await saveTicketCreationAttachments(tx, result.id, ctx.user.id, initialAttachments);
-          return result;
-        });
-        id = created.id;
-        ticketNumber = created.ticketNumber;
-      } catch (error) {
-        if (error instanceof Pmv2TicketHandoffError) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
-        }
-        throw error;
-      }
     } else if (itManager) {
       const created = await db.withTransaction(async (tx) => {
         const atomicTicketNumber = await db.getNextTicketNumber(tx);

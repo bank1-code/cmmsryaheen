@@ -1,12 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@source "./features/maintenance-team-tickets/TeamsManagementView.tsx";
 @source "./features/maintenance-team-tickets/AssignedTicketsView.tsx";
 @source "./pages/maintenance-teams/TeamTaskAssignment.tsx";
 @source "./pages/maintenance-teams/AssignedMaintenanceTickets.tsx";
 @source "./pages/maintenance-teams/ExecutionPanel.tsx";
 @source "./pages/maintenance-teams/TicketWarehouseRequests.tsx";
-@source "./pages/pmv2/WarehouseRequestsPage.tsx";
+@source "./pages/inventory/WarehouseRequestsPage.tsx";
 
 @custom-variant dark (&:is(.dark *));
 

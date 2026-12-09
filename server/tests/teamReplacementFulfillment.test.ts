@@ -4,13 +4,13 @@ const facts = vi.hoisted(() => ({ rows: [] as any[], active: true, alternativeSt
 vi.mock("../supplier-return-followup/runtime", () => ({ trialEnabled: async () => true, readRows: async () => facts.rows }));
 import { ProductionMaterialGateway } from "../routers/maintenance-teams/execution.materials";
 import { issued, remainingReturn, deliveryOriginalEquivalent, type Snapshot } from "../../shared/maintenance-team-tickets/model";
-import { createDemo } from "../maintenance-team-tickets/testing/fixture";
+import { createDemo, seedNamedExecution } from "../maintenance-team-tickets/testing/fixture";
 import { MaintenanceTeamTicketService } from "../maintenance-team-tickets/service";
 const dialect = new MySqlDialect();
 function fixture() {
   const state = { users: [{ id: 2, active: true, role: "warehouse" }, { id: 3, active: true, role: "technician" }],
-    teams: [{ id: 21, active: true }], memberships: [{ teamId: 21, userId: 3, active: true }],
-    assignments: [{ id: 1, teamId: 21, ticketId: 100, ticketItemId: 101, warehouseId: 22, materialRound: 1 }], tickets: [{ ticketId: 100 }],
+    teams: [], memberships: [],
+    assignments: [{ id: 1, teamId: 0, directExecutorId:3, ticketId: 100, ticketItemId: 101, warehouseId: 22, materialRound: 1 }], tickets: [{ ticketId: 100,ticketItemId:101,assignedToId:3,responsibleDepartment:"maintenance_report_department_general" }],
     needs: [{ id: 20, assignmentId: 1, round: 1, catalogItemId: 9, unit: "حبة", requested: 4, name: "الأصل", originalName: "الأصل", used: null }],
     supplies: [{ id: 30, needId: 20, kind: "purchase", sourceId: 7, quantity: 4, status: "received" }], deliveries: [] } as unknown as Snapshot;
   const writes: any[] = [];
@@ -70,11 +70,11 @@ describe("team replacement physical fulfillment", () => {
     vi.stubEnv("CATALOG_ENABLED", "false");
     try {
       const demo = createDemo();
-      const a = await demo.service.assign(1, { ...(await demo.store.read()).tickets[0], teamId: 21 });
+      const a = await seedNamedExecution(demo);
       let returned = 0;
       const command = async (operationKey?: string) => { const revision = (await demo.store.read()).assignments[0].revision; return { assignmentId: a.id, expectedRevision: revision, operationKey: operationKey ?? `op-${revision}` }; };
       const service = new MaintenanceTeamTicketService({ read: () => demo.store.read(), transaction: work => demo.store.transaction((state, effects) => work(state, { ...effects,
-        issueNeed: async () => [{ deliveryId: 91, deliveryNumber: "DLV-MANUAL-ALT", lotId: 14, inventoryTransactionId: 92, catalogItemId: null, warehouseId: 20, quantity: 6, unit: "متر", receivedById: 3, originalEquivalent: 4, replacementPlanId: 5, replacementName: "بديل نصي معتمد" }],
+        issueNeed: async () => [{ deliveryId: 91, deliveryNumber: "DLV-MANUAL-ALT", lotId: 14, inventoryTransactionId: 92, catalogItemId: null, warehouseId: 10, quantity: 6, unit: "متر", receivedById: 3, originalEquivalent: 4, replacementPlanId: 5, replacementName: "بديل نصي معتمد" }],
         returnToWarehouse: async input => { returned++; expect(input.sourceDeliveryId).toBe(91); expect(input.quantity).toBe(1); return { returnId: 901, returnNumber: "RTN-MANUAL-ALT", quantity: input.quantity }; },
       })) });
       await service.requestMaterials(3, await command(), [{ name: "طلب مادة نصي", unit: "حبة", quantity: 4 }]);
@@ -173,14 +173,14 @@ describe("team replacement physical fulfillment", () => {
   it("records five actual pieces used and one returned for a six-piece replacement of four original units", async () => {
     const demo = createDemo();
     const ticket = (await demo.store.read()).tickets[0];
-    const a = await demo.service.assign(1, { ...ticket, teamId: 21 });
+    const a = await seedNamedExecution(demo);
     let seq = 0, returned = 0;
     const command = async (operationKey = `replacement-${++seq}`) => ({ assignmentId: a.id,
       expectedRevision: (await demo.store.read()).assignments[0].revision, operationKey });
     const service = new MaintenanceTeamTicketService({ read: () => demo.store.read(), transaction: work => demo.store.transaction((state, effects) => work(state, {
       ...effects,
       issueNeed: async () => [{ deliveryId: 91, deliveryNumber: "DLV-ALTERNATIVE", lotId: 14, inventoryTransactionId: 92,
-        catalogItemId: 12, warehouseId: 20, quantity: 6, unit: "متر", receivedById: 3, originalEquivalent: 4, replacementPlanId: 5, replacementName: "بديل معتمد" }],
+        catalogItemId: 12, warehouseId: 10, quantity: 6, unit: "متر", receivedById: 3, originalEquivalent: 4, replacementPlanId: 5, replacementName: "بديل معتمد" }],
       returnToWarehouse: async input => { returned++; expect(input.quantity).toBe(1); return { returnId: 901, returnNumber: "RTN-ALTERNATIVE", quantity: input.quantity }; },
     })) });
     await service.requestMaterials(3, await command(), [{ catalogItemId: 101, unit: "قطعة", quantity: 4 }]);

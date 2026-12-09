@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { externalMaintenanceJobs, users, tickets, ticketItems, purchaseOrders, purchaseOrderItems, ticketStatusHistory, assets } from "../../drizzle/schema";
+import { ticketTasks,ticketTaskAssignees,externalMaintenanceJobs, users, tickets, ticketItems, purchaseOrders, purchaseOrderItems, ticketStatusHistory, assets } from "../../drizzle/schema";
 import { purchaseSpecificationsDatabase } from "./fixtures/purchaseSpecificationsDatabase";
 import { hasCurrentExternalDelegateReceipt, canWarehouseReprepareExternalAsset } from "../../shared/externalMaintenanceWorkflow";
 import { externalMaintenanceReturnTime } from "../../shared/externalMaintenanceReturnTime";
@@ -35,7 +35,7 @@ function addColumns(table: any) {
 
 beforeEach(() => {
   f = purchaseSpecificationsDatabase();
-  for (const table of [users, tickets, ticketItems, purchaseOrders, purchaseOrderItems, ticketStatusHistory, assets, externalMaintenanceJobs]) addColumns(table);
+  for (const table of [ticketTasks,ticketTaskAssignees,users, tickets, ticketItems, purchaseOrders, purchaseOrderItems, ticketStatusHistory, assets, externalMaintenanceJobs]) addColumns(table);
   f.memory.exec("CREATE UNIQUE INDEX external_item_once ON external_maintenance_jobs(ticketItemId)");
   // Actual MySQL Drizzle selects/updates run over disposable SQLite; no pool,
   // credentials, environment file or application database client is loaded.
@@ -306,12 +306,12 @@ describe("External reinstall handover confirms an outside-team technician withou
     expect(f.memory.prepare("SELECT status,assignedToId FROM ticket_items WHERE id=11").get()).toEqual({ status: "out_for_repair", assignedToId: 7 });
     expect(f.memory.prepare("SELECT status,deliveredToId FROM purchase_order_items WHERE id=81").get()).toEqual({ status: "delivered_to_warehouse", deliveredToId: null });
     expect(count("ticket_status_history")).toBe(0);
-    expect(count("ticket_team_actions")).toBe(0);
+    expect(count("ticket_material_actions")).toBe(0);
     expect(count("audit_logs")).toBe(0);
   };
   const assignmentUnchanged = (stage = "external_in_progress", revision = 3) => {
-    expect(f.memory.prepare("SELECT id,teamId,ticketId,ticketItemId,warehouseId,responsibleManagerId FROM ticket_team_assignments WHERE id=300").get()).toEqual({ id: 300, teamId: 200, ticketId: 10, ticketItemId: 11, warehouseId: 20, responsibleManagerId: 5 });
-    expect(f.memory.prepare("SELECT stage,revision,outcome,materialRound FROM ticket_team_assignments WHERE id=300").get()).toEqual({ stage, revision, outcome: "external", materialRound: 2 });
+    expect(f.memory.prepare("SELECT id,teamId,ticketId,ticketItemId,warehouseId,responsibleManagerId FROM ticket_material_executions WHERE id=300").get()).toEqual({ id: 300, teamId: 200, ticketId: 10, ticketItemId: 11, warehouseId: 20, responsibleManagerId: 5 });
+    expect(f.memory.prepare("SELECT stage,revision,outcome,materialRound FROM ticket_material_executions WHERE id=300").get()).toEqual({ stage, revision, outcome: "external", materialRound: 2 });
     expect(f.memory.prepare("SELECT assignedToId FROM tickets WHERE id=10").get()).toEqual({ assignedToId: 7 });
     expect(f.memory.prepare("SELECT assignedToId FROM ticket_items WHERE id=11").get()).toEqual({ assignedToId: 7 });
   };
@@ -319,13 +319,13 @@ describe("External reinstall handover confirms an outside-team technician withou
   beforeEach(() => {
     f.memory.exec(`CREATE TABLE maintenance_teams(id INTEGER PRIMARY KEY,isActive INTEGER);
       CREATE TABLE maintenance_team_members(id INTEGER PRIMARY KEY,teamId INTEGER,userId INTEGER,isActive INTEGER);
-      CREATE TABLE ticket_team_assignments(id INTEGER PRIMARY KEY,teamId INTEGER,ticketId INTEGER,ticketItemId INTEGER,warehouseId INTEGER,responsibleManagerId INTEGER,stage TEXT,revision INTEGER,outcome TEXT,materialRound INTEGER);
-      CREATE TABLE ticket_team_actions(id INTEGER PRIMARY KEY,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT UNIQUE,createdAt TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(assignmentId,revision));`);
+      CREATE TABLE ticket_material_executions(id INTEGER PRIMARY KEY,teamId INTEGER,ticketId INTEGER,ticketItemId INTEGER,warehouseId INTEGER,responsibleManagerId INTEGER,stage TEXT,revision INTEGER,outcome TEXT,materialRound INTEGER);
+      CREATE TABLE ticket_material_actions(id INTEGER PRIMARY KEY,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT UNIQUE,createdAt TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(assignmentId,revision));`);
     for (const [id, role, isActive] of [[7, "technician", 1], [8, "technician", 1], [9, "technician", 0], [10, "supervisor", 1]])
       f.insert("users", { id, role, isActive, name: `Recipient ${id}` });
     f.insert("maintenance_teams", { id: 200, isActive: 1 });
     f.insert("maintenance_team_members", { id: 201, teamId: 200, userId: 7, isActive: 1 });
-    f.insert("ticket_team_assignments", { id: 300, teamId: 200, ticketId: 10, ticketItemId: 11, warehouseId: 20, responsibleManagerId: 5, stage: "external_in_progress", revision: 3, outcome: "external", materialRound: 2 });
+    f.insert("ticket_material_executions", { id: 300, teamId: 200, ticketId: 10, ticketItemId: 11, warehouseId: 20, responsibleManagerId: 5, stage: "external_in_progress", revision: 3, outcome: "external", materialRound: 2 });
     f.memory.exec("UPDATE tickets SET workflowModel='sub_ticket',status='out_for_repair',assignedToId=7 WHERE id=10; UPDATE ticket_items SET status='out_for_repair',assignedToId=7 WHERE id=11");
     f.insert("purchase_orders", { id: 80, poNumber: "PR-HANDOVER", status: "received", requestedById: 1, ticketId: 10, ticketItemId: 11 });
     f.insert("purchase_order_items", { id: 81, purchaseOrderId: 80, itemName: "إصلاح الأصل", quantity: 1, unit: "خدمة", status: "delivered_to_warehouse" });
@@ -339,11 +339,11 @@ describe("External reinstall handover confirms an outside-team technician withou
     expect(f.memory.prepare("SELECT status,deliveredToId,deliveredQuantity FROM purchase_order_items WHERE id=81").get()).toEqual({ status: "delivered_to_requester", deliveredToId: 7, deliveredQuantity: 1 });
     expect(f.memory.prepare("SELECT status FROM tickets WHERE id=10").get()).toEqual({ status: "received_warehouse" });
     expect(count("ticket_status_history")).toBe(1);
-    expect(f.memory.prepare("SELECT assignmentId,actorId,kind,revision FROM ticket_team_actions").all()).toEqual([{ assignmentId: 300, actorId: 1, kind: "external_handover", revision: 4 }]);
+    expect(f.memory.prepare("SELECT assignmentId,actorId,kind,revision FROM ticket_material_actions").all()).toEqual([{ assignmentId: 300, actorId: 1, kind: "external_handover", revision: 4 }]);
     expect(count("audit_logs")).toBe(1);
     assignmentUnchanged("reinstall_required", 4);
     await expect(handover()).rejects.toThrow("EXTERNAL_JOB_INVALID_HANDOVER_STAGE");
-    expect(count("ticket_team_actions")).toBe(1);
+    expect(count("ticket_material_actions")).toBe(1);
   });
 
   it("requires explicit confirmation for an outside technician and leaves all state unchanged when cancelled", async () => {
@@ -360,7 +360,7 @@ describe("External reinstall handover confirms an outside-team technician withou
     expect(jobRow(70)).toMatchObject({ status: "delivered_for_reinstall", assignedTechnicianId: 8, actualRecipientId: 8, handoverById: 1 });
     expect(f.memory.prepare("SELECT deliveredToId FROM purchase_order_items WHERE id=81").get()).toEqual({ deliveredToId: 8 });
     assignmentUnchanged("reinstall_required", 4);
-    expect(f.memory.prepare("SELECT assignmentId,actorId,kind,revision FROM ticket_team_actions").all()).toEqual([{ assignmentId: 300, actorId: 1, kind: "external_handover", revision: 4 }]);
+    expect(f.memory.prepare("SELECT assignmentId,actorId,kind,revision FROM ticket_material_actions").all()).toEqual([{ assignmentId: 300, actorId: 1, kind: "external_handover", revision: 4 }]);
     const audit = f.memory.prepare("SELECT action,entityType,entityId,oldValues,newValues FROM audit_logs").get() as any;
     expect(audit).toMatchObject({ action: "ticket_team_external_handover", entityType: "ticket_team_assignment", entityId: 300 });
     expect(JSON.parse(audit.oldValues)).toMatchObject({ stage: "external_in_progress", revision: 3 });
@@ -381,11 +381,12 @@ describe("External reinstall handover confirms an outside-team technician withou
     unchanged();
   });
 
-  it("rechecks team membership rather than carrying eligibility across requests", async () => {
-    f.memory.exec("UPDATE maintenance_team_members SET isActive=0 WHERE userId=7");
+  it("rechecks the current named assignee on consecutive requests", async () => {
+    f.memory.exec("UPDATE tickets SET assignedToId=8 WHERE id=10");
     await expect(handover(7)).rejects.toThrow("EXTERNAL_HANDOVER_OUTSIDE_TEAM_CONFIRMATION_REQUIRED");
-    unchanged();
-    f.memory.exec("UPDATE maintenance_team_members SET isActive=1 WHERE userId=7");
+    expect(jobRow(70).status).toBe("waiting_technician_handover");
+    expect(f.memory.prepare("SELECT assignedToId FROM tickets WHERE id=10").get()).toEqual({assignedToId:8});
+    f.memory.exec("UPDATE tickets SET assignedToId=7 WHERE id=10");
     expect(await handover(7)).toMatchObject({ outsideTeamHandover: false });
   });
 
@@ -413,21 +414,21 @@ describe("External reinstall handover confirms an outside-team technician withou
   });
 
   it("preserves legacy non-team handover recipient roles without applying a team confirmation", async () => {
-    f.memory.exec("UPDATE tickets SET workflowModel=NULL WHERE id=10; DELETE FROM ticket_team_assignments");
+    f.memory.exec("UPDATE tickets SET workflowModel=NULL WHERE id=10; DELETE FROM ticket_material_executions");
     expect(await handover(10)).toMatchObject({ outsideTeamHandover: false });
     expect(jobRow(70)).toMatchObject({ status: "delivered_for_reinstall", assignedTechnicianId: 7, actualRecipientId: 10 });
   });
 
   it("uses the current assignment revision when confirmation follows an earlier warning", async () => {
     await expect(handover(8)).rejects.toThrow("EXTERNAL_HANDOVER_OUTSIDE_TEAM_CONFIRMATION_REQUIRED");
-    f.memory.exec("UPDATE ticket_team_assignments SET revision=14 WHERE id=300");
+    f.memory.exec("UPDATE ticket_material_executions SET revision=14 WHERE id=300");
     await handover(8, true);
     assignmentUnchanged("reinstall_required", 15);
-    expect(f.memory.prepare("SELECT revision FROM ticket_team_actions").get()).toEqual({ revision: 15 });
+    expect(f.memory.prepare("SELECT revision FROM ticket_material_actions").get()).toEqual({ revision: 15 });
   });
 
   it.each([7, 8])("does not bridge recipient %s over an incompatible team workflow stage", async recipientId => {
-    f.memory.exec("UPDATE ticket_team_assignments SET stage='awaiting_review' WHERE id=300");
+    f.memory.exec("UPDATE ticket_material_executions SET stage='awaiting_review' WHERE id=300");
     await expect(handover(recipientId, true)).rejects.toThrow("EXTERNAL_HANDOVER_TEAM_CONFLICT");
     unchanged(); assignmentUnchanged("awaiting_review");
   });
@@ -436,22 +437,22 @@ describe("External reinstall handover confirms an outside-team technician withou
     await ports.db.transaction((tx: any) => handoverExternalMaintenanceAsset({ jobId: 70, warehouseUserId: 1, actualRecipientId: 7 }, tx));
     expect(jobRow(70)).toMatchObject({ status: "delivered_for_reinstall", actualRecipientId: 7 });
     assignmentUnchanged();
-    expect(count("ticket_team_actions")).toBe(0);
+    expect(count("ticket_material_actions")).toBe(0);
     expect(count("audit_logs")).toBe(0);
   });
 
   it("unlocks the original team's resume action without granting execution membership to the outside custodian", async () => {
     await handover(8, true);
-    const stored = f.memory.prepare("SELECT * FROM ticket_team_assignments WHERE id=300").get() as any;
+    const stored = f.memory.prepare("SELECT * FROM ticket_material_executions WHERE id=300").get() as any;
     const location = { siteId: 1, sectionId: 2 };
-    const assignment: Assignment = { ...stored, ticketNumber: "MT-CORE", title: "إعادة تركيب الأصل", location, assignedById: 1 };
+    const assignment: Assignment = { ...stored, ticketNumber: "MT-CORE", title: "إعادة تركيب الأصل", location, assignedById: 1,teamId:0,directExecutorId:7,directExecutorIds:[7] };
     const snapshot: Snapshot = {
       users: (f.memory.prepare("SELECT * FROM users").all() as any[]).map(u => ({ id: u.id, name: u.name, role: u.role, active: u.isActive === 1 })),
       teams: [{ id: 200, name: "الفريق الأصلي", warehouseId: 20, active: true, createdById: 1, updatedById: 1 }],
       memberships: [{ teamId: 200, userId: 7, active: true, joinedAt: "2026-11-01", leftAt: null, updatedById: 1 }],
       assignments: [assignment],
-      tickets: [{ ticketId: 10, ticketItemId: 11, ticketNumber: "MT-CORE", title: "العطل", location, responsibleManagerId: 5, closed: false, assignmentMode: "team", assignedToId: 7 }],
-      actions: (f.memory.prepare("SELECT * FROM ticket_team_actions").all() as any[]).map(action => ({ ...action, at: action.createdAt })),
+      tickets: [{ ticketId: 10, ticketItemId: 11, ticketNumber: "MT-CORE", title: "العطل", location, responsibleManagerId: 5, closed: false, assignmentMode: "name", assignedToId: 7,responsibleDepartment:"maintenance_report_department_general" }],
+      actions: (f.memory.prepare("SELECT * FROM ticket_material_actions").all() as any[]).map(action => ({ ...action, at: action.createdAt })),
       warehouses: [], catalog: [], locations: [location], needs: [], deliveries: [], supplies: [], returns: [], operations: [], nextId: 1000,
     };
     const domain = new MaintenanceTeamTicketService(new MemoryStore(snapshot, []));
@@ -464,7 +465,7 @@ describe("External reinstall handover confirms an outside-team technician withou
   });
 
   it.each([7, 8])("rolls recipient %s custody, purchase status and team revision back when the bridge action cannot be saved", async recipientId => {
-    f.memory.exec("CREATE TRIGGER fail_handover_team_action BEFORE INSERT ON ticket_team_actions BEGIN SELECT RAISE(ABORT,'team action unavailable'); END");
+    f.memory.exec("CREATE TRIGGER fail_handover_team_action BEFORE INSERT ON ticket_material_actions BEGIN SELECT RAISE(ABORT,'team action unavailable'); END");
     await expect(handover(recipientId, true)).rejects.toThrow();
     unchanged(); assignmentUnchanged();
   });

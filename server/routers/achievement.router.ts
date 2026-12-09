@@ -42,16 +42,16 @@ const selection = sql`SELECT i.id,i.purchaseOrderId,i.itemName,i.quantity,i.unit
 async function findLinkedTicketEvidence(database: any, ids: number[]) {
   if (!ids.length) return { available: true, byItem: new Map<number, any[]>() };
   const tables = await rows(database, sql`SELECT TABLE_NAME AS name FROM information_schema.TABLES
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('ticket_team_supply_links','ticket_team_material_needs',
-      'ticket_team_assignments','ticket_team_delivery_links','inventory_lots','inventory_transactions')`);
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('ticket_material_supply_links','ticket_material_needs',
+      'ticket_material_executions','ticket_material_delivery_links','inventory_lots','inventory_transactions')`);
   if (new Set(tables.map(row => String(row.name).toLowerCase())).size !== 6)
     return { available: false, byItem: new Map<number, any[]>() };
   const linked = await readScopeChunks(ids, chunk => rows(database, sql`SELECT s.sourceId AS itemId,t.ticketNumber,
     d.id AS deliveryId,d.createdAt AS issuedAt,d.issuedQuantity,d.deliveryNumber,
     recipient.name AS recipientName,performer.name AS performerName
-    FROM ticket_team_supply_links s JOIN ticket_team_material_needs n ON n.id=s.needId
-    JOIN ticket_team_assignments a ON a.id=n.assignmentId JOIN tickets t ON t.id=a.ticketId
-    LEFT JOIN (ticket_team_delivery_links d INNER JOIN inventory_lots l ON l.id=d.lotId)
+    FROM ticket_material_supply_links s JOIN ticket_material_needs n ON n.id=s.needId
+    JOIN ticket_material_executions a ON a.id=n.assignmentId JOIN tickets t ON t.id=a.ticketId
+    LEFT JOIN (ticket_material_delivery_links d INNER JOIN inventory_lots l ON l.id=d.lotId)
       ON d.needId=n.id AND l.purchaseOrderItemId=s.sourceId
     LEFT JOIN inventory_transactions movement ON movement.id=d.inventoryTransactionId
     LEFT JOIN users recipient ON recipient.id=d.receivedById LEFT JOIN users performer ON performer.id=movement.performedById

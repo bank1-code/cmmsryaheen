@@ -23,8 +23,8 @@ function fixture(size = 0) {
     CREATE TABLE sites(id INTEGER PRIMARY KEY,name TEXT);
     CREATE TABLE sections(id INTEGER PRIMARY KEY,name TEXT);
     CREATE TABLE ticket_status_history(id INTEGER PRIMARY KEY,ticketId INTEGER,notes TEXT,toStatus TEXT,createdAt TEXT);
-    CREATE TABLE ticket_team_assignments(id INTEGER PRIMARY KEY,ticketId INTEGER,ticketItemId INTEGER,stage TEXT);
-    CREATE TABLE ticket_team_actions(id INTEGER PRIMARY KEY,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT,createdAt TEXT);
+    CREATE TABLE ticket_material_executions(id INTEGER PRIMARY KEY,ticketId INTEGER,ticketItemId INTEGER,stage TEXT);
+    CREATE TABLE ticket_material_actions(id INTEGER PRIMARY KEY,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT,createdAt TEXT);
     CREATE TABLE external_maintenance_jobs(id INTEGER PRIMARY KEY,ticketId INTEGER,status TEXT);
     CREATE TABLE entity_translations(id INTEGER PRIMARY KEY,entityType TEXT,entityId INTEGER,fieldName TEXT,languageCode TEXT,translationStatus TEXT,translatedText TEXT);
     INSERT INTO users VALUES(9,'مدير التقنية','it_manager',1),(10,'خالد التقنية','it_member',1),(11,'الفني','technician',1),(12,'عضو آخر','it_member',1);
@@ -54,8 +54,8 @@ function fixture(size = 0) {
     memory.prepare("INSERT INTO ticket_items VALUES(?,?,?,9,?,NULL)").run(id,id,changes.itemDepartment ?? IT,executor);
   };
   for(let id=1;id<=size;id++) add(id);
-  const material = (id: number, ticketId: number, stage: string) => memory.prepare("INSERT INTO ticket_team_assignments VALUES(?,?,?,?)").run(id,ticketId,ticketId,stage);
-  const action = (assignmentId: number, revision: number, kind: string, note?: string) => memory.prepare("INSERT INTO ticket_team_actions(assignmentId,actorId,kind,note,revision,operationKey,createdAt) VALUES(?,10,?,?,?,'test','2026-11-24')").run(assignmentId,kind,note ?? JSON.stringify({version:1,visitKey:"visit-"+assignmentId}),revision);
+  const material = (id: number, ticketId: number, stage: string) => memory.prepare("INSERT INTO ticket_material_executions VALUES(?,?,?,?)").run(id,ticketId,ticketId,stage);
+  const action = (assignmentId: number, revision: number, kind: string, note?: string) => memory.prepare("INSERT INTO ticket_material_actions(assignmentId,actorId,kind,note,revision,operationKey,createdAt) VALUES(?,10,?,?,?,'test','2026-11-24')").run(assignmentId,kind,note ?? JSON.stringify({version:1,visitKey:"visit-"+assignmentId}),revision);
   const history = (id: number, ticketId: number, notes: string | null, createdAt = "2026-11-24 12:00:00") => memory.prepare("INSERT INTO ticket_status_history VALUES(?,?,?,'in_progress',?)").run(id,ticketId,notes,createdAt);
   const service = new TicketTeamAssignmentService(new SqlTicketTeamAssignmentRepository(async()=>({db,tickets:{} as any})));
   const list = (input: any = {}, user = actor()) => service.list(user,ticketTeamListInput.parse({ department: IT, ...input }));
@@ -115,7 +115,7 @@ describe("IT state reflects actual workflow",()=>{
     f.add(2,{status:"received_warehouse",path:"B"});f.material(52,2,"ready_to_repair");
     f.add(3,{status:"in_progress",path:"B"});f.material(53,3,"ready_to_repair");f.action(53,1,"execution_started");
     f.material(151,1,"blocked");f.material(152,2,"blocked");
-    f.memory.exec("INSERT INTO ticket_team_assignments VALUES(1,1,2,'blocked')");
+    f.memory.exec("INSERT INTO ticket_material_executions VALUES(1,1,2,'blocked')");
     expect((await f.list({status:"waiting_material"})).itTickets?.map(row=>row.id)).toEqual([1]);
     expect((await f.list({status:"ready_to_repair"})).itTickets?.map(row=>row.id)).toEqual([2]);
     expect((await f.list({status:"in_progress"})).itTickets?.map(row=>row.id)).toEqual([3]);
@@ -163,7 +163,7 @@ describe("IT read authorization stays within existing ticket scope",()=>{
     for(let id=1;id<=501;id++){f.material(id,id,"ready_to_repair");f.action(id,1,"execution_started");}
     const result=await f.list({status:"in_progress",pageSize:20,page:2});
     expect(result).toMatchObject({total:501,page:2});expect(result.itTickets).toHaveLength(20);
-    const history=f.queries.filter(q=>q.sql.includes("FROM ticket_team_actions"));
+    const history=f.queries.filter(q=>q.sql.includes("FROM ticket_material_actions"));
     expect(history).toHaveLength(2);expect(history.every(q=>q.params.length<=500)).toBe(true);
     expect(f.queries).toHaveLength(15);
   });
@@ -171,7 +171,7 @@ describe("IT read authorization stays within existing ticket scope",()=>{
     const f=fixture(601);const result=await f.list({page:20,pageSize:20});
     expect(result).toMatchObject({total:601,page:20});expect(result.itTickets).toHaveLength(20);
     expect(f.queries).toHaveLength(13);
-    for (const table of ["ticket_status_history","ticket_team_assignments a","external_maintenance_jobs"]) {
+    for (const table of ["ticket_status_history","ticket_material_executions a","external_maintenance_jobs"]) {
       const batches=f.queries.filter(q=>q.sql.includes("FROM "+table));
       expect(batches).toHaveLength(2);expect(batches.every(q=>q.params.length<=500)).toBe(true);
     }

@@ -48,10 +48,6 @@ import {
   syncPathBTicketFromTicketId,
 } from "./ticket-purchase-workflow";
 import {
-  Pmv2WarehousePurchaseHandoffError,
-  pmv2WarehousePurchaseHandoffService,
-} from "../../pmv2/materials/warehouse-purchase-handoff-service";
-import {
   hasActualDeliveryRecipient,
   isPendingTicketMaterialLink,
   shouldExposeTicketMaterialLink,
@@ -269,28 +265,6 @@ async function assertTicketAllowsNewPurchaseOrder(
   options: { currentPurchaseOrderId?: number; submittingExistingDraft?: boolean; ticketItemId?: number } = {},
 ): Promise<any | null> {
   return assertCanCreateTicketLinkedPurchaseOrder(user, ticketId, options);
-}
-
-function mapPmv2AtomicPurchaseError(error: unknown): never {
-  if (error instanceof Pmv2WarehousePurchaseHandoffError) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
-  }
-  throw error;
-}
-
-function assertPmv2PurchaseCreateShape(input: {
-  pmv2RequestItemId?: number;
-  ticketId?: number;
-  ticketItemId?: number;
-  items: Array<unknown>;
-}) {
-  if (!input.pmv2RequestItemId) return;
-  if (input.ticketId || input.ticketItemId) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن دمج ارتباط PM V2 وارتباط البلاغ في طلب شراء واحد" });
-  }
-  if (input.items.length !== 1) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "طلب الشراء المرتبط بـ PM V2 يجب أن يحتوي على صنف واحد فقط" });
-  }
 }
 
 type PurchaseOrderContextInput = {
@@ -1919,7 +1893,7 @@ export const purchaseOrdersRouter = router({
       throw new TRPCError({ code: "BAD_REQUEST", message: `الحد الأقصى 20 صنف لكل طلب شراء. لديك ${input.items.length} صنف` });
     }
     requirePurchaseReviewSelection(input.items);
-    assertPmv2PurchaseCreateShape(input);
+    if (input.pmv2RequestItemId) throw new TRPCError({code:"BAD_REQUEST",message:"أُلغيت الصيانة المجدولة؛ استخدم طلب شراء مستقلًا أو مرتبطًا ببلاغ"});
     if (input.fromIdeaId && (input.ticketId || input.ticketItemId || input.pmv2RequestItemId || input.itPurchaseNeedId)) throw new TRPCError({ code: "BAD_REQUEST", message: "اختر مصدر تنفيذ واحدًا؛ مرجع فكرة التذكرة ينتقل تلقائيًا" });
     // Source-bound handoffs below lock and verify the historical identity themselves.
     // Ordinary callers still cannot introduce catalog relationships in manual mode.
@@ -1983,15 +1957,6 @@ export const purchaseOrdersRouter = router({
             throw new TRPCError({ code: "CONFLICT", message: "الاحتياج غير متاح أو لا يتطابق مع البلاغ وبنده" });
           }
         }
-        const pmv2Atomic = input.pmv2RequestItemId
-          ? await pmv2WarehousePurchaseHandoffService.prepareAtomicPurchaseCreation(tx, {
-              requestItemId: input.pmv2RequestItemId,
-              purchaseItem: input.items[0],
-            })
-          : null;
-        const approvedPmv2StockUnit = pmv2Atomic?.handoff.approvedStockUnit;
-        if (isCatalogEnabled() && pmv2Atomic && !approvedPmv2StockUnit) await assertPurchaseCatalogBaseUnits(tx, input.items);
-
         const submittedAt = new Date();
         const newPoId = await db.createPurchaseOrder({
           poNumber,
@@ -2004,7 +1969,7 @@ export const purchaseOrdersRouter = router({
           ...purchaseContext,
         }, tx);
         // delegateId is optional at creation — assigned during reviewItems step
-        const itemsData = input.items.map((item, index) => ({ ...item, ...(approvedPmv2StockUnit ? { unit: approvedPmv2StockUnit } : {}), ...itemContexts[index], ...resolvePurchaseItemNeedTiming(item, submittedAt), purchaseOrderId: newPoId!, delegateId: null, status: "pending_review" }));
+        const itemsData = input.items.map((item, index) => ({ ...item, ...itemContexts[index], ...resolvePurchaseItemNeedTiming(item, submittedAt), purchaseOrderId: newPoId!, delegateId: null, status: "pending_review" }));
         await db.createPOItems(itemsData, tx);
         if (replacement) {
           const createdItems = await db.getPOItems(newPoId!, tx);
@@ -2013,27 +1978,6 @@ export const purchaseOrdersRouter = router({
         }
 
         if (input.itPurchaseNeedId) await tx.update(itPurchaseNeeds).set({ status: "ordered", purchaseOrderId: newPoId }).where(eq(itPurchaseNeeds.id, input.itPurchaseNeedId));
-
-        if (pmv2Atomic) {
-          const createdItems = await db.getPOItems(newPoId!, tx);
-          const createdItem = createdItems[0];
-          if (!createdItem?.id) {
-            throw new Pmv2WarehousePurchaseHandoffError("تعذر إنشاء بند طلب الشراء المرتبط بـ PM V2");
-          }
-          await pmv2WarehousePurchaseHandoffService.linkAtomicCreatedPurchase(tx, ctx.user.id, {
-            requestItemId: pmv2Atomic.requestItemId,
-            purchaseOrderId: newPoId!,
-            purchaseOrderItemId: Number(createdItem.id),
-            poNumber,
-            purchaseItemQuantity: Number(createdItem.quantity || 0),
-            linkedQuantity: pmv2Atomic.linkedQuantity,
-            remainingRequestQuantity: Number(pmv2Atomic.handoff.remainingQuantity || 0),
-            availableMainQuantity: Number(pmv2Atomic.handoff.availableMainQuantity || 0),
-          }, {
-            ipAddress: ctx.req.ip,
-            userAgent: ctx.req.headers["user-agent"],
-          });
-        }
 
         if (idea) await linkCreatedExecution(tx, idea, "purchase", Number(newPoId), ctx.user.id);
         return Number(newPoId);
@@ -2044,7 +1988,7 @@ export const purchaseOrdersRouter = router({
         if (error instanceof ReturnFollowupError) throw new TRPCError({ code: error.code === "INVALID" ? "BAD_REQUEST" : error.code, message: error.message });
       }
       if (input.ticketTeam && error instanceof TeamTicketError) throw new TRPCError({ code: error.code === "FORBIDDEN" ? "FORBIDDEN" : error.code === "INVALID" ? "BAD_REQUEST" : "CONFLICT", message: error.message });
-      if (input.pmv2RequestItemId) mapPmv2AtomicPurchaseError(error);
+
       throw error;
     }
 
@@ -2071,7 +2015,7 @@ export const purchaseOrdersRouter = router({
     }
     // Delegate notifications are sent in reviewItems after delegates are assigned
     await db.createAuditLog({ userId: ctx.user.id, action: "create_po", entityType: "purchase_order", entityId: poId! });
-    return { id: poId, poNumber, pmv2Linked: Boolean(input.pmv2RequestItemId) };
+    return { id: poId, poNumber, pmv2Linked: false };
   }),
 
   delete: protectedProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }) => {

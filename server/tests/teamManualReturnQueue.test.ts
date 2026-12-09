@@ -24,15 +24,17 @@ function fixture() {
     CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,role TEXT,isActive INTEGER);
     CREATE TABLE maintenance_teams(id INTEGER PRIMARY KEY,name TEXT,warehouseId INTEGER,isActive INTEGER,createdById INTEGER,updatedById INTEGER);
     CREATE TABLE maintenance_team_members(teamId INTEGER,userId INTEGER,isActive INTEGER,joinedAt TEXT,leftAt TEXT,updatedById INTEGER);
-    CREATE TABLE tickets(id INTEGER PRIMARY KEY,workflowModel TEXT,status TEXT,description TEXT,assignedToId INTEGER,maintenanceResponsibleDepartment TEXT,maintenanceResponsibleManagerId INTEGER,reportedById INTEGER);
+    CREATE TABLE tickets(id INTEGER PRIMARY KEY,workflowModel TEXT,status TEXT,description TEXT,assignedToId INTEGER,maintenanceResponsibleDepartment TEXT,maintenanceResponsibleManagerId INTEGER,reportedById INTEGER,sourceTaskId INTEGER,parentTicketId INTEGER);
+    CREATE TABLE ticket_tasks(id INTEGER PRIMARY KEY,ticketId INTEGER,convertedTicketId INTEGER);
+    CREATE TABLE ticket_task_assignees(taskId INTEGER,userId INTEGER);
     CREATE TABLE ticket_items(id INTEGER PRIMARY KEY,ticketId INTEGER,status TEXT,responsibleDepartment TEXT,responsibleManagerId INTEGER);
-    CREATE TABLE ticket_team_assignments(id INTEGER PRIMARY KEY,teamId INTEGER,ticketId INTEGER,ticketItemId INTEGER,ticketNumber TEXT,titleSnapshot TEXT,warehouseId INTEGER,responsibleManagerId INTEGER,siteId INTEGER,sectionId INTEGER,assetId INTEGER,stage TEXT,outcome TEXT,revision INTEGER,materialRound INTEGER,assignedById INTEGER,createdAt TEXT);
-    CREATE TABLE ticket_team_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER,catalogItemId INTEGER,itemNameSnapshot TEXT,originalItemName TEXT,unitSnapshot TEXT,requestedQuantity INTEGER,usedQuantity INTEGER,requestedById INTEGER,warehouseId INTEGER,materialRound INTEGER,createdAt TEXT);
-    CREATE TABLE ticket_team_supply_links(id INTEGER PRIMARY KEY,needId INTEGER,sourceKind TEXT,sourceId INTEGER,sourceNumber TEXT,linkedQuantity INTEGER,status TEXT);
-    CREATE TABLE ticket_team_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER,deliveryNumber TEXT,lotId INTEGER,inventoryTransactionId INTEGER,issuedQuantity INTEGER,receivedById INTEGER,usedQuantity INTEGER,returnedQuantity INTEGER);
-    CREATE TABLE ticket_team_return_links(id INTEGER PRIMARY KEY AUTOINCREMENT,deliveryLinkId INTEGER,sourceDeliveryDocumentId INTEGER,warehouseReturnId INTEGER,returnNumber TEXT,quantity INTEGER,actorId INTEGER);
-    CREATE TABLE ticket_team_actions(id INTEGER PRIMARY KEY AUTOINCREMENT,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT,createdAt TEXT DEFAULT CURRENT_TIMESTAMP);
-    CREATE TABLE ticket_team_operations(operationKey TEXT PRIMARY KEY,assignmentId INTEGER,actorId INTEGER,fingerprint TEXT,resultJson TEXT);
+    CREATE TABLE ticket_material_executions(id INTEGER PRIMARY KEY,teamId INTEGER,ticketId INTEGER,ticketItemId INTEGER,ticketNumber TEXT,titleSnapshot TEXT,warehouseId INTEGER,responsibleManagerId INTEGER,siteId INTEGER,sectionId INTEGER,assetId INTEGER,stage TEXT,outcome TEXT,revision INTEGER,materialRound INTEGER,assignedById INTEGER,createdAt TEXT);
+    CREATE TABLE ticket_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER,catalogItemId INTEGER,itemNameSnapshot TEXT,originalItemName TEXT,unitSnapshot TEXT,requestedQuantity INTEGER,usedQuantity INTEGER,requestedById INTEGER,warehouseId INTEGER,materialRound INTEGER,createdAt TEXT);
+    CREATE TABLE ticket_material_supply_links(id INTEGER PRIMARY KEY,needId INTEGER,sourceKind TEXT,sourceId INTEGER,sourceNumber TEXT,linkedQuantity INTEGER,status TEXT);
+    CREATE TABLE ticket_material_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER,deliveryNumber TEXT,lotId INTEGER,inventoryTransactionId INTEGER,issuedQuantity INTEGER,receivedById INTEGER,usedQuantity INTEGER,returnedQuantity INTEGER);
+    CREATE TABLE ticket_material_return_links(id INTEGER PRIMARY KEY AUTOINCREMENT,deliveryLinkId INTEGER,sourceDeliveryDocumentId INTEGER,warehouseReturnId INTEGER,returnNumber TEXT,quantity INTEGER,actorId INTEGER);
+    CREATE TABLE ticket_material_actions(id INTEGER PRIMARY KEY AUTOINCREMENT,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT,createdAt TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE ticket_material_operations(operationKey TEXT PRIMARY KEY,assignmentId INTEGER,actorId INTEGER,fingerprint TEXT,resultJson TEXT);
     CREATE TABLE notifications(id INTEGER PRIMARY KEY AUTOINCREMENT,userId INTEGER,title TEXT,message TEXT,type TEXT,eventKey TEXT,relatedTicketId INTEGER);
     CREATE TABLE audit_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,userId INTEGER,action TEXT,entityType TEXT,entityId INTEGER,oldValues TEXT,newValues TEXT,ipAddress TEXT,userAgent TEXT);
     CREATE TABLE warehouses(id INTEGER PRIMARY KEY,nameAr TEXT,type TEXT,isActive INTEGER);
@@ -49,7 +51,7 @@ function fixture() {
     INSERT INTO users VALUES(1,'المسؤول','maintenance_manager',1),(2,'المستودع','warehouse',1),(3,'الفني','technician',1),(4,'فني آخر','technician',1);
     INSERT INTO maintenance_teams VALUES(21,'فريق الصيانة',22,1,1,1);
     INSERT INTO maintenance_team_members VALUES(21,3,1,'2026-12-01',NULL,1);
-    INSERT INTO warehouses VALUES(22,'مخزن الفريق','branch',1);
+    INSERT INTO warehouses VALUES(22,'مخزن الفريق','main',1);
     INSERT INTO sites VALUES(1,'الموقع'); INSERT INTO sections VALUES(11,'القسم');
     INSERT INTO inventory VALUES(501,'مادة يدوية','INV-TEAM',22,0,'قطعة','قطعة',0,NULL);
     INSERT INTO inventory_lots VALUES(60,'LOT-TEST',40,41,7,NULL,'قطعة',0,NULL,0,99);
@@ -73,12 +75,12 @@ function fixture() {
   const add = (id = 1, needId = 20, options: { stage?: string; used?: number | null; aggregateUsed?: number | null; returned?: number; issued?: number; round?: number; needRound?: number; teamId?: number } = {}) => {
     const { stage = "closed", used = 1, aggregateUsed = null, returned = 0, issued = 2, round = 1, needRound = round, teamId = 21 } = options;
     if (!mem.prepare("SELECT id FROM tickets WHERE id=?").get(id + 99)) {
-      mem.prepare("INSERT INTO tickets VALUES(?,'sub_ticket','ready_for_closure','وصف',NULL,'maintenance_report_department_general',1,1)").run(id + 99);
+      mem.prepare("INSERT INTO tickets(id,workflowModel,status,description,assignedToId,maintenanceResponsibleDepartment,maintenanceResponsibleManagerId,reportedById) VALUES(?,'sub_ticket','ready_for_closure','وصف',3,'maintenance_report_department_general',1,1)").run(id + 99);
       mem.prepare("INSERT INTO ticket_items VALUES(?,?,'ready_for_closure','maintenance_report_department_general',1)").run(id + 100, id + 99);
-      mem.prepare("INSERT INTO ticket_team_assignments VALUES(?,?,?,?,?,'تنفيذ',22,1,1,11,NULL,?,'fixed',4,?,1,'2026-12-06')").run(id, teamId, id + 99, id + 100, `MT-${id}`, stage, round);
+      mem.prepare("INSERT INTO ticket_material_executions VALUES(?,?,?,?,?,'تنفيذ',22,1,1,11,NULL,?,'fixed',4,?,1,'2026-12-06')").run(id, teamId, id + 99, id + 100, `MT-${id}`, stage, round);
     }
-    mem.prepare("INSERT INTO ticket_team_material_needs VALUES(?,?,NULL,'مادة يدوية','مادة يدوية','قطعة',?,?,3,22,?,'2026-12-06')").run(needId, id, issued, aggregateUsed, needRound);
-    mem.prepare("INSERT INTO ticket_team_delivery_links VALUES(?,?,90,'DLV-TEST',60,91,?,3,?,?)").run(needId, needId, issued, used, returned);
+    mem.prepare("INSERT INTO ticket_material_needs VALUES(?,?,NULL,'مادة يدوية','مادة يدوية','قطعة',?,?,3,22,?,'2026-12-06')").run(needId, id, issued, aggregateUsed, needRound);
+    mem.prepare("INSERT INTO ticket_material_delivery_links VALUES(?,?,90,'DLV-TEST',60,91,?,3,?,?)").run(needId, needId, issued, used, returned);
   };
   const repository = new SqlTicketTeamAssignmentRepository(async () => ({ db, tickets: {} as any }));
   const requests = new TicketTeamAssignmentService(repository);
@@ -122,7 +124,7 @@ describe("closed team manual material return queue", () => {
     expect(f.writes).toHaveLength(1); expect((await f.queue())[0].materialNeeds).toEqual([]);
     expect((await f.cost()).net).toBe(2); expect((await f.cost()).returned).toBe(2);
     expect(f.mem.prepare("SELECT quantity FROM inventory WHERE id=501").get().quantity).toBe(1);
-    expect(f.mem.prepare("SELECT sourceDeliveryDocumentId FROM ticket_team_return_links").get().sourceDeliveryDocumentId).toBe(90);
+    expect(f.mem.prepare("SELECT sourceDeliveryDocumentId FROM ticket_material_return_links").get().sourceDeliveryDocumentId).toBe(90);
     expect(f.mem.prepare("SELECT COUNT(*) AS n FROM warehouse_returns").get().n).toBe(1);
   });
   it.each([
@@ -138,7 +140,7 @@ describe("closed team manual material return queue", () => {
   });
   it("rechecks usage at confirmation rather than trusting an earlier queue snapshot", async () => {
     const f = fixture(); f.add(); expect((await f.queue())[0].materialSections).toEqual(["returns"]);
-    f.mem.exec("UPDATE ticket_team_delivery_links SET usedQuantity=2");
+    f.mem.exec("UPDATE ticket_material_delivery_links SET usedQuantity=2");
     await expect(f.execution.confirmReturn(2, { assignmentId: 1, expectedRevision: 4, operationKey: "stale-usage" }, 20)).rejects.toThrow("لا يوجد مرتجع");
     expect(f.writes).toHaveLength(0); expect((await f.queue())[0].materialNeeds).toEqual([]);
   });
@@ -161,7 +163,7 @@ describe("closed team manual material return queue", () => {
     expect((await f.queue())[0].materialNeeds).toEqual([]);
   });
   it("does not infer use for an unreported sibling delivery", async () => {
-    const f = fixture(); f.add(); f.mem.exec("INSERT INTO ticket_team_delivery_links VALUES(21,20,91,'DLV-OTHER',61,92,1,3,NULL,0)");
+    const f = fixture(); f.add(); f.mem.exec("INSERT INTO ticket_material_delivery_links VALUES(21,20,91,'DLV-OTHER',61,92,1,3,NULL,0)");
     expect((await f.queue())[0].materialNeeds).toEqual([]);
   });
   it("preserves the legacy aggregate-use return path without manufacturing per-document usage", async () => {

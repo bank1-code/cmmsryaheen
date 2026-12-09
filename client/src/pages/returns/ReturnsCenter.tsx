@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { SupplierReturns } from "@/components/purchase/SupplierReturns";
 import { RejectedSpecificationReturns } from "@/components/purchase/PurchaseSpecifications";
 import { WarehouseReturnDocuments } from "@/components/inventory/WarehouseReturnDocuments";
-import Pmv2WarehouseQueue from "@/pages/pmv2/Pmv2WarehouseQueue";
 import TicketWarehouseRequests from "@/pages/maintenance-teams/TicketWarehouseRequests";
 import OperationalWarehouseRequests from "@/pages/operational-issues/OperationalWarehouseRequests";
 import { returnsCenterLabels } from "@/i18n/returnsCenter";
@@ -62,7 +61,6 @@ export function ReturnsCenterContent({ panel, source, language, readOnly = false
       {panel === "specifications" && <RejectedSpecificationReturns centerMode search={search} readOnly={readOnly} />}
       {panel === "documents" && <WarehouseReturnDocuments category={documentCategory} search={search} />}
       {panel === "materials" && source === "tickets" && <TicketWarehouseRequests section="returns" embedded search={search} />}
-      {panel === "materials" && source === "pmv2" && <Pmv2WarehouseQueue section="returns" embedded search={search} readOnly={readOnly} />}
       {panel === "materials" && source === "operational" && <OperationalWarehouseRequests returnsOnly embedded search={search} />}
     </div>
   </div>;

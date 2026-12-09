@@ -23,16 +23,16 @@ function fixture({ archived = false, conflicting = false } = {}) {
       { id: 11, warehouseId: 2, warehouseType: "main", unit: input.fromUnit, quantity: "3.000" },
       ...(conflicting ? [{ id: 12, warehouseId: 2, warehouseType: "main", unit: input.fromUnit, quantity: "1.000" }] : []),
     ]];
-    if (statement.includes("FROM ticket_team_material_needs n JOIN")) return [[
+    if (statement.includes("FROM ticket_material_needs n JOIN")) return [[
       { id: 16, assignmentId: 5, warehouseId: 2, materialRound: 1, originalItemName: "صنف", reference: "MT-1", requestedQuantity: 3, usedQuantity: null },
     ]];
-    if (statement.includes("FROM ticket_team_supply_links")) return [[
+    if (statement.includes("FROM ticket_material_supply_links")) return [[
       { id: 90, needId: 16, sourceKind: "purchase", sourceId: 100, linkedQuantity: 2, status: "pending" },
     ]];
-    if (statement.includes("FROM ticket_team_actions")) return [[
+    if (statement.includes("FROM ticket_material_actions")) return [[
       { id: 30, assignmentId: 5, note: JSON.stringify({ type: "ticket_material_need", round: 1, originalName: "صنف", catalogItemId: 4, shortage: 2 }) },
     ]];
-    if (statement.includes("FROM ticket_team_delivery_links")) return [[
+    if (statement.includes("FROM ticket_material_delivery_links")) return [[
       { id: 50, needId: 16, inventoryId: 11, issuedQuantity: 1, returnedQuantity: 0, unit: input.fromUnit },
     ]];
     if (statement.includes("FROM pmv2_item_actions") || statement.includes("FROM information_schema.COLUMNS")) return [[]];
@@ -70,13 +70,13 @@ describe("warehouse issue unit conversion of linked requests", () => {
     ]);
     expect(writes).toEqual([]);
     await applyIssueUnitRequests(db, plan);
-    const ticket = writes.find(write => write.statement.includes("UPDATE ticket_team_material_needs"));
+    const ticket = writes.find(write => write.statement.includes("UPDATE ticket_material_needs"));
     const purchase = writes.find(write => write.statement.includes("UPDATE purchase_order_items"));
-    const action = writes.find(write => write.statement.includes("UPDATE ticket_team_actions"));
+    const action = writes.find(write => write.statement.includes("UPDATE ticket_material_actions"));
     expect(ticket?.params).toEqual([60, input.toUnit, 16]);
     expect(purchase?.params).toEqual([60, input.toUnit, 20, "1.00", "2.00", 100]);
     expect(purchase?.statement).not.toMatch(/TotalCost|status|batchId/);
-    expect(writes.some(write => /UPDATE (ticket_team_delivery_links|inventory_transactions|warehouse_receipt_items)/.test(write.statement))).toBe(false);
+    expect(writes.some(write => /UPDATE (ticket_material_delivery_links|inventory_transactions|warehouse_receipt_items)/.test(write.statement))).toBe(false);
     expect(materialStockUnitApproval(
       [{ assignmentId: 5, kind: "needs_material", note: String(action?.params[0]) }],
       { id: 16, assignmentId: 5, unit: input.toUnit },
@@ -89,7 +89,7 @@ describe("warehouse issue unit conversion of linked requests", () => {
     expect(plan.blockers).toEqual([]);
     await applyIssueUnitRequests(db, plan);
     expect(writes.some(write => write.statement.includes("UPDATE purchase_order_items"))).toBe(false);
-    expect(writes.find(write => write.statement.includes("UPDATE ticket_team_supply_links"))?.params).toEqual([40, 90]);
+    expect(writes.find(write => write.statement.includes("UPDATE ticket_material_supply_links"))?.params).toEqual([40, 90]);
   });
 
   it("prevents every write when a request may be fulfilled from another same-unit record", async () => {

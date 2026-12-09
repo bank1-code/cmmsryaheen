@@ -20,16 +20,16 @@ async function scope(db: Port, actor: Actor, selector: SQL, detail = false) {
     CASE WHEN originTask.id IS NOT NULL THEN original.id ELSE NULL END AS originalTicketId,
     CASE WHEN originTask.id IS NOT NULL THEN original.beforePhotoUrl ELSE NULL END AS originalPhotoUrl
     ${detail ? sql`,a.ticketNumber,k.title,k.description,k.status,k.priority,k.createdAt,t.name AS teamName,s.name AS siteName,c.name AS sectionName` : sql``}
-    FROM ticket_team_assignments a
+    FROM ticket_material_executions a
     INNER JOIN tickets k ON k.id=a.ticketId
     INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=k.id
-    LEFT JOIN maintenance_teams t ON t.id=a.teamId
+    LEFT JOIN users t ON t.id=k.assignedToId
     INNER JOIN users viewer ON viewer.id=${actor.id} AND viewer.role='warehouse' AND viewer.isActive=1
     LEFT JOIN tickets original ON original.id=k.parentTicketId
     LEFT JOIN ticket_tasks originTask ON originTask.id=k.sourceTaskId AND originTask.ticketId=original.id AND originTask.convertedTicketId=k.id
     ${detail ? sql`LEFT JOIN sites s ON s.id=a.siteId LEFT JOIN sections c ON c.id=a.sectionId` : sql``}
     WHERE k.workflowModel='sub_ticket' AND (${selector})
-    AND EXISTS (SELECT 1 FROM ticket_team_material_needs n WHERE n.assignmentId=a.id)
+    AND EXISTS (SELECT 1 FROM ticket_material_needs n WHERE n.assignmentId=a.id)
     ${detail ? sql`` : sql`LIMIT 1`}`);
   if (!Array.isArray(result?.[0]))
     throw Error("تعذر التحقق من البلاغ المرتبط بطلب المواد");

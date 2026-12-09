@@ -4,7 +4,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
 import { useYourWorkReturn } from "@/hooks/useYourWorkReturn";
 
-const noPageBack = new Set(["/purchase-orders", "/returns-center", "/external-maintenance", "/scheduled-maintenance/warehouse-requests", "/inventory-operations", "/inventory-settlement-review", "/improvement-ideas"]);
+const noPageBack = new Set(["/purchase-orders", "/returns-center", "/external-maintenance", "/warehouse/requests", "/inventory-operations", "/inventory-settlement-review", "/improvement-ideas"]);
 /** Only the focused transaction opened from YourWork gets this missing page-level return control. */
 export default function YourWorkReturnBar() {
   const [path] = useLocation();

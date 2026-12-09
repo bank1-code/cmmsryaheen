@@ -80,7 +80,7 @@ describe("Scoped Your Work destination Back handlers", () => {
       evaluate(fn!, { backToYourWork: back, onBack, ticketId: 55, window: { location } })();
       expect(back).toHaveBeenCalledTimes(1);
       if (onBack) expect(onBack).toHaveBeenCalledTimes(!origin ? 1 : 0);
-      expect(location.href).toBe(!origin && !embedded ? "/scheduled-maintenance/warehouse-requests?source=tickets&ticketId=55" : "unchanged");
+      expect(location.href).toBe(!origin && !embedded ? "/warehouse/requests?source=tickets&ticketId=55" : "unchanged");
     }
     expect(readFileSync(paths.warehouseTicket, "utf8")).toContain("{isFromYourWork ? backLabel : l(");
   });

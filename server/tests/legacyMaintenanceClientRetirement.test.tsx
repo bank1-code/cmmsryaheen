@@ -36,7 +36,7 @@ describe("legacy preventive/predictive client retirement", () => {
   it.each([
     ["/scheduled-maintenance", "ScheduledMaintenance"],
     ["/scheduled-maintenance/my-tasks", "MyTasksPage"],
-    ["/scheduled-maintenance/warehouse-requests", "WarehouseRequestsPage"],
+    ["/warehouse/requests", "WarehouseRequestsPage"],
     ["/scheduled-maintenance/reports", "Pmv2MaintenanceReports"],
     ["/assets", "Assets"], ["/assets/history", "AssetHistory"], ["/assets/metrics", "AssetMetrics"],
     ["/inspection-dashboard", "Dashboard"], ["/reports/section-report", "SectionReport"],
@@ -58,9 +58,9 @@ describe("legacy preventive/predictive client retirement", () => {
     const items = sections.flatMap((section: any) => section.items);
     expect(items.some((item: any) => /^\/(preventive|predictive)(\/|$)/.test(item.path) || item.path === "/reports/preventive")).toBe(false);
     expect(items.map((item: any) => item.path)).toEqual(expect.arrayContaining([
-      "/scheduled-maintenance", "/scheduled-maintenance/my-tasks", "/scheduled-maintenance/warehouse-requests", "/scheduled-maintenance/reports",
+      "/scheduled-maintenance", "/scheduled-maintenance/my-tasks", "/warehouse/requests", "/scheduled-maintenance/reports",
     ]));
-    expect(items.find((item: any) => item.path === "/scheduled-maintenance/warehouse-requests").roles).toContain("warehouse");
+    expect(items.find((item: any) => item.path === "/warehouse/requests").roles).toContain("warehouse");
     expect(items.find((item: any) => item.path === "/scheduled-maintenance/my-tasks").roles).toContain("technician");
   });
   it("has no remaining sole-legacy client implementation or stale imports", () => {

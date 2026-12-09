@@ -582,10 +582,10 @@ export async function handoverExternalMaintenanceAsset(input: {
     let outsideTeamHandover = false;
     let handoverTeamAssignment: { id: number; stage: string; revision: number } | null = null;
     if (ticket?.workflowModel === "sub_ticket" && item) {
-      const [teamRows] = await tx.execute(sql`SELECT a.id,a.teamId,a.stage,a.revision FROM ticket_team_assignments a WHERE a.ticketId=${ticket.id} AND a.ticketItemId=${item.id} FOR UPDATE`);
+      const [teamRows] = await tx.execute(sql`SELECT a.id,a.stage,a.revision FROM ticket_material_executions a WHERE a.ticketId=${ticket.id} AND a.ticketItemId=${item.id} FOR UPDATE`);
       if (teamRows.length) {
         if (recipient.role !== APP_ROLE.TECHNICIAN) throw new Error("EXTERNAL_HANDOVER_RECIPIENT_INVALID");
-        const [members] = await tx.execute(sql`SELECT u.id FROM maintenance_team_members m INNER JOIN maintenance_teams t ON t.id=m.teamId INNER JOIN users u ON u.id=m.userId WHERE m.teamId=${Number(teamRows[0].teamId)} AND m.userId=${input.actualRecipientId} AND m.isActive=1 AND t.isActive=1 AND u.isActive=1 AND u.role='technician' FOR UPDATE`);
+        const [members] = await tx.execute(sql`SELECT u.id FROM users u WHERE u.id=${input.actualRecipientId} AND u.isActive=1 AND u.role='technician' AND (u.id=${ticket.assignedToId ?? 0} OR EXISTS (SELECT 1 FROM ticket_task_assignees participant INNER JOIN ticket_tasks task ON task.id=participant.taskId WHERE participant.userId=u.id AND task.id=${ticket.sourceTaskId ?? 0} AND task.convertedTicketId=${ticket.id} AND task.ticketId=${ticket.parentTicketId ?? 0})) FOR UPDATE`);
         outsideTeamHandover = members.length === 0;
         if (outsideTeamHandover && !input.confirmOutsideTeam) throw new Error("EXTERNAL_HANDOVER_OUTSIDE_TEAM_CONFIRMATION_REQUIRED");
         if (!existingTx) {
@@ -645,9 +645,9 @@ export async function handoverExternalMaintenanceAsset(input: {
       const a = handoverTeamAssignment;
       const revision = a.revision + 1;
       const note = `تأكيد تسليم الأصل إلى الفني #${input.actualRecipientId}${outsideTeamHandover ? " خارج الفريق" : " من الفريق"}؛ إعادة التركيب للفريق المسند`;
-      const [changed] = await tx.execute(sql`UPDATE ticket_team_assignments SET stage='reinstall_required',revision=${revision} WHERE id=${a.id} AND revision=${a.revision} AND stage='external_in_progress'`);
+      const [changed] = await tx.execute(sql`UPDATE ticket_material_executions SET stage='reinstall_required',revision=${revision} WHERE id=${a.id} AND revision=${a.revision} AND stage='external_in_progress'`);
       if (Number(changed?.affectedRows) !== 1) throw new Error("EXTERNAL_HANDOVER_TEAM_CONFLICT");
-      await tx.execute(sql`INSERT INTO ticket_team_actions (assignmentId,actorId,kind,note,revision,operationKey) VALUES (${a.id},${input.warehouseUserId},'external_handover',${note},${revision},${`external-warehouse-handover:${job.id}`})`);
+      await tx.execute(sql`INSERT INTO ticket_material_actions (assignmentId,actorId,kind,note,revision,operationKey) VALUES (${a.id},${input.warehouseUserId},'external_handover',${note},${revision},${`external-warehouse-handover:${job.id}`})`);
       await tx.execute(sql`INSERT INTO audit_logs (userId,action,entityType,entityId,oldValues,newValues) VALUES (${input.warehouseUserId},'ticket_team_external_handover','ticket_team_assignment',${a.id},${JSON.stringify({ stage: a.stage, revision: a.revision })},${JSON.stringify({ stage: "reinstall_required", revision, note, ticketId: job.ticketId, actualRecipientId: input.actualRecipientId, handoverDocumentNumber })})`);
     }
 

@@ -8,8 +8,8 @@ describe("dashboard database adapter using an injected fake reader", () => {
     const statements: string[] = [];
     const reader: DashboardReader = { execute: async query => {
       const text = dialect.sqlToQuery(query).sql; statements.push(text);
-      if (text.includes("FROM ticket_team_assignments")) return [[{ id: "9", ticketId: "5", managerId: "10", stage: "waiting_material", revision: "2", createdAt: String(NOW - 500000), teamName: "فريق اختبار" }], []];
-      if (text.includes("FROM ticket_team_actions")) return [[
+      if (text.includes("FROM ticket_material_executions")) return [[{ id: "9", ticketId: "5", managerId: "10", stage: "waiting_material", revision: "2", createdAt: String(NOW - 500000), teamName: "فريق اختبار" }], []];
+      if (text.includes("FROM ticket_material_actions")) return [[
         { assignmentId: "9", actorId: "10", kind: "execution_protocol", note: JSON.stringify({ version: 1, inspectionMinutes: 120 }), createdAt: String(NOW - 500000) },
         { assignmentId: "9", actorId: "12", kind: "execution_started", note: "{}", createdAt: String(NOW - 450000) },
         { assignmentId: "9", actorId: "12", kind: "needs_material", note: "مادة", createdAt: String(NOW - 400000) },
@@ -27,7 +27,7 @@ describe("dashboard database adapter using an injected fake reader", () => {
     expect(statements.some(text => text.includes("actualTotalCost"))).toBe(true);
     expect(statements.some(text => /estimatedCost|estimatedTotalCost/.test(text))).toBe(false);
     expect(statements.some(text => /pmv2|pm_work_orders|preventive_plans/.test(text))).toBe(false);
-    expect(statements.find(text => text.includes("FROM ticket_team_supply_links"))).toContain("a.materialRound=n.materialRound");
+    expect(statements.find(text => text.includes("FROM ticket_material_supply_links"))).toContain("a.materialRound=n.materialRound");
     expect(data.teams[0]).toMatchObject({ id: 9, ticketId: 5, enteredAt: NOW - 400000, note: "طلب مواد" });
     expect(data.teams[0]).toMatchObject({ inspectionMinutes: 120, startedById: 12, startedAt: NOW - 450000, outcomeKind: "needs_material", outcomeAt: NOW - 400000, currentWorkAt: null });
   });

@@ -132,20 +132,16 @@ export async function loadExecution(
   // Team management locks this parent first too, so membership edits cannot race execution.
   const [ref] = await selectRows(
     tx,
-    sql`SELECT teamId,ticketId FROM ticket_team_assignments WHERE id=${id}`
+    sql`SELECT ticketId FROM ticket_material_executions WHERE id=${id}`
   );
   if (!ref) throw new TeamTicketError("NOT_FOUND", "إسناد الفريق غير موجود");
-  const teams = ref.teamId == null ? [] : await selectRows(
-    tx,
-    sql`SELECT * FROM maintenance_teams WHERE id=${num(ref.teamId)}${suffix}`
-  );
   await selectRows(
     tx,
     sql`SELECT id FROM tickets WHERE id=${num(ref.ticketId)}${suffix}`
   );
   const [r] = await selectRows(
     tx,
-    sql`SELECT a.*,k.status AS ticketStatus,k.workflowModel,k.assignedToId,k.maintenanceResponsibleDepartment,k.maintenanceResponsibleManagerId AS ticketManagerId,i.status AS itemStatus,i.ticketId AS itemTicketId,i.responsibleDepartment AS itemResponsibleDepartment,i.responsibleManagerId AS itemResponsibleManagerId FROM ticket_team_assignments a INNER JOIN tickets k ON k.id=a.ticketId INNER JOIN ticket_items i ON i.id=a.ticketItemId WHERE a.id=${id}${suffix}`
+    sql`SELECT a.*,k.status AS ticketStatus,k.workflowModel,k.assignedToId,k.sourceTaskId,k.parentTicketId,k.maintenanceResponsibleDepartment,k.maintenanceResponsibleManagerId AS ticketManagerId,i.status AS itemStatus,i.ticketId AS itemTicketId,i.responsibleDepartment AS itemResponsibleDepartment,i.responsibleManagerId AS itemResponsibleManagerId FROM ticket_material_executions a INNER JOIN tickets k ON k.id=a.ticketId INNER JOIN ticket_items i ON i.id=a.ticketItemId WHERE a.id=${id}${suffix}`
   );
   if (
     !r ||
@@ -156,23 +152,18 @@ export async function loadExecution(
       "CONFLICT",
       "ربط إسناد الفريق بالبلاغ وبنده غير صحيح"
     );
-  const directExecutorId = r.teamId == null
-    && r.maintenanceResponsibleDepartment === "maintenance_report_department_it"
-    && Number.isSafeInteger(num(r.assignedToId)) && num(r.assignedToId) > 0
-      ? num(r.assignedToId) : undefined;
-  if (r.teamId == null && !directExecutorId)
-    throw new TeamTicketError("CONFLICT", "طلب المواد المباشر غير مرتبط بمنفذ صالح");
-  const memberships = r.teamId == null ? [] : await selectRows(
-    tx,
-    sql`SELECT * FROM maintenance_team_members WHERE teamId=${num(r.teamId)} ORDER BY userId${suffix}`
-  );
+  const directExecutorId = num(r.assignedToId);
+  if(!Number.isSafeInteger(directExecutorId) || directExecutorId <= 0 || !["maintenance_report_department_general","maintenance_report_department_it"].includes(r.maintenanceResponsibleDepartment))
+    throw new TeamTicketError("CONFLICT", "طلب المواد غير مرتبط بإسناد مباشر صالح");
+  const participantRows = await selectRows(tx, sql`SELECT u.id FROM users u WHERE u.isActive=1 AND ((u.id=${directExecutorId} AND u.role IN ('technician','it_manager','it_member')) OR (${r.maintenanceResponsibleDepartment}='maintenance_report_department_general' AND u.role='technician' AND EXISTS (SELECT 1 FROM ticket_task_assignees m INNER JOIN ticket_tasks task ON task.id=m.taskId WHERE m.userId=u.id AND task.id=${num(r.sourceTaskId)} AND task.convertedTicketId=${num(r.ticketId)} AND task.ticketId=${num(r.parentTicketId)}))) ORDER BY u.id${suffix}`);
+  const directExecutorIds = participantRows.map(person=>num(person.id));
   const userIds = Array.from(
     new Set([
       actor.id,
       ...(options.recipientId ? [options.recipientId] : []),
       num(r.responsibleManagerId),
       ...(directExecutorId ? [directExecutorId] : []),
-      ...memberships.map(m => num(m.userId)),
+      ...directExecutorIds,
     ])
   );
   const users = await selectRows(
@@ -188,15 +179,7 @@ export async function loadExecution(
   );
   const privileged =
     canExecuteAllTicketTeams(u && observerReadActorRole(num(u.id), u.role)) || u?.role === "warehouse";
-  const member = directExecutorId
-    ? u && ["it_manager", "it_member"].includes(u.role) && num(u.id) === directExecutorId
-    :
-    (u?.role === "technician" ||
-      (["it_manager", "it_member"].includes(u?.role) &&
-        num(r.assignedToId) === actor.id &&
-        r.maintenanceResponsibleDepartment === "maintenance_report_department_it")) &&
-    num(teams[0]?.isActive) === 1 &&
-    memberships.some(m => num(m.userId) === actor.id && num(m.isActive) === 1);
+  const member = u && directExecutorIds.includes(num(u.id)) && (r.maintenanceResponsibleDepartment === "maintenance_report_department_general" ? u.role === "technician" : ["it_manager","it_member"].includes(u.role) && num(u.id) === directExecutorId);
   if (!actor.active || !u || !(privileged || member))
     throw new TeamTicketError("FORBIDDEN", "لا توجد صلاحية لتنفيذ هذه التذكرة");
   const [warehouse] = await selectRows(
@@ -207,7 +190,7 @@ export async function loadExecution(
     throw new TeamTicketError("CONFLICT", "المستودع العام لطلب المواد غير متاح");
   const needs = await selectRows(
     tx,
-    sql`SELECT * FROM ticket_team_material_needs WHERE assignmentId=${id} ORDER BY id${suffix}`
+    sql`SELECT * FROM ticket_material_needs WHERE assignmentId=${id} ORDER BY id${suffix}`
   );
   const catalogs = Array.from(
     new Set([
@@ -229,15 +212,15 @@ export async function loadExecution(
     : [];
   const deliveries = await selectRows(
     tx,
-    sql`SELECT d.* FROM ticket_team_delivery_links d INNER JOIN ticket_team_material_needs n ON n.id=d.needId WHERE n.assignmentId=${id} ORDER BY d.id${suffix}`
+    sql`SELECT d.* FROM ticket_material_delivery_links d INNER JOIN ticket_material_needs n ON n.id=d.needId WHERE n.assignmentId=${id} ORDER BY d.id${suffix}`
   );
   const supplies = await selectRows(
     tx,
-    sql`SELECT d.* FROM ticket_team_supply_links d INNER JOIN ticket_team_material_needs n ON n.id=d.needId WHERE n.assignmentId=${id} ORDER BY d.id${suffix}`
+    sql`SELECT d.* FROM ticket_material_supply_links d INNER JOIN ticket_material_needs n ON n.id=d.needId WHERE n.assignmentId=${id} ORDER BY d.id${suffix}`
   );
   const actions = await selectRows(
     tx,
-    sql`SELECT * FROM ticket_team_actions WHERE assignmentId=${id} ORDER BY revision`
+    sql`SELECT * FROM ticket_material_actions WHERE assignmentId=${id} ORDER BY revision`
   );
   const typedActions = actions.map(action => ({ ...action, assignmentId: num(action.assignmentId) }));
   const approvedByNeed = new Map(needs.flatMap(need => {
@@ -332,7 +315,7 @@ export async function loadExecution(
   }
   const returns = await selectRows(
     tx,
-    sql`SELECT d.* FROM ticket_team_return_links d INNER JOIN ticket_team_delivery_links l ON l.id=d.deliveryLinkId INNER JOIN ticket_team_material_needs n ON n.id=l.needId WHERE n.assignmentId=${id} ORDER BY d.id${suffix}`
+    sql`SELECT d.* FROM ticket_material_return_links d INNER JOIN ticket_material_delivery_links l ON l.id=d.deliveryLinkId INNER JOIN ticket_material_needs n ON n.id=l.needId WHERE n.assignmentId=${id} ORDER BY d.id${suffix}`
   );
   // Display the actual executor/recipient even when they are not a team member.
   // Authorization above uses only the current, locked actor; these names grant no permission.
@@ -359,7 +342,7 @@ export async function loadExecution(
   const operations = lock
     ? await selectRows(
         tx,
-        sql`SELECT operationKey,fingerprint,resultJson FROM ticket_team_operations WHERE assignmentId=${id}`
+        sql`SELECT operationKey,fingerprint,resultJson FROM ticket_material_operations WHERE assignmentId=${id}`
       )
     : [];
   const a: Assignment = {
@@ -368,8 +351,8 @@ export async function loadExecution(
     ticketItemId: num(r.ticketItemId),
     ticketNumber: r.ticketNumber,
     title: r.titleSnapshot,
-    teamId: num(r.teamId),
-    ...(directExecutorId ? { directExecutorId } : {}),
+    teamId: 0,
+    directExecutorId, directExecutorIds,
     warehouseId: num(r.warehouseId),
     responsibleManagerId: num(r.responsibleManagerId),
     location: {
@@ -404,22 +387,8 @@ export async function loadExecution(
       role: observerReadActorRole(num(u.id), u.role),
       active: num(u.isActive) === 1,
     })),
-    teams: teams.map(t => ({
-      id: num(t.id),
-      name: t.name,
-      warehouseId: num(t.warehouseId),
-      active: num(t.isActive) === 1,
-      createdById: num(t.createdById),
-      updatedById: num(t.updatedById),
-    })),
-    memberships: memberships.map(m => ({
-      teamId: num(m.teamId),
-      userId: num(m.userId),
-      active: num(m.isActive) === 1,
-      joinedAt: at(m.joinedAt),
-      leftAt: m.leftAt == null ? null : at(m.leftAt),
-      updatedById: num(m.updatedById),
-    })),
+    teams: [],
+    memberships: [],
     warehouses: warehouse
       ? [
           {
@@ -560,14 +529,14 @@ export async function persistExecution(
     if (before.needs.some(x => x.id === n.id)) {
       needIds.set(n.id, n.id);
       await tx.execute(
-        sql`UPDATE ticket_team_material_needs SET catalogItemId=${n.catalogItemId},itemNameSnapshot=${n.name},unitSnapshot=${n.unit},requestedQuantity=${n.requested},usedQuantity=${n.used} WHERE id=${n.id} AND assignmentId=${a.id}`
+        sql`UPDATE ticket_material_needs SET catalogItemId=${n.catalogItemId},itemNameSnapshot=${n.name},unitSnapshot=${n.unit},requestedQuantity=${n.requested},usedQuantity=${n.used} WHERE id=${n.id} AND assignmentId=${a.id}`
       );
     } else
       needIds.set(
         n.id,
         await insert(
           tx,
-          sql`INSERT INTO ticket_team_material_needs (assignmentId,materialRound,catalogItemId,itemNameSnapshot,originalItemName,unitSnapshot,requestedQuantity,usedQuantity,requestedById,warehouseId) VALUES (${a.id},${n.round},${n.catalogItemId},${n.name},${n.originalName},${n.unit},${n.requested},${n.used},${n.requestedById},${n.warehouseId})`
+          sql`INSERT INTO ticket_material_needs (assignmentId,materialRound,catalogItemId,itemNameSnapshot,originalItemName,unitSnapshot,requestedQuantity,usedQuantity,requestedById,warehouseId) VALUES (${a.id},${n.round},${n.catalogItemId},${n.name},${n.originalName},${n.unit},${n.requested},${n.used},${n.requestedById},${n.warehouseId})`
         )
       );
   }
@@ -575,26 +544,26 @@ export async function persistExecution(
     if (before.deliveries.some(x => x.id === d.id)) {
       deliveryIds.set(d.id, d.id);
       await tx.execute(
-        sql`UPDATE ticket_team_delivery_links SET usedQuantity=${d.used},returnedQuantity=${d.returned} WHERE id=${d.id}`
+        sql`UPDATE ticket_material_delivery_links SET usedQuantity=${d.used},returnedQuantity=${d.returned} WHERE id=${d.id}`
       );
     } else
       deliveryIds.set(
         d.id,
         await insert(
           tx,
-          sql`INSERT INTO ticket_team_delivery_links (needId,deliveryDocumentId,deliveryNumber,lotId,inventoryTransactionId,issuedQuantity,receivedById,usedQuantity,returnedQuantity) VALUES (${needIds.get(d.needId)!},${d.deliveryId},${d.deliveryNumber},${d.lotId},${d.inventoryTransactionId},${d.quantity},${d.receivedById},${d.used},${d.returned})`
+          sql`INSERT INTO ticket_material_delivery_links (needId,deliveryDocumentId,deliveryNumber,lotId,inventoryTransactionId,issuedQuantity,receivedById,usedQuantity,returnedQuantity) VALUES (${needIds.get(d.needId)!},${d.deliveryId},${d.deliveryNumber},${d.lotId},${d.inventoryTransactionId},${d.quantity},${d.receivedById},${d.used},${d.returned})`
         )
       );
   }
   for (const s of state.supplies) {
     if (before.supplies.some(x => x.id === s.id))
       await tx.execute(
-        sql`UPDATE ticket_team_supply_links SET status=${s.status} WHERE id=${s.id}`
+        sql`UPDATE ticket_material_supply_links SET status=${s.status} WHERE id=${s.id}`
       );
     else
       await insert(
         tx,
-        sql`INSERT INTO ticket_team_supply_links (needId,sourceKind,sourceId,sourceNumber,linkedQuantity,status) VALUES (${needIds.get(s.needId)!},${s.kind},${s.sourceId},${s.sourceNumber},${s.quantity},${s.status})`
+        sql`INSERT INTO ticket_material_supply_links (needId,sourceKind,sourceId,sourceNumber,linkedQuantity,status) VALUES (${needIds.get(s.needId)!},${s.kind},${s.sourceId},${s.sourceNumber},${s.quantity},${s.status})`
       );
   }
   for (const r of state.returns.filter(
@@ -602,12 +571,12 @@ export async function persistExecution(
   ))
     await insert(
       tx,
-      sql`INSERT INTO ticket_team_return_links (deliveryLinkId,sourceDeliveryDocumentId,warehouseReturnId,returnNumber,quantity,actorId) VALUES (${deliveryIds.get(r.deliveryLinkId)!},${r.sourceDeliveryId},${r.returnId},${r.returnNumber},${r.quantity},${r.actorId})`
+      sql`INSERT INTO ticket_material_return_links (deliveryLinkId,sourceDeliveryDocumentId,warehouseReturnId,returnNumber,quantity,actorId) VALUES (${deliveryIds.get(r.deliveryLinkId)!},${r.sourceDeliveryId},${r.returnId},${r.returnNumber},${r.quantity},${r.actorId})`
     );
   for (const x of state.actions.filter(x => x.revision > old.revision)) {
     const actionId = await insert(
       tx,
-      sql`INSERT INTO ticket_team_actions (assignmentId,actorId,kind,note,revision,operationKey) VALUES (${a.id},${x.actorId},${x.kind},${x.note},${x.revision},${x.operationKey})`
+      sql`INSERT INTO ticket_material_actions (assignmentId,actorId,kind,note,revision,operationKey) VALUES (${a.id},${x.actorId},${x.kind},${x.note},${x.revision},${x.operationKey})`
     );
     committedActions.push({ ...x, id: actionId });
     await tx.execute(
@@ -615,7 +584,7 @@ export async function persistExecution(
     );
   }
   const update = (await tx.execute(
-    sql`UPDATE ticket_team_assignments SET stage=${a.stage},outcome=${a.outcome ?? null},revision=${a.revision},materialRound=${a.materialRound} WHERE id=${a.id} AND revision=${old.revision}`
+    sql`UPDATE ticket_material_executions SET stage=${a.stage},outcome=${a.outcome ?? null},revision=${a.revision},materialRound=${a.materialRound} WHERE id=${a.id} AND revision=${old.revision}`
   )) as [{ affectedRows: number }];
   if (Number(update[0]?.affectedRows) !== 1)
     throw new TeamTicketError(
@@ -626,7 +595,7 @@ export async function persistExecution(
     op => !before.operations.some(x => x.key === op.key)
   ))
     await tx.execute(
-      sql`INSERT INTO ticket_team_operations (operationKey,assignmentId,actorId,fingerprint,resultJson) VALUES (${op.key},${a.id},${actor.id},${op.fingerprint},${JSON.stringify(op.result)})`
+      sql`INSERT INTO ticket_material_operations (operationKey,assignmentId,actorId,fingerprint,resultJson) VALUES (${op.key},${a.id},${actor.id},${op.fingerprint},${JSON.stringify(op.result)})`
     );
 }
 export class SqlExecutionStore implements Store {

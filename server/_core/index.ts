@@ -38,7 +38,6 @@ import { exportTicketsToExcel, exportPurchaseOrdersToExcel, exportTechnicianPerf
 import { inventoryBookExportFilterSchema } from "../../shared/inventory-export";
 import { generateWorkflowGuidePDF } from "../services/pdf/workflowPdfService";
 import { runTechnicianOverdueJob } from "../jobs/technician-overdue";
-import { runPmv2SchedulerJob } from "../jobs/pmv2-scheduler";
 import { runBackupCleanupJob } from "../jobs/backup-cleanup";
 import {
   API_RATE_LIMIT,
@@ -1256,13 +1255,6 @@ async function startServer() {
     runTechnicianOverdueJob();
     setInterval(runTechnicianOverdueJob, ONE_HOUR);
   }, 5000);
-
-  // PM V2 Scheduler: idempotent date-only generation.
-  const PMV2_ONE_HOUR = 60 * 60 * 1000;
-  setTimeout(() => {
-    runPmv2SchedulerJob();
-    setInterval(runPmv2SchedulerJob, PMV2_ONE_HOUR);
-  }, 12000);
 
   // Backup Cleanup Job: runs daily, deletes backups older than 30 days
   const ONE_DAY_MS = 24 * 60 * 60 * 1000;

@@ -10,7 +10,6 @@ const rows = async (db: Database, query: SQL): Promise<any[]> => (await db.execu
 const denied = () => new TRPCError({ code: "FORBIDDEN", message: "مستندات طلبات المستودع للمستودع والمالك والأدمن فقط" });
 
 /** Each branch joins the real parent. A document number/name is never provenance.
- * PMV2's issue action is required before consumption, so usage rows alone are insufficient.
  * UNION removes duplicate issue/usage/context links before document pagination.
  */
 export function warehouseDocumentLinks(source: WarehouseDocumentSource): SQL {
@@ -19,41 +18,16 @@ export function warehouseDocumentLinks(source: WarehouseDocumentSource): SQL {
     FROM operational_issue_deliveries x
     INNER JOIN operational_issue_items i ON i.id=x.orderItemId
     INNER JOIN operational_issue_orders o ON o.id=i.orderId`;
-  if (source === "tickets") return sql`
+  return sql`
     SELECT d.id AS deliveryId,t.ticketNumber AS referenceNumber,t.title AS referenceTitle
     FROM delivery_documents d INNER JOIN tickets t ON t.id=d.ticketId
     UNION
     SELECT x.deliveryDocumentId,t.ticketNumber,t.title
-    FROM ticket_team_delivery_links x
-    INNER JOIN ticket_team_material_needs n ON n.id=x.needId
-    INNER JOIN ticket_team_assignments a ON a.id=n.assignmentId
+    FROM ticket_material_delivery_links x
+    INNER JOIN ticket_material_needs n ON n.id=x.needId
+    INNER JOIN ticket_material_executions a ON a.id=n.assignmentId
     INNER JOIN tickets t ON t.id=a.ticketId`;
-  return sql`
-    SELECT d.id AS deliveryId,t.taskNumber AS referenceNumber,i.titleSnapshot AS referenceTitle
-    FROM material_execution_cost_contexts c
-    INNER JOIN delivery_documents d ON d.inventoryTransactionId=c.inventoryTransactionId
-    INNER JOIN pmv2_task_items i ON i.id=c.executionItemId AND i.taskId=c.executionId
-    INNER JOIN pmv2_tasks t ON t.id=i.taskId WHERE c.executionSource='pmv2'
-    UNION
-    SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(a.note) THEN a.note ELSE '{}' END,'$.deliveryDocumentId')) AS UNSIGNED),t.taskNumber,i.titleSnapshot
-    FROM pmv2_item_actions a
-    INNER JOIN pmv2_task_items i ON i.id=a.taskItemId
-    INNER JOIN pmv2_tasks t ON t.id=i.taskId
-    WHERE a.action IN ('material_issue_linked','material_issue_link_pending')
-    UNION
-    SELECT u.deliveryDocumentId,t.taskNumber,i.titleSnapshot
-    FROM pmv2_material_usages u
-    INNER JOIN pmv2_task_items i ON i.id=u.taskItemId
-    INNER JOIN pmv2_tasks t ON t.id=i.taskId
-    UNION
-    SELECT bi.deliveryDocumentId,t.taskNumber,i.titleSnapshot
-    FROM warehouse_issue_batch_items bi
-    INNER JOIN pmv2_material_request_items ri ON ri.id=bi.referenceId
-    INNER JOIN pmv2_material_requests r ON r.id=ri.requestId
-    INNER JOIN pmv2_task_items i ON i.id=r.taskItemId
-    INNER JOIN pmv2_tasks t ON t.id=i.taskId
-    INNER JOIN delivery_documents d ON d.id=bi.deliveryDocumentId AND d.inventoryTransactionId=bi.inventoryTransactionId
-    WHERE bi.referenceType='pmv2'`;
+
 }
 
 /** All filtering/counting/pagination is SQL-side. No per-row resource loader and no cache. */

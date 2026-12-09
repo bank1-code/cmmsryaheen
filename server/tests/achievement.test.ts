@@ -69,30 +69,30 @@ describe("achievement access and bounded reads", () => {
         CREATE TABLE users(id INTEGER,name TEXT,role TEXT);
         CREATE TABLE tickets(id INTEGER,ticketNumber TEXT);
         CREATE TABLE po_pricing_batches(id INTEGER,status TEXT,submittedAt TEXT,accountingApprovedAt TEXT,managementApprovedAt TEXT);
-        CREATE TABLE ticket_team_supply_links(sourceId INTEGER,sourceKind TEXT,status TEXT,needId INTEGER);
-        CREATE TABLE ticket_team_material_needs(id INTEGER,assignmentId INTEGER);
-        CREATE TABLE ticket_team_assignments(id INTEGER,ticketId INTEGER);
-        CREATE TABLE ticket_team_delivery_links(id INTEGER,needId INTEGER,createdAt TEXT,issuedQuantity INTEGER,deliveryNumber TEXT,receivedById INTEGER,inventoryTransactionId INTEGER,lotId INTEGER);
+        CREATE TABLE ticket_material_supply_links(sourceId INTEGER,sourceKind TEXT,status TEXT,needId INTEGER);
+        CREATE TABLE ticket_material_needs(id INTEGER,assignmentId INTEGER);
+        CREATE TABLE ticket_material_executions(id INTEGER,ticketId INTEGER);
+        CREATE TABLE ticket_material_delivery_links(id INTEGER,needId INTEGER,createdAt TEXT,issuedQuantity INTEGER,deliveryNumber TEXT,receivedById INTEGER,inventoryTransactionId INTEGER,lotId INTEGER);
         CREATE TABLE inventory_lots(id INTEGER,purchaseOrderItemId INTEGER);
         CREATE TABLE inventory_transactions(id INTEGER,performedById INTEGER);
         INSERT INTO purchase_orders VALUES(1,'PR-1','pending_estimate','2026-11-01 10:00:00',1,1,NULL,NULL);
         INSERT INTO tickets VALUES(1,'MT-1'); INSERT INTO users VALUES(1,'المنشئ','warehouse'),(2,'الفني','technician'),(3,'المستودع','warehouse');
         INSERT INTO purchase_order_items(id,purchaseOrderId,itemName,quantity,unit,status) VALUES(10,1,'أول',1,'قطعة','delivered_to_warehouse'),(11,1,'ثان',1,'قطعة','pending_review');
         INSERT INTO purchase_order_item_history VALUES(11,'pending_review','item_updated','2026-11-02 11:00:00');
-        INSERT INTO ticket_team_assignments VALUES(1,1); INSERT INTO ticket_team_material_needs VALUES(1,1);
-        INSERT INTO ticket_team_supply_links VALUES(10,'purchase','pending',1),(11,'purchase','pending',1);
+        INSERT INTO ticket_material_executions VALUES(1,1); INSERT INTO ticket_material_needs VALUES(1,1);
+        INSERT INTO ticket_material_supply_links VALUES(10,'purchase','pending',1),(11,'purchase','pending',1);
         INSERT INTO inventory_lots VALUES(20,10),(21,999);
         INSERT INTO inventory_transactions VALUES(30,3),(31,3);
-        INSERT INTO ticket_team_delivery_links VALUES(40,1,'2026-11-03 10:00:00',1,'ISS-1',2,30,20),(41,1,'2026-11-03 11:00:00',1,'ISS-OTHER',2,31,21);
+        INSERT INTO ticket_material_delivery_links VALUES(40,1,'2026-11-03 10:00:00',1,'ISS-1',2,30,20),(41,1,'2026-11-03 11:00:00',1,'ISS-OTHER',2,31,21);
       `);
       const dialect = new MySqlDialect();
       f.execute.mockImplementation(async query => {
         const compiled = dialect.sqlToQuery(query);
         if (compiled.sql.includes("information_schema.TABLES")) return [[
-          "ticket_team_supply_links", "ticket_team_material_needs", "ticket_team_assignments",
-          "ticket_team_delivery_links", "inventory_lots", "inventory_transactions",
+          "ticket_material_supply_links", "ticket_material_needs", "ticket_material_executions",
+          "ticket_material_delivery_links", "inventory_lots", "inventory_transactions",
         ].map(name => ({ name }))];
-        if (compiled.sql.includes("FROM ticket_team_supply_links s")) {
+        if (compiled.sql.includes("FROM ticket_material_supply_links s")) {
           // TiDB rejects subqueries in JOIN ON, even though SQLite accepts them.
           expect(compiled.sql).not.toMatch(/\bON\b[^;]*\bIN\s*\(\s*SELECT\b/i);
         }

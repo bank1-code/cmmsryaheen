@@ -4,7 +4,7 @@ import { yourWorkRouter } from "./your-work.router";
 import { systemUsageRouter } from "./system-usage.router";
 import { achievementRouter } from "./achievement.router";
 import { operationalIssuesRouter } from "./operational-issues";
-import { maintenanceTeamsRouter, ticketTeamAssignmentsRouter, ticketTeamExecutionRouter } from "./maintenance-teams";
+import { ticketTeamAssignmentsRouter, ticketTeamExecutionRouter } from "./maintenance-teams";
 import { systemRouter } from "../_core/systemRouter";
 import { translationRouter } from "./translation/translation.router";
 
@@ -82,7 +82,6 @@ import { catalogRouter } from "./catalog/catalog.router";
 import { catalogIntegrationTokensRouter } from "./catalog/integration-tokens.router";
 import { improvementIdeasRouter } from "./improvement-ideas/improvement-ideas.router";
 import { externalMaintenanceRouter } from "./external-maintenance/external-maintenance.router";
-import { pmv2Router } from "./pmv2";
 import { pscmFulfillmentRouter } from "./purchase/pscm-fulfillment.router";
 
 export const appRouter = router({
@@ -176,8 +175,6 @@ purchaseOrders: router({
   externalMaintenance: externalMaintenanceRouter,
 
   // PM V2 bounded-module namespace — additive registration only.
-  pmv2: pmv2Router,
-  maintenanceTeams: maintenanceTeamsRouter,
   ticketTeamAssignments: ticketTeamAssignmentsRouter,
   ticketTeamExecution: ticketTeamExecutionRouter,
 });

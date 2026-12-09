@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import {specificationAvailableSql} from "../services/purchase-specification-guards";
 import ts from "typescript";
 import { sql, eq, and, ne, inArray, asc, desc } from "drizzle-orm";
 import * as schema from "../../drizzle/schema";
@@ -25,7 +26,7 @@ function readExpression(file: string, method: string, variable: string, values: 
   const code = ts.transpileModule(`(async () => (${expression}))()`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const constants = Object.fromEntries(source.statements.filter(ts.isVariableStatement).flatMap(n => [...n.declarationList.declarations])
     .filter(n => n.initializer && ts.isStringLiteral(n.initializer)).map(n => [n.name.getText(source), (n.initializer as ts.StringLiteral).text]));
-  return vm.runInNewContext(code, { ...schema, sql, eq, and, ne, inArray, asc, desc, ...constants, rows: (r: any) => r[0], ...values });
+  return vm.runInNewContext(code, { ...schema, sql, eq, and, ne, inArray, asc, desc, specificationAvailableSql, ...constants, rows: (r: any) => r[0], ...values });
 }
 const stores: ReturnType<typeof purchaseSpecificationsDatabase>[] = [];
 afterEach(() => stores.splice(0).forEach(f => f.close()));
@@ -49,34 +50,16 @@ function fixture() {
   return f;
 }
 describe("material request metadata reads", () => {
-  it("PMV2 waiting uses the request creator and header timestamp, preserving inactive historical users", async () => {
-    const f = fixture();
-    const result = await readExpression("server/pmv2/materials/warehouse-queue-service.ts", "listWaitingMaterialItems", "rows", { db: f.db });
-    expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ requestCreatorName: "Original inactive creator", requestCreatedAt: "2026-11-05 09:15:00" });
-    expect(f.queries).toHaveLength(1);
-    f.memory.exec("DELETE FROM users WHERE id=1");
-    const missing = await readExpression("server/pmv2/materials/warehouse-queue-service.ts", "listWaitingMaterialItems", "rows", { db: f.db });
-    expect(missing).toHaveLength(1); expect(missing[0].requestCreatorName).toBeNull();
-  });
-  it("PMV2 ready reads the original request separately from a later routing decision", async () => {
-    const f = fixture();
-    const routes = await readExpression("server/pmv2/materials/team-issue-handoff-service.ts", "listReadyToIssueQueue", "routeRows", { db: f.db });
-    const requests = await readExpression("server/pmv2/materials/team-issue-handoff-service.ts", "listReadyToIssueQueue", "materialRequestRows", { db: f.db, materialRequestItemIds: [10] });
-    expect(routes[0]).toMatchObject({ requestCreatorName: "Later reviewer", requestCreatedAt: "2026-11-05 11:40:00" });
-    expect(requests[0]).toMatchObject({ requestCreatorName: "Original inactive creator", requestCreatedAt: "2026-11-05 09:15:00" });
-    expect(f.queries).toHaveLength(2);
-  });
   it("ticket metadata stays scoped to the authorized assignment and its individual need", async () => {
     const f = fixture();
     f.memory.function("LEAST", { varargs: true }, (...values: number[]) => Math.min(...values));
     f.memory.exec(`
       ALTER TABLE inventory ADD COLUMN isFrozen INTEGER;
-      CREATE TABLE ticket_team_assignments(id INTEGER,materialRound INTEGER);
-      CREATE TABLE ticket_team_material_needs(id INTEGER,assignmentId INTEGER,materialRound INTEGER,catalogItemId INTEGER,itemNameSnapshot TEXT,originalItemName TEXT,unitSnapshot TEXT,requestedQuantity NUMERIC,usedQuantity NUMERIC,requestedById INTEGER,warehouseId INTEGER,createdAt TEXT);
-      CREATE TABLE ticket_team_delivery_links(needId INTEGER,issuedQuantity NUMERIC,returnedQuantity NUMERIC);
-      INSERT INTO ticket_team_assignments VALUES(1,1),(2,1);
-      INSERT INTO ticket_team_material_needs VALUES(10,1,1,NULL,'A','A','piece',2,NULL,1,5,'2026-11-05 09:15:00'),(11,2,1,NULL,'B','B','piece',1,NULL,2,5,'2026-11-05 11:40:00');
+      CREATE TABLE ticket_material_executions(id INTEGER,materialRound INTEGER);
+      CREATE TABLE ticket_material_needs(id INTEGER,assignmentId INTEGER,materialRound INTEGER,catalogItemId INTEGER,itemNameSnapshot TEXT,originalItemName TEXT,unitSnapshot TEXT,requestedQuantity NUMERIC,usedQuantity NUMERIC,requestedById INTEGER,warehouseId INTEGER,createdAt TEXT);
+      CREATE TABLE ticket_material_delivery_links(needId INTEGER,issuedQuantity NUMERIC,returnedQuantity NUMERIC,usedQuantity NUMERIC);
+      INSERT INTO ticket_material_executions VALUES(1,1),(2,1);
+      INSERT INTO ticket_material_needs VALUES(10,1,1,NULL,'A','A','piece',2,NULL,1,5,'2026-11-05 09:15:00'),(11,2,1,NULL,'B','B','piece',1,NULL,2,5,'2026-11-05 11:40:00');
     `);
     const result = await readExpression("server/routers/maintenance-teams/assignment.repository.ts", "queue", "needs", { db: f.db, tickets: [{ assignmentId: 1 }] });
     expect(result).toHaveLength(1); expect(result[0]).toMatchObject({ id: 10, requestCreatorName: "Original inactive creator", requestCreatedAt: "2026-11-05 09:15:00" });

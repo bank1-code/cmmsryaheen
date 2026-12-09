@@ -22,17 +22,17 @@ function fixture() {
   memory.function("FLOOR", (x: number) => Math.floor(x));
   memory.exec(`
     CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,role TEXT,isActive INTEGER);
-    CREATE TABLE maintenance_teams(id INTEGER PRIMARY KEY,name TEXT,warehouseId INTEGER,isActive INTEGER,createdById INTEGER,updatedById INTEGER);
-    CREATE TABLE maintenance_team_members(teamId INTEGER,userId INTEGER,isActive INTEGER,joinedAt TEXT,leftAt TEXT,updatedById INTEGER);
-    CREATE TABLE tickets(id INTEGER PRIMARY KEY,workflowModel TEXT,status TEXT,assignedToId INTEGER,maintenanceResponsibleDepartment TEXT,maintenanceResponsibleManagerId INTEGER,reportedById INTEGER);
+    CREATE TABLE tickets(id INTEGER PRIMARY KEY,workflowModel TEXT,status TEXT,assignedToId INTEGER,maintenanceResponsibleDepartment TEXT,maintenanceResponsibleManagerId INTEGER,reportedById INTEGER,sourceTaskId INTEGER,parentTicketId INTEGER);
+    CREATE TABLE ticket_tasks(id INTEGER PRIMARY KEY,ticketId INTEGER,convertedTicketId INTEGER);
+    CREATE TABLE ticket_task_assignees(taskId INTEGER,userId INTEGER);
     CREATE TABLE ticket_items(id INTEGER PRIMARY KEY,ticketId INTEGER,status TEXT,responsibleDepartment TEXT,responsibleManagerId INTEGER);
-    CREATE TABLE ticket_team_assignments(id INTEGER PRIMARY KEY,teamId INTEGER,ticketId INTEGER,ticketItemId INTEGER,ticketNumber TEXT,titleSnapshot TEXT,warehouseId INTEGER,responsibleManagerId INTEGER,siteId INTEGER,sectionId INTEGER,assetId INTEGER,stage TEXT,outcome TEXT,revision INTEGER,materialRound INTEGER,assignedById INTEGER,updatedAt TEXT);
-    CREATE TABLE ticket_team_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER,catalogItemId INTEGER,itemNameSnapshot TEXT,originalItemName TEXT,unitSnapshot TEXT,requestedQuantity INTEGER,usedQuantity INTEGER,requestedById INTEGER,warehouseId INTEGER,materialRound INTEGER);
-    CREATE TABLE ticket_team_supply_links(id INTEGER PRIMARY KEY,needId INTEGER,sourceKind TEXT,sourceId INTEGER,sourceNumber TEXT,linkedQuantity INTEGER,status TEXT);
-    CREATE TABLE ticket_team_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER,deliveryNumber TEXT,lotId INTEGER,inventoryTransactionId INTEGER,issuedQuantity INTEGER,receivedById INTEGER,usedQuantity INTEGER,returnedQuantity INTEGER);
-    CREATE TABLE ticket_team_return_links(id INTEGER PRIMARY KEY,deliveryLinkId INTEGER,sourceDeliveryDocumentId INTEGER,warehouseReturnId INTEGER,returnNumber TEXT,quantity INTEGER,actorId INTEGER);
-    CREATE TABLE ticket_team_actions(id INTEGER PRIMARY KEY AUTOINCREMENT,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT,createdAt TEXT DEFAULT CURRENT_TIMESTAMP);
-    CREATE TABLE ticket_team_operations(operationKey TEXT PRIMARY KEY,assignmentId INTEGER,actorId INTEGER,fingerprint TEXT,resultJson TEXT);
+    CREATE TABLE ticket_material_executions(id INTEGER PRIMARY KEY,ticketId INTEGER,ticketItemId INTEGER,ticketNumber TEXT,titleSnapshot TEXT,warehouseId INTEGER,responsibleManagerId INTEGER,siteId INTEGER,sectionId INTEGER,assetId INTEGER,stage TEXT,outcome TEXT,revision INTEGER,materialRound INTEGER,assignedById INTEGER,updatedAt TEXT);
+    CREATE TABLE ticket_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER,catalogItemId INTEGER,itemNameSnapshot TEXT,originalItemName TEXT,unitSnapshot TEXT,requestedQuantity INTEGER,usedQuantity INTEGER,requestedById INTEGER,warehouseId INTEGER,materialRound INTEGER);
+    CREATE TABLE ticket_material_supply_links(id INTEGER PRIMARY KEY,needId INTEGER,sourceKind TEXT,sourceId INTEGER,sourceNumber TEXT,linkedQuantity INTEGER,status TEXT);
+    CREATE TABLE ticket_material_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER,deliveryNumber TEXT,lotId INTEGER,inventoryTransactionId INTEGER,issuedQuantity INTEGER,receivedById INTEGER,usedQuantity INTEGER,returnedQuantity INTEGER);
+    CREATE TABLE ticket_material_return_links(id INTEGER PRIMARY KEY,deliveryLinkId INTEGER,sourceDeliveryDocumentId INTEGER,warehouseReturnId INTEGER,returnNumber TEXT,quantity INTEGER,actorId INTEGER);
+    CREATE TABLE ticket_material_actions(id INTEGER PRIMARY KEY AUTOINCREMENT,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT,createdAt TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE ticket_material_operations(operationKey TEXT PRIMARY KEY,assignmentId INTEGER,actorId INTEGER,fingerprint TEXT,resultJson TEXT);
     CREATE TABLE notifications(id INTEGER PRIMARY KEY AUTOINCREMENT,userId INTEGER,title TEXT,message TEXT,type TEXT,eventKey TEXT,relatedTicketId INTEGER);
     CREATE TABLE audit_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,userId INTEGER,action TEXT,entityType TEXT,entityId INTEGER,oldValues TEXT,newValues TEXT,ipAddress TEXT,userAgent TEXT);
     CREATE TABLE warehouses(id INTEGER PRIMARY KEY,nameAr TEXT,type TEXT,isActive INTEGER);
@@ -46,15 +46,13 @@ function fixture() {
     CREATE TABLE purchase_order_items(id INTEGER PRIMARY KEY,purchaseOrderId INTEGER,status TEXT,catalogItemId INTEGER,unit TEXT,quantity NUMERIC,receivedQuantity NUMERIC,receivedAt TEXT);
     CREATE TABLE delivery_documents(id INTEGER PRIMARY KEY,lotId INTEGER,deliveredToId INTEGER);
     INSERT INTO users VALUES(1,'المسؤول','maintenance_manager',1),(2,'المستودع','warehouse',1),(3,'الفني','technician',1),(4,'فني أجنبي','technician',1);
-    INSERT INTO maintenance_teams VALUES(21,'الفريق',22,1,1,1);
-    INSERT INTO maintenance_team_members VALUES(21,3,1,'2026-12-01',NULL,1);
-    INSERT INTO tickets VALUES(100,'sub_ticket','in_progress',NULL,'maintenance_report_department_general',1,1);
+    INSERT INTO tickets VALUES(100,'sub_ticket','in_progress',3,'maintenance_report_department_general',1,1,NULL,NULL);
     INSERT INTO ticket_items VALUES(101,100,'in_progress','maintenance_report_department_general',1);
-    INSERT INTO ticket_team_assignments VALUES(1,21,100,101,'MT-TEST-01','فحص',22,1,1,11,NULL,'waiting_material',NULL,3,1,1,NULL);
-    INSERT INTO ticket_team_material_needs VALUES(20,1,NULL,'مادة نصية','مادة نصية','قطعة',2,NULL,3,22,1);
-    INSERT INTO ticket_team_supply_links VALUES(30,20,'purchase',7,'PR-TEST',2,'pending');
+    INSERT INTO ticket_material_executions VALUES(1,100,101,'MT-TEST-01','فحص',10,1,1,11,NULL,'waiting_material',NULL,3,1,1,NULL);
+    INSERT INTO ticket_material_needs VALUES(20,1,NULL,'مادة نصية','مادة نصية','قطعة',2,NULL,3,10,1);
+    INSERT INTO ticket_material_supply_links VALUES(30,20,'purchase',7,'PR-TEST',2,'pending');
     INSERT INTO warehouses VALUES(10,'الرئيسي','main',1),(22,'الفريق','branch',1),(23,'أجنبي','branch',1);
-    INSERT INTO inventory VALUES(500,'مادة نصية','INV-MAIN',10,0,'قطعة','قطعة',0,NULL),(501,'مادة نصية','INV-TEAM',22,2,'قطعة','قطعة',0,NULL);
+    INSERT INTO inventory VALUES(500,'مادة نصية','INV-MAIN',10,0,'قطعة','قطعة',0,NULL),(501,'مادة نصية','INV-TEAM',10,2,'قطعة','قطعة',0,NULL);
     INSERT INTO purchase_orders VALUES(8,'PR-TEST','received',100,101);
     INSERT INTO purchase_order_items VALUES(7,8,'delivered_to_warehouse',NULL,'قطعة',2,2,'2026-12-06');
     INSERT INTO warehouse_receipts VALUES(40,8,'confirmed',1);
@@ -101,9 +99,9 @@ describe("direct material execution SQL adapter", () => {
     f.memory.exec(`UPDATE users SET role='it_member' WHERE id IN (3,4);
       UPDATE tickets SET assignedToId=3,maintenanceResponsibleDepartment='maintenance_report_department_it';
       UPDATE ticket_items SET responsibleDepartment='maintenance_report_department_it';
-      UPDATE ticket_team_assignments SET teamId=NULL,warehouseId=10;
-      UPDATE ticket_team_material_needs SET warehouseId=10;
-      DROP TABLE maintenance_team_members; DROP TABLE maintenance_teams;`);
+      UPDATE ticket_material_executions SET warehouseId=10;
+      UPDATE ticket_material_needs SET warehouseId=10;
+      `);
     return f;
   }
   it("loads current direct assignee and main warehouse without querying either team table", async () => {
@@ -120,6 +118,26 @@ describe("direct material execution SQL adapter", () => {
     f.memory.exec("UPDATE warehouses SET isActive=0 WHERE id=10");
     await expect(loadExecution(f.tx,1,warehouseActor,{},true)).rejects.toMatchObject({code:"CONFLICT"});
   });
+  it('allows active named GENERAL participants only through the exact converted task and parent', async () => {
+    const f=fixture();
+    f.memory.exec('UPDATE tickets SET sourceTaskId=9,parentTicketId=99; INSERT INTO ticket_tasks VALUES(9,99,100); INSERT INTO ticket_task_assignees VALUES(9,4);');
+    expect((await loadExecution(f.tx,1,{id:4,role:'technician',active:true},{},false)).assignments[0].directExecutorIds).toEqual([3,4]);
+    f.memory.exec('UPDATE ticket_tasks SET convertedTicketId=101');
+    await expect(loadExecution(f.tx,1,{id:4,role:'technician',active:true},{},false)).rejects.toMatchObject({code:'FORBIDDEN'});
+    f.memory.exec('UPDATE ticket_tasks SET convertedTicketId=100,ticketId=98');
+    await expect(loadExecution(f.tx,1,{id:4,role:'technician',active:true},{},false)).rejects.toMatchObject({code:'FORBIDDEN'});
+    f.memory.exec('UPDATE ticket_tasks SET ticketId=99; UPDATE users SET isActive=0 WHERE id=4');
+    await expect(loadExecution(f.tx,1,{id:4,role:'technician',active:true},{},false)).rejects.toMatchObject({code:'FORBIDDEN'});
+  });
+  it('issues from main to an active GENERAL task participant and rechecks their current role',async()=>{
+    const f=fixture();f.memory.exec('UPDATE tickets SET sourceTaskId=9,parentTicketId=99; INSERT INTO ticket_tasks VALUES(9,99,100); INSERT INTO ticket_task_assignees VALUES(9,4);');
+    await f.read();
+    f.memory.exec("UPDATE users SET role='branch_manager' WHERE id=4");
+    const service=new MaintenanceTeamTicketService(f.store);
+    await expect(service.issueByWarehouse(2,{assignmentId:1,expectedRevision:3,operationKey:'stale-participant'},20,4)).rejects.toThrow();
+    expect(f.writers.issue).not.toHaveBeenCalled();
+  });
+
 });
 
 describe("manual team purchase receipt after the same Lot moves to branch", () => {
@@ -128,23 +146,23 @@ describe("manual team purchase receipt after the same Lot moves to branch", () =
     expect(await f.proof()).toBe(2);
     const state = await f.read();
     expect(state.supplies[0].status).toBe("received");
-    expect(f.memory.prepare("SELECT status FROM ticket_team_supply_links WHERE id=30").get().status).toBe("pending");
-    expect(await f.gateway(state).stockChoices(22, "قطعة", "", 20)).toEqual([{ inventoryId: 501, name: "مادة نصية", code: "INV-TEAM", unit: "قطعة", available: 2 }]);
+    expect(f.memory.prepare("SELECT status FROM ticket_material_supply_links WHERE id=30").get().status).toBe("pending");
+    expect(await f.gateway(state).stockChoices(10, "قطعة", "", 20)).toEqual([{ inventoryId: 501, name: "مادة نصية", code: "INV-TEAM", unit: "قطعة", available: 2 }]);
   });
   it("verifies recovered received once, persists its revision/source, and retries without another receipt or action", async () => {
     const f = fixture(), service = new MaintenanceTeamTicketService(f.store);
     const command = { assignmentId: 1, expectedRevision: 3, operationKey: "verify-1" };
     expect(await service.receivePurchase(2, command, 30)).toEqual({ revision: 4 });
-    expect(f.memory.prepare("SELECT status FROM ticket_team_supply_links WHERE id=30").get().status).toBe("received");
+    expect(f.memory.prepare("SELECT status FROM ticket_material_supply_links WHERE id=30").get().status).toBe("received");
     expect(await service.receivePurchase(2, command, 30)).toEqual({ revision: 4 });
     expect(await service.receivePurchase(2, { ...command, expectedRevision: 4, operationKey: "verify-2" }, 30)).toEqual({ revision: 4 });
-    expect(f.memory.prepare("SELECT COUNT(*) AS n FROM ticket_team_actions WHERE kind='purchase_received'").get().n).toBe(1);
+    expect(f.memory.prepare("SELECT COUNT(*) AS n FROM ticket_material_actions WHERE kind='purchase_received'").get().n).toBe(1);
     expect(f.memory.prepare("SELECT COUNT(*) AS n FROM inventory_transactions").get().n).toBe(1);
   });
   it("keeps exact physical selection, consumption and return delegation after catalog is re-enabled", async () => {
     const f = fixture(); vi.stubEnv("CATALOG_ENABLED", "true");
     const state = await f.read(), gateway = f.gateway(state);
-    const deliveries = await gateway.issueNeed(20, { operationKey: "issue", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 22,
+    const deliveries = await gateway.issueNeed(20, { operationKey: "issue", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 10,
       inventoryId: 501, catalogItemId: null, quantity: 2, unit: "قطعة", receiverId: 3, location: { siteId: 1, sectionId: 11 } });
     expect(deliveries[0]).toMatchObject({ lotId: 60, quantity: 2, catalogItemId: null, inventoryTransactionId: 91 });
     state.deliveries.push({ ...deliveries[0], id: 50, needId: 20, used: 1, returned: 0 });
@@ -225,20 +243,20 @@ describe("manual team purchase receipt after the same Lot moves to branch", () =
   it("still refuses an unrelated same-unit branch Lot and a foreign recipient at final issue", async () => {
     const f = fixture(), state = await f.read();
     f.memory.exec("UPDATE inventory_lots SET purchaseOrderItemId=999 WHERE id=60");
-    await expect(f.gateway(state).issueNeed(20, { operationKey: "foreign-lot", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 22, inventoryId: 501, catalogItemId: null, quantity: 2, unit: "قطعة", receiverId: 3, location: { siteId: 1, sectionId: 11 } })).rejects.toThrow("دفعات طلب الشراء");
+    await expect(f.gateway(state).issueNeed(20, { operationKey: "foreign-lot", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 10, inventoryId: 501, catalogItemId: null, quantity: 2, unit: "قطعة", receiverId: 3, location: { siteId: 1, sectionId: 11 } })).rejects.toThrow("دفعات طلب الشراء");
     f.memory.exec("UPDATE inventory_lots SET purchaseOrderItemId=7 WHERE id=60");
-    await expect(f.gateway(state).issueNeed(20, { operationKey: "foreign-recipient", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 22, inventoryId: 501, catalogItemId: null, quantity: 2, unit: "قطعة", receiverId: 4, location: { siteId: 1, sectionId: 11 } })).rejects.toThrow("الاستلام متاح");
+    await expect(f.gateway(state).issueNeed(20, { operationKey: "foreign-recipient", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 10, inventoryId: 501, catalogItemId: null, quantity: 2, unit: "قطعة", receiverId: 4, location: { siteId: 1, sectionId: 11 } })).rejects.toThrow("الاستلام متاح");
     expect(f.writers.issue).not.toHaveBeenCalled();
   });
   it.each([
     "UPDATE inventory SET quantity=1 WHERE id=501",
     "UPDATE inventory_lot_balances SET quantity=1 WHERE inventoryId=501",
     "UPDATE inventory SET isFrozen=1 WHERE id=501",
-    "UPDATE warehouses SET isActive=0 WHERE id=22",
+    "UPDATE warehouses SET isActive=0 WHERE id=10",
     "UPDATE inventory_lots SET specificationStatus='pending'",
   ])("rechecks current stock/warehouse/specification after receipt recovery: %s", async change => {
     const f = fixture(), state = await f.read(); f.memory.exec(change);
-    await expect(f.gateway(state).issueNeed(20, { operationKey: "stale-stock", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 22,
+    await expect(f.gateway(state).issueNeed(20, { operationKey: "stale-stock", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 10,
       inventoryId: 501, catalogItemId: null, quantity: 2, unit: "قطعة", receiverId: 3, location: { siteId: 1, sectionId: 11 } })).rejects.toThrow();
     expect(f.writers.issue).not.toHaveBeenCalled();
   });
@@ -252,13 +270,13 @@ describe("manual team purchase receipt after the same Lot moves to branch", () =
     "UPDATE inventory SET warehouseId=23 WHERE id=500",
   ])("rechecks selected Lot receipt/PO provenance at final issue: %s", async change => {
     const f = fixture(), state = await f.read(); f.memory.exec(change);
-    await expect(f.gateway(state).issueNeed(20, { operationKey: "stale-provenance", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 22,
+    await expect(f.gateway(state).issueNeed(20, { operationKey: "stale-provenance", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 10,
       inventoryId: 501, catalogItemId: null, quantity: 2, unit: "قطعة", receiverId: 3, location: { siteId: 1, sectionId: 11 } })).rejects.toThrow("دفعات طلب الشراء");
     expect(f.writers.issue).not.toHaveBeenCalled();
   });
   it("rechecks a new emergency hold after receipt recovery before issuing physical stock", async () => {
     const f = fixture(), state = await f.read(); emergency.set(7, { approved: false });
-    await expect(f.gateway(state).issueNeed(20, { operationKey: "stale-emergency", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 22,
+    await expect(f.gateway(state).issueNeed(20, { operationKey: "stale-emergency", ticketId: 100, ticketNumber: "MT-TEST-01", warehouseId: 10,
       inventoryId: 501, catalogItemId: null, quantity: 2, unit: "قطعة", receiverId: 3, location: { siteId: 1, sectionId: 11 } })).rejects.toThrow();
     expect(f.writers.issue).not.toHaveBeenCalled();
   });

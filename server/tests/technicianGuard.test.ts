@@ -93,13 +93,13 @@ describe("Technician central API boundary", () => {
       expect(() => assertTechnicianRpc(identity(), "query", path, input)).toThrow();
     }
   });
-  it("allows only PMV2-linked creation and task attachment types", async () => {
+  it("rejects retired scheduled creation while retaining permitted task attachments", async () => {
     await expect(caller().tickets.create({})).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(caller().tickets.create({ pmv2TaskItemId: "11" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(caller().attachments.list({ entityType: "catalog_item", entityId: 11 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(calls.sideEffect).not.toHaveBeenCalled();
-    await caller().tickets.create({ pmv2TaskItemId: 11 });
-    expect(calls.sideEffect).toHaveBeenCalledOnce();
+    await expect(caller().tickets.create({ pmv2TaskItemId: 11 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(calls.sideEffect).not.toHaveBeenCalled();
   });
 });
 describe("Task translation scope", () => {
@@ -132,15 +132,19 @@ describe("Task translation scope", () => {
     expect(calls.sideEffect).not.toHaveBeenCalled();
   });
 });
-describe("Actual team execution stays scoped behind the central gate", () => {
+describe("Named execution stays scoped behind the central gate", () => {
   async function team() {
     const demo = createDemo();
-    await demo.service.assign(1, { ticketId: 1001, ticketItemId: 5001, ticketNumber: "SIM-MT-001", title: "عطل لوحة الإنارة", teamId: 21, responsibleManagerId: 1, location: { siteId: 1, sectionId: 11, assetId: 111 } });
+    await demo.store.transaction(async s => {
+      s.teams=[];s.memberships=[];
+      const t=s.tickets[0];Object.assign(t,{assignmentMode:'name',assignedToId:3,responsibleDepartment:'maintenance_report_department_general'});
+      s.assignments.push({id:1,ticketId:t.ticketId,ticketItemId:t.ticketItemId,ticketNumber:t.ticketNumber,title:t.title,location:t.location,teamId:0,directExecutorId:3,directExecutorIds:[3],warehouseId:10,responsibleManagerId:1,stage:'action_required',revision:0,materialRound:1,assignedById:1});
+    });
     const id = (await demo.store.read()).assignments[0].id;
     const app = router({ ticketTeamExecution: createTicketTeamExecutionRouter(() => demo.service) });
     return { demo, id, call: (userId: number) => app.createCaller({ user: identity("technician", userId), authenticatedUser: identity("technician", userId), req: {}, res: {} } as unknown as TrpcContext).ticketTeamExecution };
   }
-  it("keeps own-team execution and rejects a technician from another team", async () => {
+  it("keeps assigned execution and rejects an unrelated technician", async () => {
     const test = await team();
     await expect(test.call(3).details({ assignmentId: test.id })).resolves.toMatchObject({ assignments: [{ id: test.id }] });
     await expect(test.call(5).details({ assignmentId: test.id })).resolves.toMatchObject({ assignments: [] });

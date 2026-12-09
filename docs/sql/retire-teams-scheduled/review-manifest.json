@@ -1,0 +1,482 @@
+{
+  "database": "cmms",
+  "backupCapturedAt": "2026-12-09T18:50:00.340Z",
+  "backupSha256": "48ecafb9dc66403791fbeaaef1f700374494634c86c52fc5395b1b23a5a27522",
+  "newTables": {
+    "ticket_team_assignments": "ticket_material_executions",
+    "ticket_team_actions": "ticket_material_actions",
+    "ticket_team_material_needs": "ticket_material_needs",
+    "ticket_team_operations": "ticket_material_operations",
+    "ticket_team_supply_links": "ticket_material_supply_links",
+    "ticket_team_delivery_links": "ticket_material_delivery_links",
+    "ticket_team_return_links": "ticket_material_return_links"
+  },
+  "retiredTables": [
+    "pmv2_material_usages",
+    "pmv2_material_purchase_links",
+    "pmv2_request_reminders",
+    "pmv2_material_request_items",
+    "pmv2_visit_members",
+    "pmv2_task_ticket_links",
+    "pmv2_material_requests",
+    "pmv2_item_actions",
+    "pmv2_alert_deliveries",
+    "pmv2_visits",
+    "pmv2_task_items",
+    "ticket_team_return_links",
+    "pmv2_tasks",
+    "pmv2_simplified_plan_revisions",
+    "ticket_team_supply_links",
+    "ticket_team_delivery_links",
+    "pmv2_simplified_plans",
+    "pmv2_program_targets",
+    "ticket_team_operations",
+    "ticket_team_material_needs",
+    "ticket_team_actions",
+    "pmv2_unified_team_links",
+    "pmv2_team_members",
+    "pmv2_simplified_item_modes",
+    "pmv2_programs",
+    "pmv2_daily_report_reviews",
+    "ticket_team_assignments",
+    "pmv2_teams",
+    "pmv2_checklist_items",
+    "maintenance_team_members",
+    "pmv2_specialties",
+    "pmv2_sla_rules",
+    "pmv2_checklists",
+    "maintenance_teams"
+  ],
+  "retiredTableCount": 34,
+  "nonemptyRetiredTables": [],
+  "schemaDefinitionsToRemove": [
+    "pmv2MaterialPurchaseLinks",
+    "pmv2TaskTicketLinks",
+    "pmv2MaterialUsages",
+    "pmv2RequestReminders",
+    "pmv2SlaRules",
+    "pmv2AlertDeliveries",
+    "pmv2DailyReportReviews",
+    "pmv2Specialties",
+    "pmv2Teams",
+    "pmv2TeamMembers",
+    "pmv2Checklists",
+    "pmv2ChecklistItems",
+    "pmv2Programs",
+    "pmv2ProgramTargets",
+    "pmv2Tasks",
+    "pmv2TaskItems",
+    "pmv2Visits",
+    "pmv2VisitMembers",
+    "pmv2ItemActions",
+    "pmv2MaterialRequests",
+    "pmv2MaterialRequestItems"
+  ],
+  "sourceFileCount": 48,
+  "sourceFiles": [
+    {
+      "file": "server/maintenance-team-tickets/report-media.ts",
+      "tables": [
+        "ticket_team_assignments"
+      ]
+    },
+    {
+      "file": "server/maintenance-team-tickets/testing/assignment.node.tsx",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs"
+      ]
+    },
+    {
+      "file": "server/maintenance-team-tickets/warehouse-ticket-reader.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs"
+      ]
+    },
+    {
+      "file": "server/routers/achievement.router.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/routers/maintenance-teams/assignment.repository.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/routers/maintenance-teams/execution.guard.ts",
+      "tables": [
+        "ticket_team_assignments"
+      ]
+    },
+    {
+      "file": "server/routers/maintenance-teams/execution.repository.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_operations",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links",
+        "ticket_team_return_links"
+      ]
+    },
+    {
+      "file": "server/routers/maintenance-teams/execution.router.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs"
+      ]
+    },
+    {
+      "file": "server/routers/maintenance-teams/it-execution-list.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions"
+      ]
+    },
+    {
+      "file": "server/routers/reports/material-costs.router.ts",
+      "tables": [
+        "ticket_team_assignments"
+      ]
+    },
+    {
+      "file": "server/routers/tickets/it-team.router.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs"
+      ]
+    },
+    {
+      "file": "server/services/dashboard/overview.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links"
+      ]
+    },
+    {
+      "file": "server/services/external-route-review.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/services/improvement-ideas/execution.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links"
+      ]
+    },
+    {
+      "file": "server/services/inventory/issue-unit-request-conversion.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/services/inventory/linked-work.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/services/material-costs/context.ts",
+      "tables": [
+        "ticket_team_assignments"
+      ]
+    },
+    {
+      "file": "server/services/operational-issues/inventory-identity.ts",
+      "tables": [
+        "ticket_team_supply_links"
+      ]
+    },
+    {
+      "file": "server/services/warehouse-request-documents.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/services/your-work/operations-other.ts",
+      "tables": [
+        "ticket_team_assignments"
+      ]
+    },
+    {
+      "file": "server/services/your-work/operations-ticket-materials.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/services/your-work/operations-tickets.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions"
+      ]
+    },
+    {
+      "file": "server/tests/achievement.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/tests/dashboardReader.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_supply_links"
+      ]
+    },
+    {
+      "file": "server/tests/externalMaintenanceDelegateCore.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions"
+      ]
+    },
+    {
+      "file": "server/tests/externalPreparationPhoto.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs"
+      ]
+    },
+    {
+      "file": "server/tests/externalRouteReview.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions"
+      ]
+    },
+    {
+      "file": "server/tests/issueUnitRequestConversion.test.ts",
+      "tables": [
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/tests/itExecutionList.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions"
+      ]
+    },
+    {
+      "file": "server/tests/linkedWork.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/tests/operationalIssues.test.ts",
+      "tables": [
+        "ticket_team_material_needs",
+        "ticket_team_supply_links"
+      ]
+    },
+    {
+      "file": "server/tests/operationalOptionalCatalog.test.ts",
+      "tables": [
+        "ticket_team_supply_links"
+      ]
+    },
+    {
+      "file": "server/tests/operationalPrepared.test.ts",
+      "tables": [
+        "ticket_team_material_needs",
+        "ticket_team_supply_links"
+      ]
+    },
+    {
+      "file": "server/tests/teamManualPurchaseReceiptRecovery.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_operations",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links",
+        "ticket_team_return_links"
+      ]
+    },
+    {
+      "file": "server/tests/teamManualReturnQueue.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_operations",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links",
+        "ticket_team_return_links"
+      ]
+    },
+    {
+      "file": "server/tests/teamTicketReportMedia.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions"
+      ]
+    },
+    {
+      "file": "server/tests/ticketTeamList.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions"
+      ]
+    },
+    {
+      "file": "server/tests/warehouseMaterialTicket.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs"
+      ]
+    },
+    {
+      "file": "server/tests/warehouseRequestDocuments.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/tests/warehouseRequestMetaRead.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/tests/warehouseSeniorOversight.test.ts",
+      "tables": [
+        "ticket_team_actions",
+        "ticket_team_supply_links"
+      ]
+    },
+    {
+      "file": "server/tests/warehouseSeniorReturnDetails.test.tsx",
+      "tables": [
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/tests/warehouseTicketSearch.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_material_needs"
+      ]
+    },
+    {
+      "file": "server/tests/yourWorkOperations.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions"
+      ]
+    },
+    {
+      "file": "server/tests/yourWorkTicketMaterials.test.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "server/_core/db/external-maintenance.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions"
+      ]
+    },
+    {
+      "file": "tools/maintenance-team-tickets/execution.node.ts",
+      "tables": [
+        "ticket_team_assignments",
+        "ticket_team_actions",
+        "ticket_team_material_needs",
+        "ticket_team_operations",
+        "ticket_team_supply_links",
+        "ticket_team_delivery_links"
+      ]
+    },
+    {
+      "file": "tools/maintenance-team-tickets/warehouse-flow.node.ts",
+      "tables": [
+        "ticket_team_actions",
+        "ticket_team_supply_links"
+      ]
+    }
+  ],
+  "executed": false,
+  "execution": {
+    "expand": {
+      "completedAt": "2026-12-09T19:38:08.194Z",
+      "phase": "expand",
+      "created": [
+        "ticket_material_executions",
+        "ticket_material_actions",
+        "ticket_material_needs",
+        "ticket_material_operations",
+        "ticket_material_delivery_links",
+        "ticket_material_supply_links",
+        "ticket_material_return_links"
+      ],
+      "oldTablesUntouched": true,
+      "users": 160,
+      "backup": "output/retirement-expand/cmms-before-expand-2026-12-09.json.gz",
+      "backupSha256": "8935a0aea84e723aad4af2721488d57b235a66487c29ed8f087fb9f3ef3261c2"
+    },
+    "contractApplied": false
+  }
+}

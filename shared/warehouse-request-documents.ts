@@ -1,4 +1,4 @@
-export const WAREHOUSE_DOCUMENT_SOURCES = ["pmv2", "tickets", "operational"] as const;
+export const WAREHOUSE_DOCUMENT_SOURCES = ["tickets", "operational"] as const;
 export type WarehouseDocumentSource = typeof WAREHOUSE_DOCUMENT_SOURCES[number];
 export type WarehouseRequestDocumentKind = "delivery" | "warehouse_issue" | "return";
 export type WarehouseRequestDocumentRow = {

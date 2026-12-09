@@ -85,8 +85,6 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { icon: LayoutDashboard, labelKey: "nav.dashboard", path: "/", roles: ["owner", "admin"] },
       { icon: Bell, labelKey: "nav.notifications", path: "/notifications" },
-      { icon: ClipboardList, labelKey: "nav.pmv2MyTasks", path: "/scheduled-maintenance/my-tasks",
-        roles: ["technician","it_manager","it_member","owner","admin","maintenance_manager","general_maintenance_manager"] },
       { icon: ShoppingBag, labelKey: "nav.myItems", path: "/my-items", roles: ["delegate", "delegate_manager","owner","admin"] },
     ],
   },
@@ -121,12 +119,7 @@ const NAV_SECTIONS: NavSection[] = [
     icon: CalendarClock,
     roles: ["technician","it_manager","it_member","warehouse","maintenance_manager","general_maintenance_manager","senior_management","owner","admin"],
     items: [
-      { icon: CalendarClock, labelKey: "nav.scheduledMaintenance", path: "/scheduled-maintenance",
-        roles: ["maintenance_manager","general_maintenance_manager","owner","admin"] },
-      { icon: Warehouse, labelKey: "nav.pmv2WarehouseRequests", path: "/scheduled-maintenance/warehouse-requests",
-        roles: ["warehouse","senior_management","owner","admin"] },
-      { icon: FileText, labelKey: "nav.pmv2MaintenanceReports", path: "/scheduled-maintenance/reports",
-        roles: ["maintenance_manager","general_maintenance_manager","owner","admin"] },
+      { icon: Warehouse, labelKey: "nav.warehouseRequests", path: "/warehouse/requests", roles: ["warehouse","senior_management","owner","admin"] },
       { icon: Wrench, labelKey: "nav.externalMaintenance", path: "/external-maintenance",
         roles: ["warehouse","senior_management","owner","admin"] },
     ],
@@ -190,8 +183,6 @@ const NAV_SECTIONS: NavSection[] = [
       // Phase 5: Legacy external technicians page hidden from sidebar (infrastructure preserved, route still accessible via direct URL)
       // { icon: UserCog, labelKey: "nav.technicians", path: "/technicians", roles: ["owner","admin","maintenance_manager","supervisor"] },
       { icon: HardDrive, labelKey: "nav.assets",        path: "/assets",
-        roles: ["owner","admin","maintenance_manager","general_maintenance_manager"] },
-      { icon: UserCog, labelKey: "nav.maintenanceTeams", path: "/maintenance-teams",
         roles: ["owner","admin","maintenance_manager","general_maintenance_manager"] },
       { icon: Tag,       labelKey: "nav.purchaseCategories", path: "/center-categories",
         roles: ["owner","admin","maintenance_manager","general_maintenance_manager"] },
@@ -612,11 +603,11 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
   useEffect(() => {
     if (authLoading || modeLoading || canAccessCurrentPath) return;
     const fallback = role === "technician"
-      ? "/scheduled-maintenance/my-tasks"
+      ? "/maintenance-team-tickets"
       : role === "gate_security" ? "/gate-security"
       : isDelegateRole(role) ? "/purchase-orders"
       : role === "warehouse" && location.startsWith("/scheduled-maintenance")
-        ? "/scheduled-maintenance/warehouse-requests"
+        ? "/warehouse/requests"
         : isBusinessGuardedRole(role) ? businessHomePath(role)
         : "/tickets";
     setLocation(fallback);

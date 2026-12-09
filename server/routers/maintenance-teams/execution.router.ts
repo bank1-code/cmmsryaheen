@@ -491,9 +491,9 @@ export function createTicketTeamExecutionRouter(
                 INNER JOIN inventory_lots l ON l.id=b.lotId
                 WHERE v.warehouseId=${assignment.warehouseId} AND COALESCE(v.isFrozen,0)=0 AND v.quantity>0 AND b.quantity>0
                 GROUP BY v.linkedItemId) teamStock ON teamStock.linkedItemId=c.id
-              LEFT JOIN (SELECT DISTINCT n.catalogItemId FROM ticket_team_material_needs n
-                INNER JOIN ticket_team_assignments a ON a.id=n.assignmentId
-                WHERE a.teamId=${assignment.teamId} OR (a.siteId=${assignment.location.siteId} AND a.sectionId=${assignment.location.sectionId}
+              LEFT JOIN (SELECT DISTINCT n.catalogItemId FROM ticket_material_needs n
+                INNER JOIN ticket_material_executions a ON a.id=n.assignmentId
+                WHERE a.ticketId=${assignment.ticketId} OR (a.siteId=${assignment.location.siteId} AND a.sectionId=${assignment.location.sectionId}
                   AND a.assetId <=> ${assignment.location.assetId ?? null})) history ON history.catalogItemId=c.id
               WHERE c.isActive=1 AND (c.nameAr LIKE ${term} OR c.nameEn LIKE ${term} OR c.code LIKE ${term})
                 AND NOT EXISTS (SELECT 1 FROM catalog_units u WHERE u.isActive=0 AND (u.nameAr=c.unit OR u.nameEn=c.unit))

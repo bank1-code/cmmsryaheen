@@ -34,7 +34,7 @@ type FileEntry = {
   uploadError?: TicketFileUploadError;
 };
 
-export default function CreateTicket({ linkedPmv2ItemId, onCreated, onCancel, onSavingChange }: { params?: unknown; linkedPmv2ItemId?: number; onCreated?: (ticketId: number) => void; onCancel?: () => void; onSavingChange?: (busy: boolean) => void } = {}) {
+export default function CreateTicket({ onCreated, onCancel, onSavingChange }: { params?: unknown; onCreated?: (ticketId: number) => void; onCancel?: () => void; onSavingChange?: (busy: boolean) => void } = {}) {
   const { t: tr } = useLanguage();
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -53,17 +53,6 @@ export default function CreateTicket({ linkedPmv2ItemId, onCreated, onCancel, on
   const { data: directoryAssets } = trpc.assets.list.useQuery(
     form.sectionId ? { sectionId: Number(form.sectionId) } : {},
     { enabled: !!user && !restrictedTechnician },
-  );
-  const pmv2TaskItemId = (() => {
-    if (linkedPmv2ItemId != null) return linkedPmv2ItemId;
-    const value = new URLSearchParams(search).get("pmv2TaskItemId");
-    const parsed = value ? Number(value) : NaN;
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-  })();
-
-  const pmv2ContextQuery = trpc.pmv2.technician.ticketHandoffContext.useQuery(
-    { taskItemId: pmv2TaskItemId ?? 0 },
-    { enabled: pmv2TaskItemId != null },
   );
   // Pre-fill form from URL params (e.g. from NFC scan, or من فكرة تحسين معتمدة)
   useEffect(() => {
@@ -87,23 +76,6 @@ export default function CreateTicket({ linkedPmv2ItemId, onCreated, onCancel, on
     }
   }, [search]);
 
-  // PM V2 source context is authoritative for the maintenance target. The ticket
-  // remains a normal Ticket; only the source link is added during create.
-  useEffect(() => {
-    const context = pmv2ContextQuery.data;
-    if (!context) return;
-    setForm(prev => ({
-      ...prev,
-      title: prev.title.trim() ? prev.title : `PM V2 - ${context.itemTitle}`,
-      description: prev.description.trim()
-        ? prev.description
-        : (context.ticketDescription?.trim() ?? ""),
-      siteId: String(context.siteId),
-      sectionId: context.sectionId != null ? String(context.sectionId) : prev.sectionId,
-      assetId: context.assetId != null ? String(context.assetId) : prev.assetId,
-    }));
-  }, [pmv2ContextQuery.data]);
-
   // معرّف فكرة التحسين الأصلية لو هذا البلاغ نتيجة تحويل فكرة معتمدة
   const fromIdeaId = (() => {
     const v = new URLSearchParams(search).get("fromIdeaId");
@@ -116,16 +88,9 @@ export default function CreateTicket({ linkedPmv2ItemId, onCreated, onCancel, on
     undefined,
     { enabled: !!user && !restrictedTechnician }
   );
-  const sites = restrictedTechnician ? pmv2ContextQuery.data?.references?.sites : directorySites;
-  // PMV2 references are already scoped by the server and omit siteId.
-  const sections = restrictedTechnician
-    ? pmv2ContextQuery.data?.references?.sections
-    : directorySections?.filter(section => Number(section.siteId) === Number(form.siteId));
-  const assets = restrictedTechnician
-    ? pmv2ContextQuery.data?.references?.assets.filter(asset => !form.sectionId || Number(asset.sectionId) === Number(form.sectionId))
-    : form.sectionId
-      ? directoryAssets?.filter(asset => Number(asset.sectionId) === Number(form.sectionId))
-      : [];
+  const sites = directorySites;
+  const sections = directorySections?.filter(section => Number(section.siteId) === Number(form.siteId));
+  const assets = form.sectionId ? directoryAssets?.filter(asset => Number(asset.sectionId) === Number(form.sectionId)) : [];
   const referenceOptions = (records: any[] | undefined): ReferenceOption[] => (records || []).map(record => {
     const label = getLocalizedName(record, language);
     return {
@@ -135,7 +100,7 @@ export default function CreateTicket({ linkedPmv2ItemId, onCreated, onCancel, on
         .filter(Boolean).join(" "),
     };
   });
-  const centerCategories = restrictedTechnician ? pmv2ContextQuery.data?.references?.categories ?? [] : directoryCategories;
+  const centerCategories = directoryCategories;
   const [fileEntries, setFileEntries] = useState<FileEntry[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isRecorderOpen, setIsRecorderOpen] = useState(false);
@@ -157,7 +122,7 @@ export default function CreateTicket({ linkedPmv2ItemId, onCreated, onCancel, on
 
   const createMut = trpc.tickets.create.useMutation({
     onSuccess: (data) => {
-      toast.success(pmv2TaskItemId ? `${t.workflow.ticket.pmv2TicketCreated}: ${data.ticketNumber}` : `${t.tickets.createNew} ${data.ticketNumber}`);
+      toast.success(`${t.tickets.createNew} ${data.ticketNumber}`);
       if (onCreated) onCreated(data.id!);
       else setLocation(`/tickets/${data.id}`);
     },
@@ -304,10 +269,6 @@ if (f.size > maxSize) {
     // At least one successfully uploaded image is required before a ticket can be created.
     const freshBeforePhotoUrl = fileEntries.find(e => e.status === "done" && e.url && e.file.type.startsWith("image/"))?.url || "";
     if (!freshBeforePhotoUrl) { toast.error(t.workflow.ticket.ticketPhotoRequired); return; }
-    if (pmv2TaskItemId && pmv2ContextQuery.data?.hasActiveTicket) {
-      toast.error(`${t.workflow.pmv2.activeTicketExists}: ${pmv2ContextQuery.data.linkedTicket?.ticketNumber ?? ""}`);
-      return;
-    }
     createMut.mutate({
       ...form,
       beforePhotoUrl: freshBeforePhotoUrl,
@@ -322,7 +283,6 @@ if (f.size > maxSize) {
       siteId: form.siteId ? parseInt(form.siteId) : undefined,
       sectionId: form.sectionId ? parseInt(form.sectionId) : undefined,
       assetId: form.assetId ? parseInt(form.assetId) : undefined,
-      pmv2TaskItemId,
       fromIdeaId,
     });
   };
@@ -347,32 +307,7 @@ if (f.size > maxSize) {
         <h1 className="text-xl font-bold">{t.tickets.createNew}</h1>
       </div>
 
-      {pmv2TaskItemId && (
-        <Card className="border-blue-200 bg-blue-50/40">
-          <CardContent className="p-4 space-y-2">
-            <div className="flex items-center gap-2 font-medium">
-              <FileText className="h-4 w-4" />
-              {t.workflow.pmv2.linkedTicketTitle}
-            </div>
-            {pmv2ContextQuery.isLoading && <p className="text-sm text-muted-foreground">{t.workflow.pmv2.loadingReference}</p>}
-            {pmv2ContextQuery.error && <p className="text-sm text-destructive">{localizeApiError(pmv2ContextQuery.error.message)}</p>}
-            {pmv2ContextQuery.data && (
-              <div className="space-y-1 text-sm">
-                <p>{t.workflow.pmv2.taskLabel}: <span className="font-mono" dir="ltr">{pmv2ContextQuery.data.taskNumber}</span></p>
-                <p>{t.workflow.pmv2.itemLabel}: {pmv2ContextQuery.data.itemTitle}</p>
-                {pmv2ContextQuery.data.hasActiveTicket && pmv2ContextQuery.data.linkedTicket && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="text-amber-700">{t.workflow.pmv2.activeTicketExists}: <span dir="ltr">{pmv2ContextQuery.data.linkedTicket.ticketNumber}</span></span>
-                    <Button type="button" size="sm" variant="outline" onClick={() => onCreated ? onCreated(pmv2ContextQuery.data!.linkedTicket!.id) : setLocation(`/tickets/${pmv2ContextQuery.data!.linkedTicket!.id}`)}>
-                      {t.workflow.pmv2.openTicket}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
+
 
       <Card>
         <CardContent className="p-6 space-y-5">
@@ -416,7 +351,7 @@ if (f.size > maxSize) {
           <div className="space-y-2">
             <Label>{t.tickets.site} *</Label>
             <ReferenceSearchSelect options={referenceOptions(sites)} value={form.siteId}
-              disabled={restrictedTechnician && !!pmv2ContextQuery.data?.siteId}
+
               onValueChange={v => setForm(f => ({ ...f, siteId: v, sectionId: "", assetId: "" }))}
               placeholder={t.workflow.ticket.chooseSite} searchPlaceholder={t.common.searchPlaceholder}
               emptyText={t.common.noData} />
@@ -427,7 +362,7 @@ if (f.size > maxSize) {
             <div className="space-y-2">
               <Label>{t.tickets.section} *</Label>
               <ReferenceSearchSelect options={referenceOptions(sections)} value={form.sectionId}
-                disabled={restrictedTechnician && pmv2ContextQuery.data?.sectionId != null}
+
                 onValueChange={v => setForm(f => ({ ...f, sectionId: v, assetId: "" }))}
                 placeholder={t.workflow.ticket.chooseSection} searchPlaceholder={t.common.searchPlaceholder}
                 emptyText={!restrictedTechnician && sectionsLoading ? t.common.loading : t.common.noData} />
@@ -439,7 +374,7 @@ if (f.size > maxSize) {
           <div className="space-y-2">
             <Label>{t.assets.title}</Label>
             <ReferenceSearchSelect options={referenceOptions(assets)} value={form.assetId}
-              disabled={!form.sectionId || (restrictedTechnician && pmv2ContextQuery.data?.assetId != null)}
+              disabled={!form.sectionId}
               onValueChange={v => setForm(f => ({ ...f, assetId: v }))}
               placeholder={t.assets.title} searchPlaceholder={t.common.searchPlaceholder}
               emptyText={t.common.noData} />
@@ -616,7 +551,7 @@ if (f.size > maxSize) {
           </div>
 
           {/* Submit */}
-          <Button onClick={handleSubmit} disabled={createMut.isPending || uploadingCount > 0 || Boolean(pmv2TaskItemId && (pmv2ContextQuery.isLoading || pmv2ContextQuery.error || pmv2ContextQuery.data?.hasActiveTicket))} className="w-full" size="lg">
+          <Button onClick={handleSubmit} disabled={createMut.isPending || uploadingCount > 0} className="w-full" size="lg">
             {createMut.isPending
               ? <Loader2 className="w-4 h-4 animate-spin ml-2" />
               : uploadingCount > 0

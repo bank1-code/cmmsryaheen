@@ -20,19 +20,19 @@ const actor = { id: 37, role: "senior_management", active: true };
 function fixture(count = 1, converted = false) {
   const memory = new DatabaseSync(":memory:");
   memory.exec(`
-    CREATE TABLE ticket_team_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER);
-    CREATE TABLE ticket_team_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER,deliveryNumber TEXT,lotId INTEGER,issuedQuantity INTEGER,receivedById INTEGER,usedQuantity INTEGER,returnedQuantity INTEGER);
+    CREATE TABLE ticket_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER);
+    CREATE TABLE ticket_material_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER,deliveryNumber TEXT,lotId INTEGER,issuedQuantity INTEGER,receivedById INTEGER,usedQuantity INTEGER,returnedQuantity INTEGER);
     CREATE TABLE delivery_documents(id INTEGER PRIMARY KEY,unit TEXT,itemName TEXT);
     CREATE TABLE inventory_lots(id INTEGER PRIMARY KEY,lotCode TEXT);
     CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT);
     INSERT INTO users VALUES(50,'Actual recipient');
-    INSERT INTO ticket_team_material_needs VALUES(999999,999);
-    INSERT INTO ticket_team_delivery_links VALUES(999999,999999,999999,'FOREIGN-DELIVERY',999999,100,50,0,0);
+    INSERT INTO ticket_material_needs VALUES(999999,999);
+    INSERT INTO ticket_material_delivery_links VALUES(999999,999999,999999,'FOREIGN-DELIVERY',999999,100,50,0,0);
     INSERT INTO delivery_documents VALUES(999999,'FOREIGN-UNIT','FOREIGN-MATERIAL');
   `);
   const needs = Array.from({ length: count }, (_, index) => ({ id: index + 1, assignmentId: 1, itemNameSnapshot: "Requested material", unitSnapshot: "piece", requestedQuantity: converted ? 10 : 5, usedQuantity: converted ? null : 3, issued: converted ? 1 : 5, returned: converted ? 0 : 1, available: 4, currentRound: 1, materialRound: 1 }));
-  const insertNeed = memory.prepare("INSERT INTO ticket_team_material_needs VALUES(?,1)");
-  const insertDelivery = memory.prepare("INSERT INTO ticket_team_delivery_links VALUES(?,?,?, ?, ?, ?,50,?,?)");
+  const insertNeed = memory.prepare("INSERT INTO ticket_material_needs VALUES(?,1)");
+  const insertDelivery = memory.prepare("INSERT INTO ticket_material_delivery_links VALUES(?,?,?, ?, ?, ?,50,?,?)");
   const insertDocument = memory.prepare("INSERT INTO delivery_documents VALUES(?,?,?)");
   const insertLot = memory.prepare("INSERT INTO inventory_lots VALUES(?,?)");
   for (const need of needs) {
@@ -48,8 +48,8 @@ function fixture(count = 1, converted = false) {
     if (query.sql.includes("SELECT n.id,n.assignmentId")) return [needs];
     if (query.sql.includes("doc.unit AS documentUnit")) return [memory.prepare(query.sql).all(...query.params)];
     if (query.sql.includes("SELECT id,needId,issuedQuantity")) return [[{ id: 1, needId: 1, issuedQuantity: 1, returnedQuantity: 0, usedQuantity: 0 }]];
-    if (query.sql.includes("FROM ticket_team_actions")) return [converted ? [{ assignmentId: 1, kind: "material_resolved", revision: 1, note: JSON.stringify({ approvedStockUnit: { needId: 1, unit: "piece", fromUnit: "box", factor: 10, priorIssued: 1, priorReturned: 0, deliveryIds: [1] } }) }] : []];
-    if (query.sql.includes("FROM ticket_team_supply_links")) return [[]];
+    if (query.sql.includes("FROM ticket_material_actions")) return [converted ? [{ assignmentId: 1, kind: "material_resolved", revision: 1, note: JSON.stringify({ approvedStockUnit: { needId: 1, unit: "piece", fromUnit: "box", factor: 10, priorIssued: 1, priorReturned: 0, deliveryIds: [1] } }) }] : []];
+    if (query.sql.includes("FROM ticket_material_supply_links")) return [[]];
     throw Error(`Unexpected query: ${query.sql}`);
   } } as any;
   const repository = new SqlTicketTeamAssignmentRepository(async () => ({ db, tickets: {} as any }));

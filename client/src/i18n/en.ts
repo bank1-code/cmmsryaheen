@@ -9,6 +9,7 @@ const en: TranslationKeys = {
   logout: "Sign Out",
 
   nav: {
+    warehouseRequests: "Warehouse material requests",
     achievement: "Achievement",
     dashboard: "Dashboard",
     tickets: "Tickets",

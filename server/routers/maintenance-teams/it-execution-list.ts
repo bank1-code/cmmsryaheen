@@ -91,7 +91,7 @@ export async function loadItExecutionList(db: Database, actor: TeamManagementAct
   const [statusHistory, materials, externalJobs] = await Promise.all([
     readScopeChunks(candidateIds, chunk => rows(db, sql`SELECT ticketId,notes FROM ticket_status_history
       WHERE ticketId IN (${ids(chunk)}) ORDER BY ticketId,createdAt DESC,id DESC`)),
-    readScopeChunks(candidateIds, chunk => rows(db, sql`SELECT a.ticketId,a.id,a.stage FROM ticket_team_assignments a
+    readScopeChunks(candidateIds, chunk => rows(db, sql`SELECT a.ticketId,a.id,a.stage FROM ticket_material_executions a
       INNER JOIN ticket_items mi ON mi.id=a.ticketItemId AND mi.ticketId=a.ticketId
       WHERE a.ticketId IN (${ids(chunk)}) AND mi.responsibleDepartment='maintenance_report_department_it'
       ORDER BY a.ticketId,a.id`)),
@@ -114,7 +114,7 @@ export async function loadItExecutionList(db: Database, actor: TeamManagementAct
     row.externalStatus = jobByTicket.get(ticketId)?.status;
   }
   const materialIds = candidates.flatMap(row => row.materialId == null ? [] : [Number(row.materialId)]);
-  const actions = await readScopeChunks(materialIds, chunk => rows(db, sql`SELECT id,assignmentId,actorId,kind,note,revision,operationKey,createdAt FROM ticket_team_actions
+  const actions = await readScopeChunks(materialIds, chunk => rows(db, sql`SELECT id,assignmentId,actorId,kind,note,revision,operationKey,createdAt FROM ticket_material_actions
     WHERE assignmentId IN (${ids(chunk)}) AND kind IN ('execution_protocol','execution_started','execution_resumed','execution_joined','visit_ended','ok','fixed','blocked','external','materials_started','needs_material','return_to_team','external_handover','approve_result') ORDER BY assignmentId,revision`));
   const byAssignment = groupReadRows(actions, action => Number(action.assignmentId));
   const states = new Map<number, ItExecutionListState>(candidates.map(row => {

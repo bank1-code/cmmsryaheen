@@ -11,12 +11,10 @@ let f: ReturnType<typeof purchaseSpecificationsDatabase>;
 let service: ReturnType<typeof createWarehouseRequestDocumentService>;
 const actor = { id: 1, role: "warehouse", isActive: 1 };
 const readDocument = vi.fn(), incrementPrint = vi.fn();
-const page = (source: "tickets" | "pmv2" | "operational", extra = {}) => service.page(actor, { source, search: "", sort: "newest", page: 1, pageSize: 20, ...extra });
+const page = (source: "tickets" | "operational", extra = {}) => service.page(actor, { source, search: "", sort: "newest", page: 1, pageSize: 20, ...extra });
 beforeEach(() => {
   f = purchaseSpecificationsDatabase();
   for (const table of [schema.deliveryDocuments, schema.returnDocuments, schema.materialExecutionCostContexts,
-    schema.pmv2Tasks, schema.pmv2TaskItems, schema.pmv2ItemActions, schema.pmv2MaterialUsages,
-    schema.pmv2MaterialRequests, schema.pmv2MaterialRequestItems,
     schema.warehouseIssueBatches, schema.warehouseIssueBatchItems, schema.tickets]) {
     const name = getTableName(table), existing = f.memory.prepare(`PRAGMA table_info(${name})`).all() as any[];
     const columns = Object.values(getTableColumns(table)) as any[];
@@ -29,9 +27,9 @@ beforeEach(() => {
     CREATE TABLE operational_issue_orders(id INTEGER PRIMARY KEY,orderNumber TEXT,reason TEXT);
     CREATE TABLE operational_issue_items(id INTEGER PRIMARY KEY,orderId INTEGER);
     CREATE TABLE operational_issue_deliveries(id INTEGER PRIMARY KEY,orderItemId INTEGER,deliveryDocumentId INTEGER);
-    CREATE TABLE ticket_team_assignments(id INTEGER PRIMARY KEY,ticketId INTEGER);
-    CREATE TABLE ticket_team_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER);
-    CREATE TABLE ticket_team_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER);
+    CREATE TABLE ticket_material_executions(id INTEGER PRIMARY KEY,ticketId INTEGER);
+    CREATE TABLE ticket_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER);
+    CREATE TABLE ticket_material_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER);
   `);
   f.memory.function("CONCAT_WS", { varargs: true }, (separator: string, ...args: any[]) => args.filter(x => x != null).join(separator));
   f.memory.function("LOCATE", (term: string, text: string) => text.indexOf(term) + 1);
@@ -48,20 +46,17 @@ beforeEach(() => {
   f.insert("operational_issue_deliveries", { id: 2, orderItemId: 2, deliveryDocumentId: 500 });
   f.insert("tickets", { id: 2, ticketNumber: "MT-672", title: "إنارة الممر" });
   f.memory.exec("UPDATE delivery_documents SET ticketId=2 WHERE id=200");
-  f.insert("ticket_team_assignments", { id: 2, ticketId: 2 });
-  f.insert("ticket_team_material_needs", { id: 2, assignmentId: 2 });
-  f.insert("ticket_team_delivery_links", { id: 2, needId: 2, deliveryDocumentId: 200 });
-  f.insert("pmv2_tasks", { id: 3, taskNumber: "PM-672" });
-  f.insert("pmv2_task_items", { id: 3, taskId: 3, titleSnapshot: "فحص الإنارة" });
-  f.insert("pmv2_item_actions", { id: 1, taskItemId: 3, action: "material_issue_linked", note: JSON.stringify({ deliveryDocumentId: 300 }) });
-  f.insert("pmv2_item_actions", { id: 2, taskItemId: 3, action: "material_issue_linked", note: "bad historical note" });
-  f.insert("pmv2_material_usages", { id: 1, taskItemId: 3, deliveryDocumentId: 300 });
-  f.insert("material_execution_cost_contexts", { inventoryTransactionId: 300, executionSource: "pmv2", executionId: 3, executionItemId: 3 });
+  f.insert("ticket_material_executions", { id: 2, ticketId: 2 });
+  f.insert("ticket_material_needs", { id: 2, assignmentId: 2 });
+  f.insert("ticket_material_delivery_links", { id: 2, needId: 2, deliveryDocumentId: 200 });
   f.insert("warehouse_returns", { id: 6, sourceDeliveryDocumentId: 100 });
+  f.insert("operational_issue_orders",{id:3,orderNumber:'OPR-OTHER',reason:'Other source'});
+  f.insert("operational_issue_items",{id:3,orderId:3});
+  f.insert("operational_issue_deliveries",{id:3,orderItemId:3,deliveryDocumentId:300});
   f.insert("return_documents", { id: 6, returnId: 6, returnNumber: "RTN-6", itemName: "مصباح", returnedQuantity: 1, returnedByName: "فني", recipientName: "أمين", createdAt: "2026-11-06" });
   f.insert("warehouse_issue_batches", { id: 7, issueNumber: "WIS-7", itemsCount: 2, warehouseName: "الرئيسي", deliveredToName: "فني", issuedByName: "أمين", createdAt: "2026-11-07" });
   f.insert("warehouse_issue_batch_items", { id: 1, batchId: 7, deliveryDocumentId: 200, itemName: "مصباح", referenceType: "ticket" });
-  f.insert("warehouse_issue_batch_items", { id: 2, batchId: 7, deliveryDocumentId: 300, itemName: "سلك", referenceType: "pmv2" });
+  f.insert("warehouse_issue_batch_items", { id: 2, batchId: 7, deliveryDocumentId: 300, itemName: "سلك", referenceType: "operational" });
   readDocument.mockReset().mockResolvedValue({ deliveryNumber: "DLV-100" }); incrementPrint.mockReset().mockResolvedValue(1);
   service = createWarehouseRequestDocumentService({ database: async () => f.db, readDocument, incrementPrint });
 });
@@ -69,16 +64,9 @@ afterEach(() => f.close());
 
 describe("existing warehouse documents grouped by actual issue source", () => {
   it("deduplicates modern, action and usage references and keeps source lists independent", async () => {
-    expect((await page("operational")).rows.map(x => x.number)).toEqual(["RTN-6", "DLV-100"]);
+    expect((await page("operational")).rows.map(x => x.number)).toEqual(["WIS-7", "RTN-6", "DLV-300", "DLV-100"]);
     expect((await page("tickets")).rows.map(x => x.number)).toEqual(["WIS-7", "DLV-200"]);
-    expect((await page("pmv2")).rows.map(x => x.number)).toEqual(["WIS-7", "DLV-300"]);
-    expect((await page("pmv2")).rows.find(x => x.kind === "warehouse_issue")?.mixedSources).toBe(1);
-    expect((await page("pmv2")).rows.find(x => x.kind === "delivery")).toMatchObject({ referenceNumber: "PM-672", warehouseName: "المخزن الرئيسي", lotCode: "LOT-1" });
     expect((await page("operational")).rows.some(x => x.id === 400 || x.id === 500)).toBe(false);
-  });
-  it("includes PMV2 before any consumption is declared, including a pending link", async () => {
-    f.memory.exec("DELETE FROM pmv2_material_usages; DELETE FROM material_execution_cost_contexts; UPDATE pmv2_item_actions SET action='material_issue_link_pending' WHERE id=1");
-    expect((await page("pmv2")).rows.some(x => x.number === "DLV-300")).toBe(true);
   });
   it("searches references, text, recipient and Arabic digits before pagination and supports oldest", async () => {
     expect((await page("tickets", { search: "٦٧٢", pageSize: 1 })).total).toBe(2);
@@ -90,8 +78,7 @@ describe("existing warehouse documents grouped by actual issue source", () => {
   });
   it("denies foreign source IDs, missing parents and incomplete aggregate members", async () => {
     await expect(service.detail(actor, { source: "tickets", kind: "delivery", id: 100 })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    f.memory.exec("DELETE FROM pmv2_tasks WHERE id=3");
-    expect((await page("pmv2")).total).toBe(0);
+    f.memory.exec("DELETE FROM operational_issue_orders WHERE id=3");
     f.memory.exec("DELETE FROM delivery_documents WHERE id=300");
     expect((await page("tickets")).rows.map(x => x.number)).toEqual(["DLV-200"]);
     expect(readDocument).not.toHaveBeenCalled();
@@ -124,7 +111,7 @@ describe("existing warehouse documents grouped by actual issue source", () => {
   it("gives senior management source-scoped reads with bounded list queries and fresh download authorization", async () => {
     f.memory.exec("UPDATE users SET role='senior_management' WHERE id=1");
     const senior = { ...actor, role: "senior_management" };
-    for (const [source, expected] of [["operational", "DLV-100"], ["tickets", "DLV-200"], ["pmv2", "DLV-300"]] as const) {
+    for (const [source, expected] of [["operational", "DLV-100"], ["tickets", "DLV-200"]] as const) {
       f.queries.length = 0;
       const result = await service.page(senior, { source, search: "", sort: "newest", page: 1, pageSize: 20 });
       expect(result.rows.map(row => row.number)).toContain(expected);
@@ -145,12 +132,12 @@ describe("existing warehouse documents grouped by actual issue source", () => {
     const caller = api.createCaller({ user: { ...actor, role }, req: {}, res: {} } as any);
     const input = { source: "operational" as const, search: "", sort: "newest" as const, page: 1, pageSize: 20 };
     if (["warehouse", "owner", "admin"].includes(role)) {
-      await expect(caller.warehouseRequestDocuments.list(input)).resolves.toMatchObject({ total: 2 });
+      await expect(caller.warehouseRequestDocuments.list(input)).resolves.toMatchObject({ total: 4 });
       await expect(caller.warehouseRequestDocuments.detail({ source: "operational", kind: "delivery", id: 100 })).resolves.toMatchObject({ row: { number: "DLV-100" } });
       await caller.warehouseRequestDocuments.recordPrint({ source: "operational", kind: "delivery", id: 100 });
       expect(incrementPrint).toHaveBeenCalledWith("delivery", 100);
     } else if (role === "senior_management") {
-      await expect(caller.warehouseRequestDocuments.list(input)).resolves.toMatchObject({ total: 2 });
+      await expect(caller.warehouseRequestDocuments.list(input)).resolves.toMatchObject({ total: 4 });
       await expect(caller.warehouseRequestDocuments.detail({ source: "operational", kind: "delivery", id: 100 })).resolves.toMatchObject({ row: { number: "DLV-100" } });
       await expect(caller.warehouseRequestDocuments.recordPrint({ source: "operational", kind: "delivery", id: 100 })).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(service.recordPrint({ ...actor, role }, { source: "operational", kind: "delivery", id: 100 })).rejects.toMatchObject({ code: "FORBIDDEN" });

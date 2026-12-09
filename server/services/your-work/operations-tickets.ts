@@ -102,7 +102,7 @@ export async function readTicketOperations(db: OperationsDatabase, actor: Operat
       (SELECT UNIX_TIMESTAMP(MAX(child.closedAt))*1000 FROM tickets child WHERE child.parentTicketId=t.id AND child.workflowModel='sub_ticket') AS lastChildClosedAt,
       (SELECT COUNT(*) FROM ticket_tasks task WHERE task.ticketId=t.id AND task.status<>'cancelled' AND task.convertedTicketId IS NULL) AS pendingTaskCount,
       (SELECT COUNT(*) FROM ticket_tasks task WHERE task.ticketId=t.id AND task.status='cancelled' AND task.convertedTicketId IS NULL) AS cancelledPendingTasks
-      FROM tickets t INNER JOIN ticket_items i ON i.ticketId=t.id LEFT JOIN ticket_team_assignments a ON a.ticketId=t.id AND a.ticketItemId=i.id
+      FROM tickets t INNER JOIN ticket_items i ON i.ticketId=t.id LEFT JOIN ticket_material_executions a ON a.ticketId=t.id AND a.ticketItemId=i.id
       WHERE (t.status IN ('pending_triage','under_inspection','ready_for_closure','repaired','verified','closed','department_planning','in_progress','assigned')
         OR (i.status='under_inspection' AND i.maintenancePath='C')) AND (${ticketScope(actor)})`),
     managers.includes(actor.role) ? operationRows(db, sql`/* your-work:department-planning */ SELECT d.id AS departmentId,d.ticketId,d.department,d.responsibleManagerId,d.claimedById,d.status AS departmentStatus,
@@ -118,13 +118,13 @@ export async function readTicketOperations(db: OperationsDatabase, actor: Operat
     managers.includes(actor.role) ? operationRows(db, sql`/* your-work:team-review */ SELECT a.id,a.ticketId,a.ticketItemId,a.ticketNumber,a.titleSnapshot AS title,a.stage,a.responsibleManagerId,
       t.maintenanceResponsibleDepartment AS responsibleDepartment,t.maintenanceResponsibleManagerId AS ticketManagerId,
       i.responsibleDepartment AS itemResponsibleDepartment,i.responsibleManagerId AS itemResponsibleManagerId,
-      (SELECT UNIX_TIMESTAMP(action.createdAt)*1000 FROM ticket_team_actions action WHERE action.assignmentId=a.id AND
+      (SELECT UNIX_TIMESTAMP(action.createdAt)*1000 FROM ticket_material_actions action WHERE action.assignmentId=a.id AND
         ((a.stage='awaiting_review' AND action.kind IN ('ok','fixed')) OR (a.stage='blocked' AND action.kind='blocked') OR (a.stage='external_requested' AND action.kind='external')) ORDER BY action.revision DESC,action.id DESC LIMIT 1) AS arrivedAt
-      FROM ticket_team_assignments a INNER JOIN tickets t ON t.id=a.ticketId INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=t.id
+      FROM ticket_material_executions a INNER JOIN tickets t ON t.id=a.ticketId INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=t.id
       WHERE a.stage IN ('awaiting_review','blocked','external_requested') AND t.status NOT IN ('closed','requester_confirmed')
       AND (${privilegedOperationActor(actor) ? sql`TRUE` : sql`a.responsibleManagerId=${actor.id}`})
-      AND NOT EXISTS (SELECT 1 FROM ticket_team_actions pending WHERE pending.assignmentId=a.id AND pending.kind='external_route_returned'
-        AND NOT EXISTS (SELECT 1 FROM ticket_team_actions decided WHERE decided.assignmentId=a.id AND decided.kind IN ('external_route_returned','external_route_decided') AND decided.revision>pending.revision))`) : Promise.resolve([]),
+      AND NOT EXISTS (SELECT 1 FROM ticket_material_actions pending WHERE pending.assignmentId=a.id AND pending.kind='external_route_returned'
+        AND NOT EXISTS (SELECT 1 FROM ticket_material_actions decided WHERE decided.assignmentId=a.id AND decided.kind IN ('external_route_returned','external_route_decided') AND decided.revision>pending.revision))`) : Promise.resolve([]),
   ]);
   // TiDB rejects correlated subqueries inside JOIN ON. Keep the authorized
   // structural candidates, then hydrate the last return/decision by item in

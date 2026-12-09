@@ -32,7 +32,6 @@ import * as ideasDb from "../../services/improvement-ideas/improvementIdeas";
 import * as db from "../../_core/db";
 import { assertTicketReadable, isTicketReadOnlyForUser } from "../tickets/tickets.access";
 import { APP_ROLE, MAINTENANCE_RESPONSIBLE_DEPARTMENT } from "../../../shared/roles";
-import { assertPmv2ItemActionEvidenceAccess } from "../../pmv2/technician/evidence-access";
 
 /** نفس القائمة المستخدمة بـimprovement-ideas.router.ts حرفيًا */
 const IDEA_FULL_VISIBILITY_ROLES = [
@@ -98,17 +97,7 @@ export async function assertCanAccessAttachments(
     }
   }
 
-  if (entityType === "pmv2_item_action") {
-    try {
-      await assertPmv2ItemActionEvidenceAccess(user, entityId, mode);
-    } catch (error: any) {
-      throw new TRPCError({
-        code: error?.message?.includes("غير موجود") ? "NOT_FOUND" : "FORBIDDEN",
-        message: error?.message || "ليس لديك صلاحية الوصول إلى دليل تنفيذ PM V2",
-      });
-    }
-    return;
-  }
+  if (entityType === "pmv2_item_action") throw new TRPCError({code:"NOT_FOUND",message:"أُلغيت الصيانة المجدولة"});
 
   if (entityType === "ticket") {
     const ticket = await db.getTicketById(entityId);

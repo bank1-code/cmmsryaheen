@@ -60,20 +60,18 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
   if (!canProvide && !canResolve && !canIssue && !canReturn) return [];
   const managementActor = { id: actor.id, role: actor.role, active: true };
   const headers = await operationRows(db, sql`/* your-work:ticket-material-heads */
-    SELECT a.id AS assignmentId,a.ticketId,a.ticketItemId,a.ticketNumber,a.titleSnapshot AS title,a.teamId,a.warehouseId,a.materialRound,
-      t.name AS teamName,CASE WHEN a.teamId IS NULL THEN EXISTS (SELECT 1 FROM users directExecutor WHERE directExecutor.id=k.assignedToId AND directExecutor.isActive=1 AND directExecutor.role IN ('it_manager','it_member') AND k.maintenanceResponsibleDepartment='maintenance_report_department_it') ELSE t.isActive END AS teamActive,w.nameAr AS warehouseName,w.isActive AS warehouseActive,a.stage,k.status AS sourceStatus,i.status AS itemStatus,
+    SELECT a.id AS assignmentId,a.ticketId,a.ticketItemId,a.ticketNumber,a.titleSnapshot AS title,0 AS teamId,a.warehouseId,a.materialRound,
+      t.name AS teamName,t.isActive AS teamActive,w.nameAr AS warehouseName,w.isActive AS warehouseActive,a.stage,k.status AS sourceStatus,i.status AS itemStatus,
       s.name AS siteName,c.name AS sectionName,k.description,
       EXISTS (SELECT 1 FROM users recipient WHERE recipient.isActive=1 AND (recipient.role IN (${sql.join(TICKET_TEAM_EXECUTION_OVERRIDE_ROLES.map(role => sql`${role}`), sql`,`)})
-        OR (a.teamId IS NULL AND recipient.id=k.assignedToId AND recipient.role IN ('it_manager','it_member') AND k.maintenanceResponsibleDepartment='maintenance_report_department_it')
-        OR (a.teamId IS NOT NULL AND EXISTS (SELECT 1 FROM maintenance_team_members member WHERE member.teamId=a.teamId AND member.userId=recipient.id AND member.isActive=1)
-          AND (recipient.role='technician' OR (recipient.role IN ('it_manager','it_member') AND k.assignedToId=recipient.id AND k.maintenanceResponsibleDepartment='maintenance_report_department_it'))))) AS hasRecipient
-    FROM ticket_team_assignments a LEFT JOIN maintenance_teams t ON t.id=a.teamId
-    INNER JOIN tickets k ON k.id=a.ticketId AND k.workflowModel='sub_ticket'
+        OR (recipient.id=k.assignedToId AND recipient.role IN ('it_manager','it_member') AND k.maintenanceResponsibleDepartment='maintenance_report_department_it')
+        OR (recipient.role='technician' AND k.maintenanceResponsibleDepartment='maintenance_report_department_general' AND (recipient.id=k.assignedToId OR EXISTS (SELECT 1 FROM ticket_task_assignees participant INNER JOIN ticket_tasks task ON task.id=participant.taskId WHERE participant.userId=recipient.id AND task.id=k.sourceTaskId AND task.convertedTicketId=k.id AND task.ticketId=k.parentTicketId))))) AS hasRecipient
+    FROM ticket_material_executions a INNER JOIN tickets k ON k.id=a.ticketId AND k.workflowModel='sub_ticket' LEFT JOIN users t ON t.id=k.assignedToId
     INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=a.ticketId
     LEFT JOIN warehouses w ON w.id=a.warehouseId LEFT JOIN sites s ON s.id=a.siteId LEFT JOIN sections c ON c.id=a.sectionId
-    WHERE ${ticketTeamQueueScope(managementActor)} AND EXISTS (SELECT 1 FROM ticket_team_material_needs n WHERE n.assignmentId=a.id
+    WHERE ${ticketTeamQueueScope(managementActor)} AND EXISTS (SELECT 1 FROM ticket_material_needs n WHERE n.assignmentId=a.id
       AND ((a.stage='waiting_material' AND n.materialRound=a.materialRound) OR n.usedQuantity IS NOT NULL
-        OR EXISTS (SELECT 1 FROM ticket_team_delivery_links d WHERE d.needId=n.id AND d.usedQuantity IS NOT NULL AND d.issuedQuantity>d.usedQuantity+d.returnedQuantity)))
+        OR EXISTS (SELECT 1 FROM ticket_material_delivery_links d WHERE d.needId=n.id AND d.usedQuantity IS NOT NULL AND d.issuedQuantity>d.usedQuantity+d.returnedQuantity)))
     ORDER BY a.id`);
   if (!headers.length) return [];
   const headerMap = new Map(headers.map(row => [num(row.assignmentId), row]));
@@ -83,16 +81,16 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
     readScopeChunks(ids, chunk => operationRows(db, sql`/* your-work:ticket-material-needs */ SELECT n.*,
       UNIX_TIMESTAMP(n.createdAt)*1000 AS requestAt,c.unit AS catalogUnit,c.isActive AS catalogActive,c.nameAr,c.nameEn,c.nameUr,
       EXISTS (SELECT 1 FROM catalog_units u WHERE u.isActive=0 AND (u.nameAr=c.unit OR u.nameEn=c.unit)) AS inactiveUnit
-      FROM ticket_team_material_needs n LEFT JOIN catalog_items c ON c.id=n.catalogItemId WHERE n.assignmentId IN (${operationIds(chunk)})`)),
+      FROM ticket_material_needs n LEFT JOIN catalog_items c ON c.id=n.catalogItemId WHERE n.assignmentId IN (${operationIds(chunk)})`)),
     readScopeChunks(ids, chunk => operationRows(db, sql`/* your-work:ticket-material-actions */ SELECT id,assignmentId,kind,note,revision,
-      UNIX_TIMESTAMP(createdAt)*1000 AS arrivedAt FROM ticket_team_actions WHERE assignmentId IN (${operationIds(chunk)})
+      UNIX_TIMESTAMP(createdAt)*1000 AS arrivedAt FROM ticket_material_actions WHERE assignmentId IN (${operationIds(chunk)})
       AND kind IN ('needs_material','material_resolved','fixed') ORDER BY assignmentId,revision DESC`)),
-    readScopeChunks(ids, chunk => operationRows(db, sql`/* your-work:ticket-material-deliveries */ SELECT d.* FROM ticket_team_delivery_links d
-      INNER JOIN ticket_team_material_needs n ON n.id=d.needId WHERE n.assignmentId IN (${operationIds(chunk)})`)),
+    readScopeChunks(ids, chunk => operationRows(db, sql`/* your-work:ticket-material-deliveries */ SELECT d.* FROM ticket_material_delivery_links d
+      INNER JOIN ticket_material_needs n ON n.id=d.needId WHERE n.assignmentId IN (${operationIds(chunk)})`)),
     readScopeChunks(ids, chunk => operationRows(db, sql`/* your-work:ticket-material-sources */ SELECT l.*,UNIX_TIMESTAMP(l.createdAt)*1000 AS sourceAt,
       p.status AS purchaseStatus,p.catalogItemId AS purchaseCatalogItemId,p.unit AS purchaseUnit,p.receivedQuantity,UNIX_TIMESTAMP(p.receivedAt)*1000 AS receivedAt,
       UNIX_TIMESTAMP(p.purchaseCancelledAt)*1000 AS cancelledAt,o.status AS orderStatus,o.ticketId AS purchaseTicketId,o.ticketItemId AS purchaseTicketItemId,t.lotId AS transferLotId,
-      UNIX_TIMESTAMP(t.createdAt)*1000 AS transferAt FROM ticket_team_supply_links l INNER JOIN ticket_team_material_needs n ON n.id=l.needId
+      UNIX_TIMESTAMP(t.createdAt)*1000 AS transferAt FROM ticket_material_supply_links l INNER JOIN ticket_material_needs n ON n.id=l.needId
       LEFT JOIN purchase_order_items p ON l.sourceKind='purchase' AND p.id=l.sourceId LEFT JOIN purchase_orders o ON o.id=p.purchaseOrderId
       LEFT JOIN warehouse_transfers t ON l.sourceKind='transfer' AND t.id=l.sourceId WHERE n.assignmentId IN (${operationIds(chunk)})`)),
   ]);
@@ -284,7 +282,7 @@ export async function readTicketMaterialOperations(db: OperationsDatabase, actor
     if (!action) continue;
     const title = actor.preferredLanguage === "en" ? row.nameEn || need.name : actor.preferredLanguage === "ur" ? row.nameUr || need.name : row.nameAr || need.name;
     output.push(operationItem({ key: `ticket-material:${need.id}:${action}`, kind: "team_task", reference: header.ticketNumber,
-      title, action, href: `/scheduled-maintenance/warehouse-requests?source=tickets&ticketId=${num(header.ticketId)}&workReference=${encodeURIComponent(header.ticketNumber)}&workAssignment=${need.assignmentId}&workNeed=${need.id}`, arrivedAt }));
+      title, action, href: `/warehouse/requests?source=tickets&ticketId=${num(header.ticketId)}&workReference=${encodeURIComponent(header.ticketNumber)}&workAssignment=${need.assignmentId}&workNeed=${need.id}`, arrivedAt }));
   }
   return output;
 }

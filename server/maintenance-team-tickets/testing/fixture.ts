@@ -1,8 +1,6 @@
 import type { Snapshot } from "../../../shared/maintenance-team-tickets/model";
 import { MemoryStore } from "./memory-store";
 import { MaintenanceTeamTicketService } from "../service";
-import { TicketTeamManagementService } from "../team-management/service";
-import { previewTeamRepository } from "./team-management-memory";
 
 export function createDemo() {
   const location = { siteId: 1, sectionId: 11, assetId: 111 };
@@ -160,8 +158,16 @@ export function createDemo() {
   return {
     store,
     service: new MaintenanceTeamTicketService(store),
-    teamManagement: new TicketTeamManagementService(
-      previewTeamRepository(store)
-    ),
   };
+}
+
+/** Seed only the current named execution contract; team management is retired. */
+export async function seedNamedExecution(demo: ReturnType<typeof createDemo>) {
+  let result:any;
+  await demo.store.transaction(async s=>{
+    s.teams=[];s.memberships=[];const t=s.tickets[0];
+    Object.assign(t,{assignmentMode:'name',assignedToId:3,responsibleDepartment:'maintenance_report_department_general'});
+    result={id:1,ticketId:t.ticketId,ticketItemId:t.ticketItemId,ticketNumber:t.ticketNumber,title:t.title,location:t.location,teamId:0,directExecutorId:3,directExecutorIds:[3,4],warehouseId:10,responsibleManagerId:1,stage:'action_required',revision:0,materialRound:1,assignedById:1};
+    s.assignments.push(result);
+  });return result;
 }

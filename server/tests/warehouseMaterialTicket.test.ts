@@ -47,25 +47,25 @@ const url = (name: string) => `/api/media?key=cmms/uploads/${name}`;
 function fixture() {
   const memory = new DatabaseSync(":memory:");
   closes.push(() => memory.close());
-  memory.exec(`CREATE TABLE users(id INTEGER,role TEXT,isActive INTEGER);
-    CREATE TABLE tickets(id INTEGER,parentTicketId INTEGER,sourceTaskId INTEGER,workflowModel TEXT,beforePhotoUrl TEXT,title TEXT,description TEXT,status TEXT,priority TEXT,createdAt TEXT,afterPhotoUrl TEXT);
+  memory.exec(`CREATE TABLE users(id INTEGER,role TEXT,isActive INTEGER,name TEXT);
+    CREATE TABLE tickets(id INTEGER,parentTicketId INTEGER,sourceTaskId INTEGER,workflowModel TEXT,beforePhotoUrl TEXT,title TEXT,description TEXT,status TEXT,priority TEXT,createdAt TEXT,afterPhotoUrl TEXT,assignedToId INTEGER);
     CREATE TABLE maintenance_teams(id INTEGER,name TEXT);
     CREATE TABLE ticket_items(id INTEGER,ticketId INTEGER);
-    CREATE TABLE ticket_team_assignments(id INTEGER,ticketId INTEGER,ticketItemId INTEGER,teamId INTEGER,ticketNumber TEXT,siteId INTEGER,sectionId INTEGER);
-    CREATE TABLE ticket_team_material_needs(assignmentId INTEGER);
+    CREATE TABLE ticket_material_executions(id INTEGER,ticketId INTEGER,ticketItemId INTEGER,teamId INTEGER,ticketNumber TEXT,siteId INTEGER,sectionId INTEGER);
+    CREATE TABLE ticket_material_needs(assignmentId INTEGER);
     CREATE TABLE ticket_tasks(id INTEGER,ticketId INTEGER,convertedTicketId INTEGER);
     CREATE TABLE sites(id INTEGER,name TEXT);
     CREATE TABLE sections(id INTEGER,name TEXT);
     CREATE TABLE attachments(id INTEGER,entityType TEXT,entityId INTEGER,fileUrl TEXT,fileName TEXT,mimeType TEXT);
-    INSERT INTO users VALUES(9,'warehouse',1),(10,'admin',1);
+    INSERT INTO users(id,role,isActive) VALUES(9,'warehouse',1),(10,'admin',1);
     INSERT INTO sites VALUES(1,'Site'); INSERT INTO sections VALUES(1,'Section');
     INSERT INTO maintenance_teams VALUES(1,'Team');
-    INSERT INTO tickets VALUES(100,NULL,NULL,'department_tasks',NULL,'Original','Original report','assigned','high','2026-11-03',NULL),
+    INSERT INTO tickets(id,parentTicketId,sourceTaskId,workflowModel,beforePhotoUrl,title,description,status,priority,createdAt,afterPhotoUrl) VALUES(100,NULL,NULL,'department_tasks',NULL,'Original','Original report','assigned','high','2026-11-03',NULL),
       (200,100,10,'sub_ticket',NULL,'Repair light','Written report','in_progress','high','2026-11-03',NULL),
       (201,100,11,'sub_ticket',NULL,'Foreign','Not material-related','in_progress','high','2026-11-03',NULL);
     INSERT INTO ticket_items VALUES(1,200),(2,201);
-    INSERT INTO ticket_team_assignments VALUES(1,200,1,1,'MT-TEST-01',1,1),(2,201,2,1,'MT-TEST-02',1,1),(3,999,99,1,'MISSING',1,1);
-    INSERT INTO ticket_team_material_needs VALUES(1),(3);
+    INSERT INTO ticket_material_executions VALUES(1,200,1,1,'MT-TEST-01',1,1),(2,201,2,1,'MT-TEST-02',1,1),(3,999,99,1,'MISSING',1,1);
+    INSERT INTO ticket_material_needs VALUES(1),(3);
     INSERT INTO ticket_tasks VALUES(10,100,200),(11,100,201);`);
   memory
     .prepare("UPDATE tickets SET beforePhotoUrl=? WHERE id=100")
@@ -104,7 +104,7 @@ describe("Warehouse material-linked ticket, isolated real SQL", () => {
       description: "Written report",
       siteName: "Site",
       sectionName: "Section",
-      teamName: "Team",
+      teamName: "",
     });
     expect(result.reportMedia.map(item => item.url)).toEqual([
       url("original.jpg"),
@@ -167,7 +167,7 @@ describe("Warehouse material-linked ticket, isolated real SQL", () => {
     f.memory.exec("UPDATE users SET isActive=1 WHERE id=9");
     await readWarehouseMaterialTicket(f.db, actor(), 200);
     f.memory.exec(
-      "DELETE FROM ticket_team_material_needs WHERE assignmentId=1"
+      "DELETE FROM ticket_material_needs WHERE assignmentId=1"
     );
     await expect(
       readWarehouseMaterialTicket(f.db, actor(), 200)
@@ -248,7 +248,7 @@ describe("Warehouse material-linked ticket, isolated real SQL", () => {
         authorize: mediaAccessPort.authorize,
       })
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    f.memory.exec("DELETE FROM ticket_team_material_needs");
+    f.memory.exec("DELETE FROM ticket_material_needs");
     await expect(
       assertMediaAccess(actor(), "cmms/uploads/original.mp4", port(100))
     ).rejects.toMatchObject({ code: "FORBIDDEN" });

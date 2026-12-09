@@ -80,7 +80,7 @@ describe("Operational stock identity without Catalog", () => {
     const tx={execute:vi.fn(async(_query:any)=>[[{inventoryId:7}]] as any)};
     await expect(assertInventoryOperationalUnreserved(tx,[7])).rejects.toThrow("مرتبط ببلاغ أو مهمة");
     const query=dialect.sqlToQuery(tx.execute.mock.calls[0][0] as any);
-    expect(query.sql).toContain("ticket_team_supply_links");expect(query.sql).toContain("pmv2_material_purchase_links");
+    expect(query.sql).toContain("ticket_material_supply_links");expect(query.sql).toContain("pmv2_material_purchase_links");
   });
   it("refuses a catalog reference on the inventory creation path", async () => {
     const database=vi.fn();

@@ -10,7 +10,7 @@ export interface IdentityReaders {
 }
 async function existingReaders(): Promise<IdentityReaders> {
   // These are the existing catalog/inventory read adapters used by PMV2, without its task/request services.
-  const { currentInventoryAdapter, currentWarehouseAdapter } = await import("../pmv2/adapters/current-system");
+  const { currentInventoryAdapter, currentWarehouseAdapter } = await import("../services/current-system/readers");
   return {
     searchCatalog: searchTicketMaterialCatalog,
     requireWarehouse: id => currentWarehouseAdapter.requireActiveWarehouse(id),
@@ -32,7 +32,7 @@ export async function searchTicketIdentityCandidates(context: TicketIdentityCont
     const empty = (catalogItemId: number, warehouseId: number): IdentityAvailability => ({ catalogItemId, warehouseId, inventoryId: null, availableQuantity: 0, unit: null, ambiguous: false, lotsRequired: false });
     return { request: context, items: items.map(item => ({ ...item, teamAvailability: teamById.get(item.id) ?? empty(item.id, team.id), mainWarehouseAvailability: mainById.get(item.id) ?? empty(item.id, main.id) })) };
   } catch (error) {
-    if (error instanceof Error && error.name === "Pmv2ExternalReferenceError") throw new TeamTicketError("INVALID", error.message);
+    if (error instanceof Error && error.name === "CurrentExternalReferenceError") throw new TeamTicketError("INVALID", error.message);
     throw error;
   }
 }

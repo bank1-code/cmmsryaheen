@@ -118,8 +118,7 @@ export async function loadLinkedWork(
       )
     );
     const budgets = new Map<string, number>();
-    const team: any[] = [],
-      pmv2: any[] = [];
+    const team: any[] = [];
     for (let poOffset = 0; poOffset < purchaseIds.length; poOffset += 500) {
       const purchaseChunk = purchaseIds.slice(poOffset, poOffset + 500);
       team.push(
@@ -127,21 +126,11 @@ export async function loadLinkedWork(
           db,
           sql`SELECT s.sourceId AS purchaseItemId,s.id AS linkId,s.needId,s.linkedQuantity,
         s.status AS linkStatus,n.requestedQuantity,n.unitSnapshot,a.ticketNumber,a.stage,a.materialRound,n.materialRound AS needRound,
-        COALESCE((SELECT SUM(d.issuedQuantity) FROM ticket_team_delivery_links d WHERE d.needId=n.id),0) AS issuedQuantity,
-        EXISTS(SELECT 1 FROM ticket_team_delivery_links d JOIN delivery_documents doc ON doc.id=d.deliveryDocumentId WHERE d.needId=n.id AND TRIM(COALESCE(doc.unit,''))<>TRIM(COALESCE(n.unitSnapshot,''))) AS issuedUnitMismatch
-        FROM ticket_team_supply_links s JOIN ticket_team_material_needs n ON n.id=s.needId
-        JOIN ticket_team_assignments a ON a.id=n.assignmentId
+        COALESCE((SELECT SUM(d.issuedQuantity) FROM ticket_material_delivery_links d WHERE d.needId=n.id),0) AS issuedQuantity,
+        EXISTS(SELECT 1 FROM ticket_material_delivery_links d JOIN delivery_documents doc ON doc.id=d.deliveryDocumentId WHERE d.needId=n.id AND TRIM(COALESCE(doc.unit,''))<>TRIM(COALESCE(n.unitSnapshot,''))) AS issuedUnitMismatch
+        FROM ticket_material_supply_links s JOIN ticket_material_needs n ON n.id=s.needId
+        JOIN ticket_material_executions a ON a.id=n.assignmentId
         WHERE s.sourceKind='purchase' AND s.sourceId IN (${ids(purchaseChunk)}) ORDER BY s.id`
-        ))
-      );
-      pmv2.push(
-        ...(await rows(
-          db,
-          sql`SELECT k.purchaseOrderItemId AS purchaseItemId,k.id AS linkId,k.materialRequestItemId AS needId,
-        k.linkedQuantity,n.requestedQuantity,n.issuedToTeamQuantity AS issuedQuantity,n.unitSnapshot,n.status AS needStatus,t.taskNumber
-        FROM pmv2_material_purchase_links k JOIN pmv2_material_request_items n ON n.id=k.materialRequestItemId
-        JOIN pmv2_material_requests r ON r.id=n.requestId JOIN pmv2_task_items ti ON ti.id=r.taskItemId
-        JOIN pmv2_tasks t ON t.id=ti.taskId WHERE k.purchaseOrderItemId IN (${ids(purchaseChunk)}) ORDER BY k.id`
         ))
       );
     }
@@ -156,11 +145,9 @@ export async function loadLinkedWork(
       const teamLinks = team.filter(row =>
         originIds.has(Number(row.purchaseItemId))
       );
-      const pmv2Links = pmv2.filter(row =>
-        originIds.has(Number(row.purchaseItemId))
-      );
+
       const sources: Array<{
-        kind: "ticket" | "pmv2";
+        kind: "ticket";
         reference: string;
         need: string;
         unit: string;
@@ -199,29 +186,7 @@ export async function loadLinkedWork(
                 ),
         });
       }
-      for (const row of pmv2Links) {
-        if (
-          ["issued_to_team", "consumed", "cancelled"].includes(
-            String(row.needStatus)
-          ) ||
-          !row.taskNumber
-        )
-          continue;
-        sources.push({
-          kind: "pmv2",
-          reference: String(row.taskNumber),
-          need: `pmv2:${row.needId}`,
-          sourceId: Number(row.purchaseItemId),
-          uncertain: Number(row.purchaseItemId) !== purchaseId,
-          unit: String(row.unitSnapshot || ""),
-          linked: positive(row.linkedQuantity),
-          pending: Math.max(
-            0,
-            positive(row.requestedQuantity) - positive(row.issuedQuantity)
-          ),
-        });
-      }
-      if (!teamLinks.length && !pmv2Links.length && physical[0]?.ticketNumber &&
+      if (!teamLinks.length && physical[0]?.ticketNumber &&
         !["delivered_to_requester", "cancelled", "rejected", "purchase_cancelled"].includes(String(physical[0].purchaseItemStatus))) {
         const p = physical[0];
         sources.push({

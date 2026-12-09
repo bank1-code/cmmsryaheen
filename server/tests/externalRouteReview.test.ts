@@ -9,14 +9,14 @@ vi.mock("../_core/db", () => ({}));
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { returnExternalRoute, decideExternalRoute, readExternalRouteReviews, type RouteReviewPort } from "../services/external-route-review";
 import { businessRpcAllowed } from "../../shared/business-role-policy";
-import { createDemo } from "../maintenance-team-tickets/testing/fixture";
+import { createDemo, seedNamedExecution } from "../maintenance-team-tickets/testing/fixture";
 
 const warehouse = { id: 2, role: "warehouse", isActive: 1 };
 const manager = { id: 3, role: "maintenance_manager" };
 describe("existing workflow boundaries", () => {
   it("does not let the previous team-review action bypass the returned request", async () => {
     const d = createDemo();
-    await d.service.assign(1, { ticketId: 1001, ticketItemId: 5001, ticketNumber: "SIM-MT-001", title: "عطل لوحة الإنارة", teamId: 21, responsibleManagerId: 1, location: { siteId: 1, sectionId: 11, assetId: 111 } });
+    await seedNamedExecution(d);
     await d.store.transaction(async s => {
       const a = s.assignments[0]; a.stage = "blocked";
       s.actions.push({ id: 999, assignmentId: a.id, actorId: 2, kind: "external_route_returned", note: "Review", revision: a.revision, operationKey: "return-test", at: new Date().toISOString() });
@@ -57,11 +57,11 @@ function fixture(teamEnabled = true) {
         queries.push({ sql: s, params: p });
         if (failOn && s.includes(failOn)) throw Error("injected failure");
         if (s.startsWith("SELECT id,role,isActive FROM users")) return [[{ id: p[0], role: p[0] === 2 ? "warehouse" : p[0] === 1 ? "owner" : next.reviewerRole, isActive: next.active ? 1 : 0 }]];
-        if (s.startsWith("SELECT id,teamId FROM ticket_team_assignments")) return [next.team ? [{ id: 21, teamId: 31 }] : []];
+        if (s.startsWith("SELECT id FROM ticket_material_executions")) return [next.team ? [{ id: 21, teamId: 31 }] : []];
         if (s.startsWith("SELECT id FROM maintenance_teams")) return [[{ id: 31 }]];
         if (s.startsWith("SELECT * FROM tickets")) return [p[0] === 10 ? [{ id: 10 }] : []];
         if (s.startsWith("SELECT * FROM ticket_items")) return [p[0] === 11 && p[1] === 10 ? [next.item] : []];
-        if (s.startsWith("SELECT * FROM ticket_team_assignments")) return [next.team ? [next.team] : []];
+        if (s.startsWith("SELECT * FROM ticket_material_executions")) return [next.team ? [next.team] : []];
         if (s.startsWith("SELECT id FROM external_maintenance_jobs")) return [next.jobs];
         if (s.startsWith("SELECT id,action,newValues FROM audit_logs")) return [[...next.history].reverse().slice(0, 1)];
         if (s.startsWith("SELECT i.id AS ticketItemId")) {
@@ -70,13 +70,13 @@ function fixture(teamEnabled = true) {
           return [last?.action === "external_route_returned" && next.item.status === "under_inspection" ? [{ ...next.item, ticketItemId: 11, returnId: last.id, newValues: last.newValues }] : []];
         }
         if (s.startsWith("SELECT n.id,n.requestedQuantity")) return [next.needs];
-        if (s.startsWith("SELECT id FROM users") || s.startsWith("SELECT DISTINCT u.id")) return [[{ id: 4 }]];
+        if (s.startsWith("SELECT id FROM users") || s.startsWith("SELECT DISTINCT u.id") || s.startsWith("SELECT u.id FROM users")) return [[{ id: 4 }]];
         if (s.startsWith("UPDATE ticket_items SET status='under_inspection'")) next.item.status = "under_inspection";
         else if (s.startsWith("UPDATE ticket_items SET status='work_approved',maintenancePath=")) { next.item.status = "work_approved"; next.item.maintenancePath = p[0]; next.item.approvedById = p[2]; }
-        else if (s.startsWith("UPDATE ticket_team_assignments")) { next.team.stage = p[0]; next.team.outcome = p[1]; next.team.revision = p[2]; }
+        else if (s.startsWith("UPDATE ticket_material_executions")) { next.team.stage = p[0]; next.team.outcome = p[1]; next.team.revision = p[2]; }
         else if (s.startsWith("INSERT INTO audit_logs")) next.history.push({ id: next.history.length + 1, action: p[1], newValues: p[3] });
         else if (s.startsWith("INSERT INTO notifications")) next.notifications.push(p);
-        else if (s.startsWith("INSERT INTO ticket_team_actions")) next.actions.push(p);
+        else if (s.startsWith("INSERT INTO ticket_material_actions")) next.actions.push(p);
         else if (!(s.startsWith("UPDATE tickets") || s.startsWith("INSERT INTO ticket_status_history"))) throw Error(`Unhandled query: ${s}`);
         return [{ affectedRows: 1 }];
       } });

@@ -8,7 +8,6 @@ import { isPathARepairCompletionStage, isPathARepairEvidenceComplete, isPathBRep
 import { assertPathBMaterialsDeliveredToTechnician } from "../purchase/ticket-purchase-workflow";
 import { notifyTicketSupervisor } from "../_shared/router-helpers";
 import { assertTicketReadable, assertTicketWorkflowManageable, canManageTicketWorkflow, isAssignedTicketTechnicianForWorkflow } from "./tickets.access";
-import { pmv2TicketClosureSyncService } from "../../pmv2/tickets/closure-sync-service";
 import { detectLanguage } from "../../services/translation/translation";
 import { queueTranslation } from "../../services/translation/translationEngine";
 
@@ -142,10 +141,6 @@ export const ticketsClosureRouter = router({
       for (const task of tasks) {
         if (task.status === "promoted") await db.updateTicketTask(task.id, { status: "completed" }, tx);
       }
-      await pmv2TicketClosureSyncService.syncClosedTicketWithDb(tx, {
-        ticketId: parent.id,
-        actorUserId: ctx.user.id,
-      });
     });
 
     await db.addTicketStatusHistory({
@@ -215,10 +210,6 @@ export const ticketsClosureRouter = router({
       if (ticket.maintenancePath === "C") {
         await db.updateExternalMaintenanceJobByTicketId(ticket.id, { status: "closed" }, tx);
       }
-      await pmv2TicketClosureSyncService.syncClosedTicketWithDb(tx, {
-        ticketId: input.id,
-        actorUserId: ctx.user.id,
-      });
     });
     await db.addTicketStatusHistory({ ticketId: input.id, fromStatus: ticket.status, toStatus: "closed", changedById: ctx.user.id });
     await db.createAuditLog({ userId: ctx.user.id, action: "close_ticket", entityType: "ticket", entityId: input.id });
@@ -288,10 +279,6 @@ export const ticketsClosureRouter = router({
     await db.withTransaction(async (tx: any) => {
       await db.updateTicket(input.id, { status: "closed", closedAt }, tx);
       await db.syncSingleTicketItem(input.id, { status: "closed", closedAt }, tx);
-      await pmv2TicketClosureSyncService.syncClosedTicketWithDb(tx, {
-        ticketId: input.id,
-        actorUserId: ctx.user.id,
-      });
     });
     await db.addTicketStatusHistory({ ticketId: input.id, fromStatus: ticket.status, toStatus: "closed", changedById: ctx.user.id });
     await db.createAuditLog({ userId: ctx.user.id, action: "close_ticket", entityType: "ticket", entityId: input.id });
@@ -321,10 +308,6 @@ export const ticketsClosureRouter = router({
     await db.withTransaction(async (tx: any) => {
       await db.updateTicket(input.id, { status: "closed", closedAt }, tx);
       await db.syncSingleTicketItem(input.id, { status: "closed", closedAt }, tx);
-      await pmv2TicketClosureSyncService.syncClosedTicketWithDb(tx, {
-        ticketId: input.id,
-        actorUserId: ctx.user.id,
-      });
     });
     await db.addTicketStatusHistory({ ticketId: input.id, fromStatus: "verified", toStatus: "closed", changedById: ctx.user.id });
     await db.createAuditLog({ userId: ctx.user.id, action: "close_ticket", entityType: "ticket", entityId: input.id });

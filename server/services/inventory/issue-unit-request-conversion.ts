@@ -136,19 +136,19 @@ export async function planIssueUnitRequests(
       (Number(row.warehouseId) === target || (includeMain && row.warehouseType === "main")));
     const tickets = (await readRows<TicketNeed>(db, sql`SELECT n.id,n.assignmentId,n.warehouseId,n.materialRound,n.originalItemName,
       a.ticketNumber AS reference,n.requestedQuantity,n.usedQuantity
-      FROM ticket_team_material_needs n JOIN ticket_team_assignments a ON a.id=n.assignmentId
+      FROM ticket_material_needs n JOIN ticket_material_executions a ON a.id=n.assignmentId
       JOIN tickets t ON t.id=a.ticketId
       WHERE n.catalogItemId=${catalogItemId} AND TRIM(n.unitSnapshot)=${fromUnit} AND n.materialRound=a.materialRound
         AND a.stage='waiting_material' AND t.status NOT IN ('closed','requester_confirmed')
       ORDER BY n.id${locking}`)).filter(row => scopedTo(Number(row.warehouseId), Number(row.requestedQuantity)));
     if (tickets.length) {
       const supplies = await readRows<TicketSupply>(db, sql`SELECT id,needId,sourceKind,sourceId,linkedQuantity,status
-        FROM ticket_team_supply_links WHERE needId IN (${numberIds(tickets.map(row => row.id))}) AND status<>'cancelled' ORDER BY id${locking}`);
-      const actions = await readRows<TicketAction>(db, sql`SELECT id,assignmentId,note FROM ticket_team_actions
+        FROM ticket_material_supply_links WHERE needId IN (${numberIds(tickets.map(row => row.id))}) AND status<>'cancelled' ORDER BY id${locking}`);
+      const actions = await readRows<TicketAction>(db, sql`SELECT id,assignmentId,note FROM ticket_material_actions
         WHERE assignmentId IN (${numberIds(Array.from(new Set(tickets.map(row => row.assignmentId))))})
           AND kind IN ('needs_material','material_resolved') ORDER BY revision DESC${locking}`);
       const deliveries = await readRows<TicketDelivery>(db, sql`SELECT d.id,d.needId,m.inventoryId,d.issuedQuantity,d.returnedQuantity,doc.unit
-        FROM ticket_team_delivery_links d JOIN inventory_transactions m ON m.id=d.inventoryTransactionId
+        FROM ticket_material_delivery_links d JOIN inventory_transactions m ON m.id=d.inventoryTransactionId
         JOIN delivery_documents doc ON doc.id=d.deliveryDocumentId
         WHERE d.needId IN (${numberIds(tickets.map(row => row.id))}) ORDER BY d.id${locking}`);
       const changedAssignments = new Set<number>();
@@ -184,93 +184,16 @@ export async function planIssueUnitRequests(
           const requestLinks = sources.map(link => ({ kind: "ticket" as const, id: link.id,
             quantity: convertQuantity(link.linkedQuantity, factor, 0, maxInt), purchaseItemId: link.sourceId }));
           const queries = [
-            sql`UPDATE ticket_team_material_needs SET requestedQuantity=${next.convertedTotal},unitSnapshot=${toUnit} WHERE id=${row.id}`,
-            sql`UPDATE ticket_team_actions SET note=${JSON.stringify({ ...route.parsed, shortage: nextShortage,
+            sql`UPDATE ticket_material_needs SET requestedQuantity=${next.convertedTotal},unitSnapshot=${toUnit} WHERE id=${row.id}`,
+            sql`UPDATE ticket_material_actions SET note=${JSON.stringify({ ...route.parsed, shortage: nextShortage,
               approvedStockUnit: { needId: row.id, unit: toUnit, fromUnit, factor, priorIssued, priorReturned,
                 deliveryIds: previous.map(delivery => delivery.id) } })} WHERE id=${route.id}`,
           ];
           if (!changedAssignments.has(row.assignmentId)) {
-            queries.push(sql`UPDATE ticket_team_assignments SET revision=revision+1 WHERE id=${row.assignmentId}`);
+            queries.push(sql`UPDATE ticket_material_executions SET revision=revision+1 WHERE id=${row.assignmentId}`);
             changedAssignments.add(row.assignmentId);
           }
           record("ticket", row.id, row.reference, next.before, next.after, queries, { row, route: route.note, sources, previous });
-          links.push(...requestLinks);
-        } catch (error) { plan.blockers.push(`${row.reference}: ${message(error)}`); }
-      }
-    }
-
-    const routeRows = await readRows<Pmv2Route>(db, sql`SELECT a.id,a.note,a.taskItemId,t.taskNumber AS reference,team.warehouseId
-      FROM pmv2_item_actions a JOIN pmv2_task_items i ON i.id=a.taskItemId JOIN pmv2_tasks t ON t.id=i.taskId
-      JOIN pmv2_teams team ON team.id=t.teamId
-      WHERE a.action='material_route_decision' AND i.status='waiting_material' AND i.result='needs_material' AND t.status<>'cancelled'
-        AND CAST(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.note),a.note,'{}'),'$.catalogItemId')) AS UNSIGNED)=${catalogItemId}
-      ORDER BY a.id DESC${locking}`);
-    const sameTeamRoutes = routeRows.map(row => ({ ...row, parsed: noteObject(row.note) }))
-      .filter(row => Number(row.parsed.teamWarehouseId) === Number(row.warehouseId));
-    const pmv2Routes = Array.from(new Map(sameTeamRoutes.slice().reverse().map(row => [row.taskItemId, row])).values())
-      .filter(row => String(row.parsed.unit).trim() === fromUnit &&
-        (Number(row.parsed.inventoryId) === inventoryId ||
-          (row.parsed.route === "material_request" && scopedTo(Number(row.warehouseId), Number(row.parsed.requestedQuantity)))));
-    if (pmv2Routes.length) {
-      const requestIds = Array.from(new Set(pmv2Routes.map(row => Number(row.parsed.materialRequestItemId || 0)).filter(Boolean)));
-      const requests = requestIds.length ? await readRows<Pmv2Request>(db, sql`SELECT id,status,requestedQuantity,receivedWarehouseQuantity,issuedToTeamQuantity
-        FROM pmv2_material_request_items WHERE id IN (${numberIds(requestIds)}) ORDER BY id${locking}`) : [];
-      const purchaseLinks = requestIds.length ? await readRows<Pmv2Link>(db, sql`SELECT id,materialRequestItemId,purchaseOrderItemId,linkedQuantity
-        FROM pmv2_material_purchase_links WHERE materialRequestItemId IN (${numberIds(requestIds)}) ORDER BY id${locking}`) : [];
-      const movements = await readRows<Pmv2Movement>(db, sql`SELECT id,taskItemId,action,note FROM pmv2_item_actions
-        WHERE taskItemId IN (${numberIds(pmv2Routes.map(row => row.taskItemId))}) AND action IN
-        ('material_transfer_linked','material_issue_linked','material_issue_link_pending','material_consumption_declared','material_consumption_finalized','material_return_part_linked','material_return_completed')
-        ORDER BY id${locking}`);
-      for (const row of pmv2Routes) {
-        try {
-          const requestId = Number(row.parsed.materialRequestItemId || 0);
-          const request = requests.find(item => item.id === requestId);
-          if (request && ["cancelled", "consumed"].includes(request.status)) continue;
-          if (requestId && !request) throw new Error("بند طلب المواد المرتبط غير موجود");
-          if (request && (!isMain || warehouseId == null))
-            throw new Error("الاحتياج بانتظار توفير من المستودع الرئيسي؛ يعتمد تحويل وحدته على سجل المصدر المرتبط بالمستودع");
-          if (scopeConflict(Number(row.warehouseId))) throw new Error("يوجد سجل مخزون آخر للوحدة الحالية أو المختارة في نطاق الطلب");
-          const previous = movements.filter(item => item.taskItemId === row.taskItemId).flatMap(item => {
-            const note = noteObject(item.note);
-            const matches = Number(note.routeDecisionActionId) === row.id ||
-              (requestId > 0 && Number(note.materialRequestItemId) === requestId) ||
-              (note.routeDecisionActionId == null && note.materialRequestItemId == null);
-            return matches ? [{ ...item, parsed: note }] : [];
-          });
-          if (previous.some(item => item.action !== "material_issue_linked" ||
-            Number(item.parsed.inventoryId) !== inventoryId || String(item.parsed.unit).trim() !== fromUnit ||
-            item.parsed.originalQuantity != null || item.parsed.replacementPlanId != null))
-            throw new Error("يوجد تحويل أو تسوية استخدام أو صرف من رصيد آخر لهذا الاحتياج");
-          if (Number(request?.issuedToTeamQuantity || 0) > 0)
-            throw new Error("يوجد توريد سابق من مستودع آخر لهذا الاحتياج");
-          const priorIssued = previous.reduce((sum, item) => sum + Number(item.parsed.quantity), 0);
-          const next = convertOpenIssueQuantity(row.parsed.requestedQuantity, priorIssued, factor, false);
-          if (next.before === 0) continue;
-          const nextNote = { ...row.parsed, requestedQuantity: next.convertedTotal, unit: toUnit,
-            shortageQuantity: convertQuantity(row.parsed.shortageQuantity, factor, 3, maxDecimal),
-            availableQuantity: row.parsed.availableQuantity == null ? null : convertQuantity(row.parsed.availableQuantity, factor, 3, maxDecimal),
-            ...(request ? { approvedStockUnit: { inventoryId, warehouseId: effectiveWarehouseId, unit: toUnit } } : {}),
-          };
-          const sources = purchaseLinks.filter(link => link.materialRequestItemId === requestId);
-          const requestLinks = sources.map(link => ({ kind: "pmv2" as const, id: link.id,
-            quantity: convertQuantity(link.linkedQuantity, factor, 3, maxDecimal), purchaseItemId: link.purchaseOrderItemId }));
-          const queries = [sql`UPDATE pmv2_item_actions SET note=${JSON.stringify(nextNote)} WHERE id=${row.id}`];
-          for (const item of previous) {
-            const approvedCoverage = {
-              ...item.parsed,
-              originalQuantity: convertQuantity(item.parsed.quantity, factor, 3, maxDecimal),
-              generalStockQuantity: convertQuantity(item.parsed.generalStockQuantity, factor, 3, maxDecimal),
-              materialRequestQuantity: convertQuantity(item.parsed.materialRequestQuantity, factor, 3, maxDecimal),
-            };
-            queries.push(sql`UPDATE pmv2_item_actions SET note=${JSON.stringify(approvedCoverage)} WHERE id=${item.id}`);
-          }
-          if (request) {
-            const pending = convertOpenIssueQuantity(request.requestedQuantity, request.receivedWarehouseQuantity, factor, false);
-            queries.push(sql`UPDATE pmv2_material_request_items SET requestedQuantity=${pending.convertedTotal},
-              receivedWarehouseQuantity=${pending.convertedFulfilled},unitSnapshot=${toUnit} WHERE id=${request.id}`);
-          }
-          record("pmv2", requestId || row.id, row.reference, next.before, next.after, queries,
-            { request, route: row.note, sources, previous: previous.map(item => ({ id: item.id, note: item.note })) });
           links.push(...requestLinks);
         } catch (error) { plan.blockers.push(`${row.reference}: ${message(error)}`); }
       }
@@ -373,8 +296,7 @@ export async function planIssueUnitRequests(
             estimatedUnitCost=${estimatedUnitCost},actualUnitCost=${actualUnitCost} WHERE id=${row.id}`);
         }
         for (const source of sources) {
-          if (source.kind === "ticket") queries.push(sql`UPDATE ticket_team_supply_links SET linkedQuantity=${source.quantity} WHERE id=${source.id}`);
-          if (source.kind === "pmv2") queries.push(sql`UPDATE pmv2_material_purchase_links SET linkedQuantity=${source.quantity} WHERE id=${source.id}`);
+          if (source.kind === "ticket") queries.push(sql`UPDATE ticket_material_supply_links SET linkedQuantity=${source.quantity} WHERE id=${source.id}`);
           if (source.kind === "operational") queries.push(sql`UPDATE operational_issue_purchase_links SET quantity=${source.quantity},unit=${toUnit} WHERE orderItemId=${source.id}`);
         }
         record("purchase", row.id, row.reference, next.before, next.after, queries, row);

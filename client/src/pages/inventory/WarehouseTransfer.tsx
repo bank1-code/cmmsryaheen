@@ -128,8 +128,6 @@ export default function WarehouseTransfer() {
   const { data: lotTrackingStatus } = trpc.inventoryCount.lotTrackingStatus.useQuery();
   const lotsEnabled = !!lotTrackingStatus?.enabled;
   const resolveTransferLotMut = trpc.transfers.resolveLot.useMutation();
-  const linkConfirmedPmv2TransfersMut = trpc.pmv2.warehouse.linkConfirmedTransfers.useMutation();
-  const preparePmv2TransferMut = trpc.pmv2.warehouse.prepareTransferHandoff.useMutation();
   const [pmv2Prepared, setPmv2Prepared] = useState(false);
   const [materialLotGroups, setMaterialLotGroups] = useState<MaterialTransferGroup[]>([]);
   const materialLotMode = !!materialHandoff && lotsEnabled;
@@ -164,14 +162,6 @@ export default function WarehouseTransfer() {
 
   useEffect(() => {
     if (!materialHandoff || pmv2HandoffInitialized || !inventoryList || !lotTrackingStatus) return;
-    if(materialHandoff.source==="pmv2") {
-      setPmv2HandoffInitialized(true);
-      void preparePmv2TransferMut.mutateAsync({requestItemId:materialHandoff.requestItemId}).then(handoff=>{
-        const prepared=buildPmv2TransferCart(handoff,materialHandoff,inventoryList as any[],MAX_ITEMS_PER_TRANSFER);
-        setFromWarehouseId(String(handoff.sourceWarehouse.id));setToWarehouseId(String(handoff.destinationWarehouse.id));setCart(lotsEnabled?[]:prepared);setMaterialLotGroups(groupMaterialTransferPlan(handoff.fulfillmentAllocations));setFoundItem(null);setPmv2Prepared(true);
-      }).catch(error=>toast.error(error?.message||"تعذر تحميل توزيع مواد PMV2 المعتمد"));
-      return;
-    }
     const item = (inventoryList as any[]).find(
       (candidate: any) =>
         Number(candidate.id) === materialHandoff.inventoryId &&
@@ -403,25 +393,6 @@ export default function WarehouseTransfer() {
 
   const createBatchMut = trpc.transfers.createBatch.useMutation();
 
-  async function linkMaterialTransfers(payload: { requestItemId: number; transferNumbers: string[] }) {
-    try {
-      const linked = await linkConfirmedPmv2TransfersMut.mutateAsync(payload);
-      setMaterialLinkRetry(null);
-      toast.success(
-        linked.status === "issued_to_team"
-          ? "تم ربط التحويل بطلب PM V2 وتغطية الكمية المطلوبة بالكامل"
-          : `تم ربط التحويل بطلب PM V2 — المتبقي ${linked.remainingQuantity}`,
-      );
-      return true;
-    } catch (error: any) {
-      setMaterialLinkRetry(payload);
-      toast.warning(
-        `تم تنفيذ التحويل في المخزون، لكن تعذر تحديث PM V2: ${error?.message || "خطأ غير معروف"}. أعد محاولة الربط قبل مغادرة الصفحة.`,
-      );
-      return false;
-    }
-  }
-
   const transferFingerprint = JSON.stringify([fromWarehouseId, toWarehouseId, operationNotes, cart]);
   const sourceWarehouse = warehousesList?.find(w => String(w.id) === fromWarehouseId);
   const targetWarehouse = warehousesList?.find(w => String(w.id) === toWarehouseId);
@@ -504,21 +475,6 @@ export default function WarehouseTransfer() {
             result.transferNumber,
         )
         .map((result: any) => String(result.transferNumber));
-      if (materialHandoff?.source === "pmv2" && materialTransferNumbers.length > 0) {
-        // The physical stock move already happened. Freeze this handoff immediately,
-        // even if the PM V2 projection link fails, so a stale URL/context cannot
-        // be reused for a second transfer before the queue rechecks the remaining need.
-        setMaterialTransferPosted(true);
-        setCart([]);
-        setFoundItem(null);
-        setTransferLotInfo(null);
-        setQty("");
-        setSearchQuery("");
-        await linkMaterialTransfers({
-          requestItemId: materialHandoff.requestItemId,
-          transferNumbers: materialTransferNumbers,
-        });
-      }
     } catch (err: any) {
       toast.error(err.message || "فشل تنفيذ العملية");
     } finally {
@@ -595,7 +551,7 @@ export default function WarehouseTransfer() {
               type="button"
               variant="outline"
               className="mt-3 w-full border-amber-300"
-              onClick={() => navigate(materialHandoff?.source === "tickets" ? `/scheduled-maintenance/warehouse-requests?source=tickets&ticketId=${materialHandoff.ticketId}` : "/scheduled-maintenance/warehouse-requests")}
+              onClick={() => navigate(materialHandoff?.source === "tickets" ? `/warehouse/requests?source=tickets&ticketId=${materialHandoff.ticketId}` : "/warehouse/requests")}
             >
               {materialHandoff.source === "tickets" ? "العودة إلى مواد تذاكر الصيانة وإعادة الفحص" : "العودة إلى طلبات مواد PM V2 وإعادة الفحص"}
             </Button>
@@ -898,24 +854,13 @@ export default function WarehouseTransfer() {
                       <span className="text-muted-foreground">— {r.message}</span>
                     </div>
                   ))}
-                  {materialLinkRetry && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full"
-                      disabled={linkConfirmedPmv2TransfersMut.isPending}
-                      onClick={() => linkMaterialTransfers(materialLinkRetry)}
-                    >
-                      {linkConfirmedPmv2TransfersMut.isPending && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
-                      إعادة ربط التحويل بطلب PM V2
-                    </Button>
-                  )}
+
                   {materialHandoff && (
                     <Button
                       type="button"
                       variant="outline"
                       className="w-full"
-                      onClick={() => navigate(materialHandoff?.source === "tickets" ? `/scheduled-maintenance/warehouse-requests?source=tickets&ticketId=${materialHandoff.ticketId}` : "/scheduled-maintenance/warehouse-requests")}
+                      onClick={() => navigate(materialHandoff?.source === "tickets" ? `/warehouse/requests?source=tickets&ticketId=${materialHandoff.ticketId}` : "/warehouse/requests")}
                     >
                       {materialHandoff.source === "tickets" ? "العودة إلى مواد تذاكر الصيانة" : "العودة إلى طلبات مواد PM V2"}
                     </Button>

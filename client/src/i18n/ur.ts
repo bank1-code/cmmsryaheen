@@ -9,6 +9,7 @@ const ur: TranslationKeys = {
   logout: "سائن آؤٹ",
 
   nav: {
+    warehouseRequests: "گودام کے مواد کی درخواستیں",
     achievement: "کارکردگی",
     dashboard: "ڈیش بورڈ",
     tickets: "ٹکٹس",

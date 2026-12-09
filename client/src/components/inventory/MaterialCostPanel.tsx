@@ -32,7 +32,7 @@ export function MaterialCostTotals({ summary }: { summary: any }) {
     {summary.incomplete > 0 && <p className="col-span-full text-sm text-destructive">عدد الحركات ناقصة التكلفة: {summary.incomplete}. الإجمالي المتاح ليس تكلفة مكتملة لجميع الحركات.</p>}
   </div>;
 }
-export function MaterialCostPanel({ source, id }: { source: "ticket" | "pmv2"; id: number }) {
+export function MaterialCostPanel({ source, id }: { source: "ticket"; id: number }) {
   const { language } = useLanguage();
   const { user } = useAuth();
   const allowed = canViewMaterialCostDocument(user?.role);

@@ -80,13 +80,6 @@ export const attachmentsRouter = router({
     // ✅ إصلاح IDOR: نفس الفحص المطبَّق بـlist — يمنع رفع مرفقات لكيان لا
     // يملك المستخدم صلاحية الوصول إليه، أو لنوع كيان غير مدعوم أصلًا.
     await assertCanAccessAttachments(ctx.user, input.entityType, input.entityId, "write");
-    if (input.entityType === "pmv2_item_action") {
-      const imageName = /\.(jpe?g|png|webp|gif|heic|heif|bmp|tiff?)$/i.test(input.fileName);
-      const imageMime = Boolean(input.mimeType?.toLowerCase().startsWith("image/"));
-      if (!imageName && !imageMime) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "دليل PM V2 في هذه الخطوة يجب أن يكون صورة" });
-      }
-    }
     const id = await db.createAttachment({
       entityType: input.entityType,
       entityId: input.entityId,

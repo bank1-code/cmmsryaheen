@@ -37,23 +37,24 @@ const url = (name: string) => `/api/media?key=cmms/uploads/${name}`;
 function fixture() {
   const memory = new DatabaseSync(":memory:");
   databases.push(memory);
-  memory.exec(`CREATE TABLE users(id INTEGER,role TEXT,isActive INTEGER);
+  memory.exec(`CREATE TABLE users(id INTEGER,role TEXT,isActive INTEGER,name TEXT);
     CREATE TABLE maintenance_teams(id INTEGER,isActive INTEGER);
+    CREATE TABLE ticket_task_assignees(taskId INTEGER,userId INTEGER);
     CREATE TABLE maintenance_team_members(teamId INTEGER,userId INTEGER,isActive INTEGER);
     CREATE TABLE tickets(id INTEGER,parentTicketId INTEGER,sourceTaskId INTEGER,workflowModel TEXT,beforePhotoUrl TEXT,assignedToId INTEGER,maintenanceResponsibleDepartment TEXT);
     CREATE TABLE ticket_items(id INTEGER,ticketId INTEGER);
-    CREATE TABLE ticket_team_assignments(id INTEGER,ticketId INTEGER,ticketItemId INTEGER,teamId INTEGER);
+    CREATE TABLE ticket_material_executions(id INTEGER,ticketId INTEGER,ticketItemId INTEGER,teamId INTEGER);
     CREATE TABLE ticket_tasks(id INTEGER,ticketId INTEGER,convertedTicketId INTEGER);
     CREATE TABLE attachments(id INTEGER,entityType TEXT,entityId INTEGER,fileUrl TEXT,fileName TEXT,mimeType TEXT);
-    INSERT INTO users VALUES(7,'technician',1),(8,'technician',1),(9,'warehouse',1),(10,'admin',1),(11,'it_manager',1),(12,'it_member',1);
+    INSERT INTO users(id,role,isActive) VALUES(7,'technician',1),(8,'technician',1),(9,'warehouse',1),(10,'admin',1),(11,'it_manager',1),(12,'it_member',1);
     INSERT INTO maintenance_teams VALUES(1,1),(2,1);
     INSERT INTO maintenance_team_members VALUES(1,7,1),(2,8,1),(1,11,1),(1,12,1);
     INSERT INTO tickets VALUES(100,NULL,NULL,'department_tasks',NULL,NULL,'maintenance_report_department_general'),
-      (200,100,10,'sub_ticket',NULL,NULL,'maintenance_report_department_general'),
-      (201,100,11,'sub_ticket',NULL,NULL,'maintenance_report_department_general'),
+      (200,100,10,'sub_ticket',NULL,7,'maintenance_report_department_general'),
+      (201,100,11,'sub_ticket',NULL,8,'maintenance_report_department_general'),
       (202,100,12,'sub_ticket',NULL,11,'maintenance_report_department_it');
     INSERT INTO ticket_items VALUES(1,200),(2,201),(3,202);
-    INSERT INTO ticket_team_assignments VALUES(1,200,1,1),(2,201,2,2),(3,202,3,1),(4,999,99,1);
+    INSERT INTO ticket_material_executions VALUES(1,200,1,1),(2,201,2,2),(3,202,3,1),(4,999,99,1);
     INSERT INTO ticket_tasks VALUES(10,100,200),(11,100,201),(12,100,202);`);
   memory
     .prepare(
@@ -90,27 +91,27 @@ describe("Scoped report media for team-assigned ticket cards", () => {
   it("returns media through the existing assignment queue without changing assignment order or workflow state", async () => {
     const f = fixture();
     f.memory
-      .exec(`ALTER TABLE ticket_team_assignments ADD COLUMN ticketNumber TEXT;
-      ALTER TABLE ticket_team_assignments ADD COLUMN titleSnapshot TEXT;
-      ALTER TABLE ticket_team_assignments ADD COLUMN warehouseId INTEGER;
-      ALTER TABLE ticket_team_assignments ADD COLUMN stage TEXT;
-      ALTER TABLE ticket_team_assignments ADD COLUMN siteId INTEGER;
-      ALTER TABLE ticket_team_assignments ADD COLUMN sectionId INTEGER;
-      ALTER TABLE ticket_team_assignments ADD COLUMN createdAt TEXT;
+      .exec(`ALTER TABLE ticket_material_executions ADD COLUMN ticketNumber TEXT;
+      ALTER TABLE ticket_material_executions ADD COLUMN titleSnapshot TEXT;
+      ALTER TABLE ticket_material_executions ADD COLUMN warehouseId INTEGER;
+      ALTER TABLE ticket_material_executions ADD COLUMN stage TEXT;
+      ALTER TABLE ticket_material_executions ADD COLUMN siteId INTEGER;
+      ALTER TABLE ticket_material_executions ADD COLUMN sectionId INTEGER;
+      ALTER TABLE ticket_material_executions ADD COLUMN createdAt TEXT;
       ALTER TABLE maintenance_teams ADD COLUMN name TEXT;
       ALTER TABLE tickets ADD COLUMN status TEXT;
       ALTER TABLE tickets ADD COLUMN description TEXT;
       CREATE TABLE warehouses(id INTEGER,nameAr TEXT);
       CREATE TABLE sites(id INTEGER,name TEXT);
       CREATE TABLE sections(id INTEGER,name TEXT);
-      CREATE TABLE ticket_team_actions(id INTEGER,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT,createdAt TEXT);
-      UPDATE ticket_team_assignments SET stage='action_required',ticketNumber='MT-TEST',createdAt='2026-11-02';`);
+      CREATE TABLE ticket_material_actions(id INTEGER,assignmentId INTEGER,actorId INTEGER,kind TEXT,note TEXT,revision INTEGER,operationKey TEXT,createdAt TEXT);
+      UPDATE ticket_material_executions SET stage='action_required',ticketNumber='MT-TEST',createdAt='2026-11-02';`);
     const repository = new SqlTicketTeamAssignmentRepository(async () => ({
       db: f.db as any,
       tickets: {} as any,
     }));
     const result = await repository.queue(actor());
-    expect(result.map(row => row.assignmentId)).toEqual([3, 1]);
+    expect(result.map(row => row.assignmentId)).toEqual([1]);
     expect(result[0].reportMedia?.some(item => item.type === "video")).toBe(
       true
     );
@@ -157,15 +158,15 @@ describe("Scoped report media for team-assigned ticket cards", () => {
     const input = [{ assignmentId: 1, ticketId: 200 }];
     expect((await loadTeamReportMedia(f.db, actor(), input)).size).toBe(1);
     f.memory.exec(
-      "UPDATE maintenance_team_members SET isActive=0 WHERE userId=7"
+      "UPDATE tickets SET assignedToId=8 WHERE id=200"
     );
     expect((await loadTeamReportMedia(f.db, actor(), input)).size).toBe(0);
     f.memory.exec(
-      "UPDATE maintenance_team_members SET isActive=1 WHERE userId=7;UPDATE maintenance_teams SET isActive=0 WHERE id=1"
+      "UPDATE tickets SET assignedToId=7,maintenanceResponsibleDepartment='maintenance_report_department_it' WHERE id=200"
     );
     expect((await loadTeamReportMedia(f.db, actor(), input)).size).toBe(0);
     f.memory.exec(
-      "UPDATE maintenance_teams SET isActive=1 WHERE id=1;UPDATE users SET isActive=0 WHERE id=7"
+      "UPDATE tickets SET maintenanceResponsibleDepartment='maintenance_report_department_general' WHERE id=200;UPDATE users SET isActive=0 WHERE id=7"
     );
     expect((await loadTeamReportMedia(f.db, actor(), input)).size).toBe(0);
     f.memory.exec("UPDATE users SET isActive=1 WHERE id=7");
@@ -235,7 +236,7 @@ describe("Scoped report media for team-assigned ticket cards", () => {
     expect(f.calls).toHaveLength(2);
     f.calls.length = 0;
     const insert = f.memory.prepare(
-      "INSERT INTO ticket_team_assignments VALUES(?,200,1,1)"
+      "INSERT INTO ticket_material_executions VALUES(?,200,1,1)"
     );
     for (let id = 10; id < 1010; id++) {
       insert.run(id);
@@ -246,7 +247,7 @@ describe("Scoped report media for team-assigned ticket cards", () => {
     expect(
       f.calls.filter(call => call.sql.includes("FROM attachments"))[0].params
     ).toEqual([200, 100]);
-    expect(f.calls.slice(0, 3).every(call => call.params.length <= 504)).toBe(
+    expect(f.calls.slice(0, 3).every(call => call.params.length <= 505)).toBe(
       true
     );
   });
@@ -282,7 +283,7 @@ describe("Scoped report media for team-assigned ticket cards", () => {
       assertMediaAccess(user, "cmms/uploads/foreign.png", port)
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     f.memory.exec(
-      "UPDATE maintenance_team_members SET isActive=0 WHERE userId=7"
+      "UPDATE tickets SET assignedToId=8 WHERE id=200"
     );
     await expect(
       assertMediaAccess(user, "cmms/uploads/report.mp4", port)

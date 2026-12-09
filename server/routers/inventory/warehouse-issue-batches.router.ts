@@ -36,7 +36,7 @@ type WarehouseIssueCostTargetSuggestion = {
   beneficiarySiteId: number | null;
   beneficiarySectionId: number | null;
   beneficiaryAssetId: number | null;
-  sourceType: "ticket" | "pmv2" | "purchase";
+  sourceType: "ticket" | "purchase";
   sourceNumber: string | null;
   sourceLabel: string;
   complete: boolean;
@@ -117,54 +117,8 @@ async function normalizeCostTarget(
   return { siteId, sectionId, assetId };
 }
 
-async function getPmv2WarehouseIssueContext(purchaseOrderItemId?: number | null): Promise<Pmv2WarehouseIssueContext | null> {
-  const safePurchaseOrderItemId = toPositiveInt(purchaseOrderItemId);
-  if (!safePurchaseOrderItemId) return null;
-  const database = await db.getDb();
-  if (!database) return null;
-
-  const result = await database.execute(`
-    SELECT
-      link.materialRequestItemId,
-      taskItem.id AS taskItemId,
-      task.taskNumber,
-      target.siteId,
-      target.sectionId,
-      target.assetId
-    FROM pmv2_material_purchase_links link
-    INNER JOIN pmv2_material_request_items requestItem
-      ON requestItem.id = link.materialRequestItemId
-    INNER JOIN pmv2_material_requests request
-      ON request.id = requestItem.requestId
-    INNER JOIN pmv2_task_items taskItem
-      ON taskItem.id = request.taskItemId
-    INNER JOIN pmv2_tasks task
-      ON task.id = taskItem.taskId
-    INNER JOIN pmv2_program_targets target
-      ON target.id = task.programTargetId
-    WHERE link.purchaseOrderItemId = ${safePurchaseOrderItemId}
-    LIMIT 1
-  `);
-  const row = firstSqlRow(result);
-  if (!row) return null;
-  const normalized = await normalizeCostTarget(database, {
-    siteId: toPositiveInt(row.siteId),
-    sectionId: toPositiveInt(row.sectionId),
-    assetId: toPositiveInt(row.assetId),
-  });
-  return {
-    materialRequestItemId: Number(row.materialRequestItemId),
-    taskItemId: Number(row.taskItemId),
-    taskNumber: row.taskNumber == null ? null : String(row.taskNumber),
-    siteId: normalized.siteId,
-    sectionId: normalized.sectionId,
-    assetId: normalized.assetId,
-  };
-}
-
 async function resolveCostTargetSuggestion(params: {
   context: InventoryTicketDeliveryContext | null;
-  pmv2Context: Pmv2WarehouseIssueContext | null;
   poNumber: string | null;
 }): Promise<WarehouseIssueCostTargetSuggestion | null> {
   const database = await db.getDb();
@@ -187,21 +141,6 @@ async function resolveCostTargetSuggestion(params: {
         sourceNumber: params.context.ticketNumber,
         sourceLabel: params.context.ticketNumber ? `البلاغ ${params.context.ticketNumber}` : "البلاغ المرتبط",
         complete: !!normalized.siteId && !!normalized.sectionId,
-      };
-    }
-  }
-
-  if (params.pmv2Context) {
-    const { siteId, sectionId, assetId } = params.pmv2Context;
-    if (siteId || sectionId || assetId) {
-      return {
-        beneficiarySiteId: siteId,
-        beneficiarySectionId: sectionId,
-        beneficiaryAssetId: assetId,
-        sourceType: "pmv2",
-        sourceNumber: params.pmv2Context.taskNumber,
-        sourceLabel: params.pmv2Context.taskNumber ? `مهمة PM V2 ${params.pmv2Context.taskNumber}` : "مهمة PM V2 المرتبطة",
-        complete: !!siteId && !!sectionId,
       };
     }
   }
@@ -415,11 +354,10 @@ export const warehouseIssueBatchesRouter = router({
         const linkToTicket = !!context && shouldExposeTicketMaterialLink(context);
         const po = lot.purchaseOrderId ? await db.getPurchaseOrderById(lot.purchaseOrderId) : null;
         const poNumber = (po as any)?.poNumber ? String((po as any).poNumber) : null;
-        const pmv2Context = await getPmv2WarehouseIssueContext(lot.purchaseOrderItemId);
-        if (!linkToTicket && !pmv2Context) {
+        if (!linkToTicket) {
           throw new Error("هذا اللوت غير مرتبط ببلاغ صيانة أو مهمة PM V2؛ استخدم طلب صرف تشغيلي معتمد");
         }
-        const costTargetSuggestion = await resolveCostTargetSuggestion({ context, pmv2Context, poNumber });
+        const costTargetSuggestion = await resolveCostTargetSuggestion({ context, poNumber });
 
         return {
           ...lot,
@@ -429,8 +367,6 @@ export const warehouseIssueBatchesRouter = router({
           ticketNumber: linkToTicket ? context?.ticketNumber ?? null : null,
           assignedTechnicianId: linkToTicket ? context?.assignedTechnicianId ?? null : null,
           assignedTechnicianName: linkToTicket ? context?.assignedTechnicianName ?? null : null,
-          pmv2MaterialRequestItemId: pmv2Context?.materialRequestItemId ?? null,
-          pmv2TaskNumber: pmv2Context?.taskNumber ?? null,
           costTargetSuggestion,
         };
       } catch (error: any) {
@@ -459,7 +395,6 @@ export const warehouseIssueBatchesRouter = router({
         line: z.infer<typeof lineSchema>;
         lot: Awaited<ReturnType<typeof db.resolveWarehouseIssueLot>>;
         context: InventoryTicketDeliveryContext | null;
-        pmv2Context: Pmv2WarehouseIssueContext | null;
         linkToTicket: boolean;
         markPurchaseOrderItemDelivered: boolean;
         sourcePoNumber: string | null;
@@ -515,8 +450,7 @@ export const warehouseIssueBatchesRouter = router({
         // مرتبطًا ببلاغ. هذا Snapshot توثيقي فقط ولا يغيّر Workflow الشراء.
         const sourcePo = lot.purchaseOrderId ? await db.getPurchaseOrderById(lot.purchaseOrderId) : null;
         const sourcePoNumber = (sourcePo as any)?.poNumber ? String((sourcePo as any).poNumber) : null;
-        const pmv2Context = await getPmv2WarehouseIssueContext(lot.purchaseOrderItemId);
-        if (!linkToTicket && !pmv2Context) {
+        if (!linkToTicket) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: `لا يمكن صرف ${lot.itemName} من هذه الصفحة دون ارتباط ببلاغ صيانة أو مهمة PM V2؛ استخدم طلب صرف تشغيلي معتمد`,
@@ -527,7 +461,7 @@ export const warehouseIssueBatchesRouter = router({
         if (markPurchaseOrderItemDelivered && purchaseOrderItemId) {
           purchaseItemsMarkedDelivered.add(purchaseOrderItemId);
         }
-        preflight.push({ line, lot, context, pmv2Context, linkToTicket, markPurchaseOrderItemDelivered, sourcePoNumber });
+        preflight.push({ line, lot, context, linkToTicket, markPurchaseOrderItemDelivered, sourcePoNumber });
       }
 
       const allowItTeamRecipient = preflight.length > 0 && preflight.every(row =>
@@ -557,9 +491,8 @@ export const warehouseIssueBatchesRouter = router({
 
           const issuedLines: any[] = [];
           for (const row of preflight) {
-            const { line, lot, context, pmv2Context, linkToTicket, markPurchaseOrderItemDelivered, sourcePoNumber } = row;
+            const { line, lot, context, linkToTicket, markPurchaseOrderItemDelivered, sourcePoNumber } = row;
             const delivery = await db.issueDelivery({
-              pmv2TaskItemId: operationalIssuesEnabled() && !linkToTicket ? pmv2Context?.taskItemId : undefined,
               inventoryId: line.inventoryId,
               quantity: line.quantity,
               unit: line.unit,
@@ -585,8 +518,6 @@ export const warehouseIssueBatchesRouter = router({
               ? { type: "ticket", id: delivery.executionId, number: delivery.executionNumber }
               : linkToTicket && context?.ticketId
               ? { type: "ticket", id: context.ticketId, number: context.ticketNumber }
-              : pmv2Context
-                ? { type: "pmv2", id: pmv2Context.materialRequestItemId, number: pmv2Context.taskNumber }
                 : sourcePoNumber
                   ? { type: "purchase", id: lot.purchaseOrderId, number: sourcePoNumber }
                   : { type: null, id: null, number: null };

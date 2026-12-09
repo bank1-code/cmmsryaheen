@@ -16,10 +16,10 @@ function fixture() {
     CREATE TABLE purchase_order_items(id INTEGER,purchaseOrderId INTEGER,quantity NUMERIC,deliveredQuantity NUMERIC,unit TEXT,status TEXT);
     CREATE TABLE purchase_orders(id INTEGER,ticketId INTEGER);
     CREATE TABLE tickets(id INTEGER,ticketNumber TEXT);
-    CREATE TABLE ticket_team_supply_links(id INTEGER,sourceId INTEGER,sourceKind TEXT,status TEXT,needId INTEGER,linkedQuantity NUMERIC);
-    CREATE TABLE ticket_team_material_needs(id INTEGER,assignmentId INTEGER,requestedQuantity NUMERIC,unitSnapshot TEXT,materialRound INTEGER);
-    CREATE TABLE ticket_team_assignments(id INTEGER,ticketNumber TEXT,stage TEXT,materialRound INTEGER);
-    CREATE TABLE ticket_team_delivery_links(id INTEGER,needId INTEGER,issuedQuantity NUMERIC,deliveryDocumentId INTEGER);
+    CREATE TABLE ticket_material_supply_links(id INTEGER,sourceId INTEGER,sourceKind TEXT,status TEXT,needId INTEGER,linkedQuantity NUMERIC);
+    CREATE TABLE ticket_material_needs(id INTEGER,assignmentId INTEGER,requestedQuantity NUMERIC,unitSnapshot TEXT,materialRound INTEGER);
+    CREATE TABLE ticket_material_executions(id INTEGER,ticketNumber TEXT,stage TEXT,materialRound INTEGER);
+    CREATE TABLE ticket_material_delivery_links(id INTEGER,needId INTEGER,issuedQuantity NUMERIC,deliveryDocumentId INTEGER);
     CREATE TABLE delivery_documents(id INTEGER,unit TEXT);
     CREATE TABLE pmv2_material_purchase_links(id INTEGER,purchaseOrderItemId INTEGER,materialRequestItemId INTEGER,linkedQuantity NUMERIC);
     CREATE TABLE pmv2_material_request_items(id INTEGER,requestId INTEGER,requestedQuantity NUMERIC,issuedToTeamQuantity NUMERIC,unitSnapshot TEXT,status TEXT);
@@ -37,10 +37,10 @@ function fixture() {
     INSERT INTO inventory_lots(id,purchaseOrderItemId,catalogItemId,purchaseUnit,issueUnit,conversionFactor,sourceType) VALUES(101,11,10,'قطعة','قطعة',1,'receipt'),(102,12,20,'قطعة','قطعة',1,'receipt'),(103,13,30,'قطعة','قطعة',1,'receipt'),(104,14,40,'قطعة','قطعة',1,'receipt');
     INSERT INTO inventory VALUES(201,10,1,2),(202,20,1,4),(203,30,1,3),(204,40,1,5);
     INSERT INTO inventory_lot_balances VALUES(101,201,2),(102,202,4),(103,203,3),(104,204,5);
-    INSERT INTO ticket_team_assignments VALUES(501,'MT-2','waiting_material',1);
-    INSERT INTO ticket_team_material_needs VALUES(601,501,4,'قطعة',1);
-    INSERT INTO ticket_team_supply_links VALUES(701,12,'purchase','received',601,4);
-    INSERT INTO ticket_team_delivery_links VALUES(801,601,1,1);
+    INSERT INTO ticket_material_executions VALUES(501,'MT-2','waiting_material',1);
+    INSERT INTO ticket_material_needs VALUES(601,501,4,'قطعة',1);
+    INSERT INTO ticket_material_supply_links VALUES(701,12,'purchase','received',601,4);
+    INSERT INTO ticket_material_delivery_links VALUES(801,601,1,1);
     INSERT INTO delivery_documents VALUES(1,'قطعة');
     INSERT INTO pmv2_tasks VALUES(1001,'PM-1');
     INSERT INTO pmv2_task_items VALUES(1002,1001);
@@ -96,7 +96,7 @@ describe("pending purchased material linked to maintenance", () => {
     try {
       f.db
         .exec(`UPDATE purchase_order_items SET deliveredQuantity=3 WHERE id=11;
-        INSERT INTO ticket_team_delivery_links VALUES(802,601,3,1);
+        INSERT INTO ticket_material_delivery_links VALUES(802,601,3,1);
         UPDATE pmv2_material_request_items SET status='issued_to_team',issuedToTeamQuantity=4 WHERE id=1004;`);
       expect((await loadLinkedWork(f.port, [10, 20, 30])).size).toBe(0);
       f.db.exec(
@@ -142,9 +142,9 @@ describe("pending purchased material linked to maintenance", () => {
     const f = fixture();
     try {
       f.db
-        .exec(`INSERT INTO ticket_team_assignments VALUES(502,'MT-3','waiting_material',1);
-        INSERT INTO ticket_team_material_needs VALUES(602,502,4,'قطعة',1);
-        INSERT INTO ticket_team_supply_links VALUES(702,12,'purchase','received',602,4);`);
+        .exec(`INSERT INTO ticket_material_executions VALUES(502,'MT-3','waiting_material',1);
+        INSERT INTO ticket_material_needs VALUES(602,502,4,'قطعة',1);
+        INSERT INTO ticket_material_supply_links VALUES(702,12,'purchase','received',602,4);`);
       const refs = (await loadLinkedWork(f.port, [20])).get(20)!;
       expect(refs.map(x => x.reference)).toEqual(["MT-2", "MT-3"]);
       expect(refs.every(x => x.quantity === null)).toBe(true);
@@ -180,7 +180,7 @@ describe("pending purchased material linked to maintenance", () => {
     const f = fixture();
     try {
       f.db.exec(
-        `UPDATE delivery_documents SET unit='علبة' WHERE id=1; UPDATE ticket_team_delivery_links SET issuedQuantity=4 WHERE id=801;`
+        `UPDATE delivery_documents SET unit='علبة' WHERE id=1; UPDATE ticket_material_delivery_links SET issuedQuantity=4 WHERE id=801;`
       );
       const refs = (await loadLinkedWork(f.port, [20])).get(20)!;
       expect(refs).toMatchObject([{ reference: "MT-2", quantity: null }]);

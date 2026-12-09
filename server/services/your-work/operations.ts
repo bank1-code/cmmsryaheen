@@ -6,7 +6,6 @@ import { readTicketOperations } from "./operations-tickets";
 import { readWarehouseOperations } from "./operations-warehouse";
 import { readSettlementOperations } from "./operations-settlements";
 import { readOtherOperations } from "./operations-other";
-import { readPmv2Operations } from "./operations-pmv2";
 import { readTicketMaterialOperations } from "./operations-ticket-materials";
 
 /** One authenticated read snapshot; source permissions are re-evaluated on every call. */
@@ -14,7 +13,7 @@ export async function readYourWorkOperationsWithDatabase(actor: YourWorkIdentity
   if (!canReadYourWork(actor)) throw new TRPCError({ code: "FORBIDDEN", message: "صفحة أعمالك غير متاحة لهذا الحساب" });
   const sources = await Promise.all([
     readTicketOperations(database, actor), readWarehouseOperations(database, actor),
-    readSettlementOperations(database, actor), readOtherOperations(database, actor), readPmv2Operations(database, actor), readTicketMaterialOperations(database, actor),
+    readSettlementOperations(database, actor), readOtherOperations(database, actor), readTicketMaterialOperations(database, actor),
   ]);
   return sources.flat();
 }

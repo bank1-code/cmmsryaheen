@@ -28,6 +28,7 @@ import SystemUsageTracker from "@/components/system/SystemUsageTracker";
 import PurchaseOrderDetail from "@/pages/purchase/PurchaseOrderDetail";
 import PurchaseBatchDetail from "@/pages/purchase/PurchaseBatchDetail";
 import CreatePurchaseOrder from "@/pages/purchase/CreatePurchaseOrder";
+import WarehouseRequestsPage from "@/pages/inventory/WarehouseRequestsPage";
 import Inventory from "@/pages/inventory/Inventory";
 import InventoryOperations from "@/pages/inventory/InventoryOperations";
 import InventorySettlementReview from "@/pages/inventory/InventorySettlementReview";
@@ -57,14 +58,9 @@ import MaintenanceCycleReport from "@/pages/reports/MaintenanceCycleReport";
 import SectionReport from "@/pages/reports/SectionReport";
 import Backup from "@/pages/admin/Backup";
 import Assets from "@/pages/assets/Assets";
-import MaintenanceTeams from "@/pages/maintenance-teams/MaintenanceTeams";
 import AssignedMaintenanceTickets from "@/pages/maintenance-teams/AssignedMaintenanceTickets";
 import AssetHistory from "@/pages/assets/AssetHistory";
 import AssetMetrics from "@/pages/assets/AssetMetrics";
-import ScheduledMaintenance from "@/pages/pmv2/ScheduledMaintenance";
-import MyTasksPage from "@/pages/pmv2/MyTasksPage";
-import WarehouseRequestsPage from "@/pages/pmv2/WarehouseRequestsPage";
-import Pmv2MaintenanceReports from "@/pages/pmv2/Pmv2MaintenanceReports";
 import TriageDashboard from "@/pages/tickets/TriageDashboard";
 import GateSecurity from "@/pages/assets/GateSecurity";
 import ScanAsset from "@/pages/assets/ScanAsset";
@@ -105,7 +101,6 @@ function Router() {
           <YourWorkReturnBar />
           <Switch>
             <Route path="/" component={Home} />
-            <Route path="/maintenance-teams" component={MaintenanceTeams} />
             <Route path="/maintenance-team-tickets" component={AssignedMaintenanceTickets} />
             <Route path="/tickets" component={Tickets} />
             <Route path="/delegate-pricing-bundles" component={DelegatePricingBundles} />
@@ -130,6 +125,7 @@ function Router() {
             <Route path="/documents" component={DocumentsCenter} />
             <Route path="/item-tracker" component={ItemTracker} />
             <Route path="/my-items" component={MyItems} />
+            <Route path="/warehouse/requests" component={WarehouseRequestsPage} />
             <Route path="/inventory" component={Inventory} />
             <Route path="/inventory-operations" component={InventoryOperations} />
             <Route path="/inventory-settlement-review" component={InventorySettlementReview} />
@@ -156,10 +152,6 @@ function Router() {
             <Route path="/assets" component={Assets} />
             <Route path="/assets/history" component={AssetHistory} />
             <Route path="/assets/metrics" component={AssetMetrics} />
-            <Route path="/scheduled-maintenance/my-tasks" component={MyTasksPage} />
-            <Route path="/scheduled-maintenance/warehouse-requests" component={WarehouseRequestsPage} />
-            <Route path="/scheduled-maintenance/reports" component={Pmv2MaintenanceReports} />
-            <Route path="/scheduled-maintenance" component={ScheduledMaintenance} />
             <Route path="/triage" component={TriageDashboard} />
             <Route path="/gate-security" component={GateSecurity} />
             <Route path="/scan-asset" component={ScanAsset} />

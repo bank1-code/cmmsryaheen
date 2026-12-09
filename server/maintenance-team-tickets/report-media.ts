@@ -27,8 +27,8 @@ function reportScope(actor: TeamManagementActor, selector: SQL) {
   return sql`SELECT a.id AS assignmentId,k.id AS ticketId,k.beforePhotoUrl,
     CASE WHEN originTask.id IS NOT NULL THEN original.id ELSE NULL END AS originalTicketId,
     CASE WHEN originTask.id IS NOT NULL THEN original.beforePhotoUrl ELSE NULL END AS originalPhotoUrl
-    FROM ticket_team_assignments a LEFT JOIN maintenance_teams t ON t.id=a.teamId
-    INNER JOIN tickets k ON k.id=a.ticketId
+    FROM ticket_material_executions a INNER JOIN tickets k ON k.id=a.ticketId
+    LEFT JOIN users t ON t.id=k.assignedToId
     INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=k.id
     INNER JOIN users viewer ON viewer.id=${actor.id} AND viewer.isActive=1 AND viewer.role=${actor.role}
     LEFT JOIN tickets original ON original.id=k.parentTicketId

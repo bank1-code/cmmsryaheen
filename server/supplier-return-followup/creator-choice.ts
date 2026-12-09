@@ -174,16 +174,15 @@ export async function runTrialCreatorCancellation(actor: {id:number;role:string}
     if (!refund) conflict("لم يؤكد المندوب استلام المبلغ بعد");
     const [plan] = await readRows(tx, sql`SELECT id FROM supplier_return_replacement_plans WHERE caseId=${input.caseId} LIMIT 1`);
     if (plan) conflict("يوجد طلب بديل لهذا المرتجع");
-    const knownTables = ["it_purchase_needs", "pmv2_material_purchase_links", "operational_issue_purchase_links", "external_maintenance_jobs"] as const;
+    const knownTables = ["it_purchase_needs", "operational_issue_purchase_links", "external_maintenance_jobs"] as const;
     const tables = !needSources.length ? [] : await readRows(tx, sql`SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
-      AND TABLE_NAME IN ('it_purchase_needs','pmv2_material_purchase_links','operational_issue_purchase_links','external_maintenance_jobs')`);
+      AND TABLE_NAME IN ('it_purchase_needs','operational_issue_purchase_links','external_maintenance_jobs')`);
     const present = new Set(tables.map(row => String(row.name).toLowerCase()));
     let hasOtherLink = false;
     for (const need of needSources) {
       if (present.has(knownTables[0])) hasOtherLink ||= (await readRows(tx, sql`SELECT id FROM it_purchase_needs WHERE purchaseOrderId=${need.id} LIMIT 1`)).length > 0;
-      if (present.has(knownTables[1])) hasOtherLink ||= (await readRows(tx, sql`SELECT id FROM pmv2_material_purchase_links WHERE purchaseOrderItemId=${need.itemId} LIMIT 1`)).length > 0;
-      if (present.has(knownTables[2])) hasOtherLink ||= (await readRows(tx, sql`SELECT 1 AS linked FROM operational_issue_purchase_links WHERE purchaseOrderItemId=${need.itemId} LIMIT 1`)).length > 0;
-      if (present.has(knownTables[3])) hasOtherLink ||= (await readRows(tx, sql`SELECT id FROM external_maintenance_jobs WHERE purchaseOrderId=${need.id} LIMIT 1`)).length > 0;
+      if (present.has(knownTables[1])) hasOtherLink ||= (await readRows(tx, sql`SELECT 1 AS linked FROM operational_issue_purchase_links WHERE purchaseOrderItemId=${need.itemId} LIMIT 1`)).length > 0;
+      if (present.has(knownTables[2])) hasOtherLink ||= (await readRows(tx, sql`SELECT id FROM external_maintenance_jobs WHERE purchaseOrderId=${need.id} LIMIT 1`)).length > 0;
     }
     const before: Followup = { delegateId:Number(record.delegateId),creatorId,returnedQuantity:Number(record.returnedQuantity),
       revision:Number(record.revision),handover:record.handoverStatus,resolution:record.resolution,rejectionReason:record.rejectionReason,creatorDecision:record.creatorDecision };

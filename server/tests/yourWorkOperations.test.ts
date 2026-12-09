@@ -149,8 +149,8 @@ function operationMemory() {
   }
   // These independently deployed tables intentionally live in reviewed manual DDL instead of Drizzle.
   for (const [file, wanted] of [
-    ["docs/maintenance-team-tickets/sql/03_create_ticket_team_assignments.sql", "ticket_team_assignments"],
-    ["docs/maintenance-team-tickets/sql/04_create_ticket_team_actions.sql", "ticket_team_actions"],
+    ["docs/maintenance-team-tickets/sql/03_create_ticket_material_executions.sql", "ticket_material_executions"],
+    ["docs/maintenance-team-tickets/sql/04_create_ticket_material_actions.sql", "ticket_material_actions"],
     ["drizzle/2026_10_17_operational_issues_manual.sql", "operational_issue_orders"],
     ["drizzle/2026_10_17_operational_issues_manual.sql", "operational_issue_items"],
     ["drizzle/2026_10_17_operational_issues_manual.sql", "operational_issue_deliveries"],
@@ -240,8 +240,8 @@ describe("Operations actual SQL runs against real schema/DDL columns", () => {
     try {
       m.insert("tickets", { id: 1, ticketNumber: "MT-1", status: "work_approved", workflowModel: "sub_ticket", maintenanceResponsibleDepartment: DEPT.GENERAL, maintenanceResponsibleManagerId: 7 });
       m.insert("ticket_items", { id: 2, ticketId: 1, itemNumber: 2, status: "under_inspection", maintenancePath: "C", responsibleDepartment: DEPT.GENERAL, responsibleManagerId: 7, approvedById: 7 });
-      m.insert("ticket_team_assignments", { id: 3, ticketId: 1, ticketItemId: 2, ticketNumber: "MT-1", stage: "blocked", responsibleManagerId: 7 });
-      m.insert("ticket_team_actions", { id: 4, assignmentId: 3, kind: "external_route_returned", revision: 2 });
+      m.insert("ticket_material_executions", { id: 3, ticketId: 1, ticketItemId: 2, ticketNumber: "MT-1", stage: "blocked", responsibleManagerId: 7 });
+      m.insert("ticket_material_actions", { id: 4, assignmentId: 3, kind: "external_route_returned", revision: 2 });
       m.insert("audit_logs", { id: 5, entityType: "ticket_item", entityId: 2, action: "external_route_returned", newValues: JSON.stringify({ ticketId: 1, reviewerId: 7 }), createdAt: "2026-11-28 08:00:00" });
       const output = await readTicketOperations(m.db, actor("general_maintenance_manager"));
       expect(output).toMatchObject([{ action: "ticket_external_review", arrivedAt: Date.parse("2026-11-28T08:00:00Z"), href: "/tickets/1?workItem=2&workAction=ticket_external_review" }]);
@@ -377,7 +377,7 @@ describe("Personal external maintenance and settlement actions", () => {
   it("uses actual IT manager IDs, and only queries purchase creation at an uncovered legacy B stage", async () => {
     const db = database({ "it-purchase-needs": [{ id: 2, ticketId: 3, ticketNumber: "MT-3", managerId: 7, maintenanceResponsibleDepartment: DEPT.IT, maintenanceResponsibleManagerId: 7, arrivedAt: 8000 }] });
     expect(await readOtherOperations(db, actor("it_manager"))).toMatchObject([{ action: "it_purchase_review", arrivedAt: 8000 }]);
-    expect(db.queries.find(query => query.sql.includes("it-purchase-create"))!.sql).toContain("NOT EXISTS (SELECT 1 FROM ticket_team_assignments");
+    expect(db.queries.find(query => query.sql.includes("it-purchase-create"))!.sql).toContain("NOT EXISTS (SELECT 1 FROM ticket_material_executions");
     const wrong = database({ "it-purchase-needs": [{ id: 2, ticketId: 3, ticketNumber: "MT-3", managerId: 8, maintenanceResponsibleDepartment: DEPT.IT, maintenanceResponsibleManagerId: 8 }] });
     expect(await readOtherOperations(wrong, actor("it_manager"))).toEqual([]);
   });

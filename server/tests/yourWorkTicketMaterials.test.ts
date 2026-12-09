@@ -22,23 +22,25 @@ function fixture() {
   memory.function("GREATEST", { varargs: true }, (...values: number[]) => Math.max(...values));
   memory.exec(`
     CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,role TEXT,isActive INTEGER);
-    CREATE TABLE ticket_team_assignments(id INTEGER PRIMARY KEY,ticketId INTEGER,ticketItemId INTEGER,ticketNumber TEXT,titleSnapshot TEXT,teamId INTEGER,warehouseId INTEGER,materialRound INTEGER,stage TEXT,siteId INTEGER,sectionId INTEGER,createdAt TEXT);
+    CREATE TABLE ticket_material_executions(id INTEGER PRIMARY KEY,ticketId INTEGER,ticketItemId INTEGER,ticketNumber TEXT,titleSnapshot TEXT,teamId INTEGER,warehouseId INTEGER,materialRound INTEGER,stage TEXT,siteId INTEGER,sectionId INTEGER,createdAt TEXT);
+    CREATE TABLE ticket_tasks(id INTEGER PRIMARY KEY,ticketId INTEGER,convertedTicketId INTEGER);
     CREATE TABLE maintenance_teams(id INTEGER PRIMARY KEY,name TEXT,isActive INTEGER);
+    CREATE TABLE ticket_task_assignees(taskId INTEGER,userId INTEGER);
     CREATE TABLE maintenance_team_members(teamId INTEGER,userId INTEGER,isActive INTEGER);
-    CREATE TABLE tickets(id INTEGER PRIMARY KEY,workflowModel TEXT,status TEXT,description TEXT,assignedToId INTEGER,maintenanceResponsibleDepartment TEXT);
+    CREATE TABLE tickets(id INTEGER PRIMARY KEY,workflowModel TEXT,status TEXT,description TEXT,assignedToId INTEGER,maintenanceResponsibleDepartment TEXT,sourceTaskId INTEGER,parentTicketId INTEGER);
     CREATE TABLE ticket_items(id INTEGER PRIMARY KEY,ticketId INTEGER,status TEXT);
     CREATE TABLE warehouses(id INTEGER PRIMARY KEY,type TEXT,isActive INTEGER,nameAr TEXT);
     CREATE TABLE sites(id INTEGER PRIMARY KEY,name TEXT); CREATE TABLE sections(id INTEGER PRIMARY KEY,name TEXT);
-    CREATE TABLE ticket_team_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER,materialRound INTEGER,catalogItemId INTEGER,itemNameSnapshot TEXT,originalItemName TEXT,unitSnapshot TEXT,requestedQuantity INTEGER,usedQuantity INTEGER,requestedById INTEGER,warehouseId INTEGER,createdAt TEXT);
+    CREATE TABLE ticket_material_needs(id INTEGER PRIMARY KEY,assignmentId INTEGER,materialRound INTEGER,catalogItemId INTEGER,itemNameSnapshot TEXT,originalItemName TEXT,unitSnapshot TEXT,requestedQuantity INTEGER,usedQuantity INTEGER,requestedById INTEGER,warehouseId INTEGER,createdAt TEXT);
     CREATE TABLE catalog_items(id INTEGER PRIMARY KEY,unit TEXT,isActive INTEGER,nameAr TEXT,nameEn TEXT,nameUr TEXT);
     CREATE TABLE catalog_units(nameAr TEXT,nameEn TEXT,isActive INTEGER);
     CREATE TABLE inventory(id INTEGER PRIMARY KEY,warehouseId INTEGER,linkedItemId INTEGER,quantity NUMERIC,isFrozen INTEGER,issueUnit TEXT,unit TEXT);
     CREATE TABLE inventory_lot_balances(inventoryId INTEGER,lotId INTEGER,quantity NUMERIC);
     CREATE TABLE inventory_lots(id INTEGER PRIMARY KEY,catalogItemId INTEGER,issueUnit TEXT,purchaseOrderItemId INTEGER,specificationStatus TEXT,receiptItemId INTEGER,receiptId INTEGER,remainingQuantity NUMERIC,specificationRejectedRemainingQuantity NUMERIC DEFAULT 0);
     CREATE TABLE warehouse_receipt_items(id INTEGER PRIMARY KEY,receiptId INTEGER,purchaseOrderItemId INTEGER,inventoryId INTEGER);
-    CREATE TABLE ticket_team_actions(id INTEGER PRIMARY KEY,assignmentId INTEGER,kind TEXT,note TEXT,revision INTEGER,createdAt TEXT);
-    CREATE TABLE ticket_team_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER,deliveryNumber TEXT,lotId INTEGER,inventoryTransactionId INTEGER,issuedQuantity INTEGER,receivedById INTEGER,usedQuantity INTEGER,returnedQuantity INTEGER);
-    CREATE TABLE ticket_team_supply_links(id INTEGER PRIMARY KEY,needId INTEGER,sourceKind TEXT,sourceId INTEGER,sourceNumber TEXT,linkedQuantity INTEGER,status TEXT,createdAt TEXT);
+    CREATE TABLE ticket_material_actions(id INTEGER PRIMARY KEY,assignmentId INTEGER,kind TEXT,note TEXT,revision INTEGER,createdAt TEXT);
+    CREATE TABLE ticket_material_delivery_links(id INTEGER PRIMARY KEY,needId INTEGER,deliveryDocumentId INTEGER,deliveryNumber TEXT,lotId INTEGER,inventoryTransactionId INTEGER,issuedQuantity INTEGER,receivedById INTEGER,usedQuantity INTEGER,returnedQuantity INTEGER);
+    CREATE TABLE ticket_material_supply_links(id INTEGER PRIMARY KEY,needId INTEGER,sourceKind TEXT,sourceId INTEGER,sourceNumber TEXT,linkedQuantity INTEGER,status TEXT,createdAt TEXT);
     CREATE TABLE purchase_order_items(id INTEGER PRIMARY KEY,purchaseOrderId INTEGER,status TEXT,catalogItemId INTEGER,unit TEXT,receivedQuantity NUMERIC,receivedAt TEXT,purchaseCancelledAt TEXT);
     CREATE TABLE purchase_orders(id INTEGER PRIMARY KEY,status TEXT,ticketId INTEGER,ticketItemId INTEGER);
     CREATE TABLE warehouse_transfers(id INTEGER PRIMARY KEY,lotId INTEGER,createdAt TEXT);
@@ -58,10 +60,10 @@ function fixture() {
     filterLots: async (_db: any, rows: any[]) => rows.filter(row => (row.specificationStatus == null || row.specificationStatus === "approved") && !emergencies.has(Number(row.purchaseOrderItemId))) };
   function add(id = 1, values: { catalog?: number | null; stage?: string; round?: number; needRound?: number; used?: number | null; quantity?: number; date?: string | null; unit?: string } = {}) {
     const { catalog = 10, stage = "waiting_material", round = 1, needRound = round, used = null, quantity = 5, date = "2026-11-28 08:00:00", unit = "قطعة" } = values;
-    memory.prepare("INSERT INTO tickets VALUES(?,'sub_ticket','in_progress','وصف',NULL,'maintenance_report_department_general')").run(id);
+    memory.prepare("INSERT INTO tickets(id,workflowModel,status,description,assignedToId,maintenanceResponsibleDepartment) VALUES(?,'sub_ticket','in_progress','وصف',8,'maintenance_report_department_general')").run(id);
     memory.prepare("INSERT INTO ticket_items VALUES(?,?,'in_progress')").run(id, id);
-    memory.prepare("INSERT INTO ticket_team_assignments VALUES(?,?,?,?,'فحص',1,2,?,?,1,1,'2026-10-01 01:00:00')").run(id, id, id, `MT-${id}`, round, stage);
-    memory.prepare("INSERT INTO ticket_team_material_needs VALUES(?,?,?,?, 'المادة','الأصل',?,?,?,8,2,?)").run(id, id, needRound, catalog, unit, quantity, used, date);
+    memory.prepare("INSERT INTO ticket_material_executions VALUES(?,?,?,?,'فحص',1,2,?,?,1,1,'2026-10-01 01:00:00')").run(id, id, id, `MT-${id}`, round, stage);
+    memory.prepare("INSERT INTO ticket_material_needs VALUES(?,?,?,?, 'المادة','الأصل',?,?,?,8,2,?)").run(id, id, needRound, catalog, unit, quantity, used, date);
   }
   function stock(warehouseId: number, quantity: number, options: { catalog?: number; id?: number; lot?: number; source?: number | null; specification?: string | null; frozen?: number; unit?: string } = {}) {
     const { catalog = 10, id = warehouseId * 100 + catalog, lot = id, source = null, specification = null, frozen = 0, unit = catalog === 11 ? "علبة" : "قطعة" } = options;
@@ -71,23 +73,23 @@ function fixture() {
   }
   function source(id = 1, options: { status?: string; received?: number; receivedAt?: string | null; itemStatus?: string; cancelAt?: string | null; kind?: string; lot?: number } = {}) {
     const { status = "pending", received = 0, receivedAt = null, itemStatus = "approved", cancelAt = null, kind = "purchase", lot = 10 } = options;
-    memory.prepare("INSERT INTO ticket_team_supply_links VALUES(?,?,?,?,'PR-1',5,?,'2026-11-28 09:00:00')").run(id, id, kind, id, status);
+    memory.prepare("INSERT INTO ticket_material_supply_links VALUES(?,?,?,?,'PR-1',5,?,'2026-11-28 09:00:00')").run(id, id, kind, id, status);
     if (kind === "purchase") {
       memory.prepare("INSERT INTO purchase_orders VALUES(?,'approved',?,?)").run(id, id, id);
       memory.prepare("INSERT INTO purchase_order_items VALUES(?,?,?,10,'قطعة',?,?,?)").run(id, id, itemStatus, received, receivedAt, cancelAt);
     } else memory.prepare("INSERT INTO warehouse_transfers VALUES(?,?,'2026-11-28 11:00:00')").run(id, lot);
   }
   function action(id: number, kind = "fixed", note = "تم الإصلاح", time: string | null = "2026-11-28 10:00:00", revision = 1) {
-    memory.prepare("INSERT INTO ticket_team_actions VALUES(?,?,?,?,?,?)").run(id * 100 + revision, id, kind, note, revision, time);
+    memory.prepare("INSERT INTO ticket_material_actions VALUES(?,?,?,?,?,?)").run(id * 100 + revision, id, kind, note, revision, time);
   }
   return { memory, db, support, queries, add, stock, source, action, replacements, emergencies };
 }
 
 describe("personal ticket material operations", () => {
   it("models the TiDB JOIN ON restriction while allowing subqueries in WHERE", () => {
-    expect(() => assertTiDbJoinShape("SELECT n.id FROM ticket_team_material_needs n JOIN ticket_team_assignments a ON EXISTS (SELECT 1 FROM tickets t WHERE t.id=a.ticketId)"))
+    expect(() => assertTiDbJoinShape("SELECT n.id FROM ticket_material_needs n JOIN ticket_material_executions a ON EXISTS (SELECT 1 FROM tickets t WHERE t.id=a.ticketId)"))
       .toThrow("TiDB does not support subqueries in JOIN ON");
-    expect(() => assertTiDbJoinShape("SELECT n.id FROM ticket_team_material_needs n JOIN ticket_team_assignments a ON a.id=n.assignmentId WHERE EXISTS (SELECT 1 FROM tickets t WHERE t.id=a.ticketId)"))
+    expect(() => assertTiDbJoinShape("SELECT n.id FROM ticket_material_needs n JOIN ticket_material_executions a ON a.id=n.assignmentId WHERE EXISTS (SELECT 1 FROM tickets t WHERE t.id=a.ticketId)"))
       .not.toThrow();
   });
   it.each(["senior_management", "technician", "delegate", "it_manager", "accountant"])("does not show read-only or other actors' warehouse work to %s", async role => {
@@ -120,7 +122,7 @@ describe("personal ticket material operations", () => {
   });
   it("omits waiting procurement and held specifications/emergency stock instead of assigning their wait to warehouse", async () => {
     const f = fixture(); f.add(); f.source(); expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toEqual([]);
-    f.memory.exec("UPDATE purchase_order_items SET receivedQuantity=5,receivedAt='2026-11-28 11:00:00'; UPDATE ticket_team_supply_links SET status='received'");
+    f.memory.exec("UPDATE purchase_order_items SET receivedQuantity=5,receivedAt='2026-11-28 11:00:00'; UPDATE ticket_material_supply_links SET status='received'");
     f.stock(1, 5, { source: 1, specification: "pending" });
     expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toEqual([]);
     f.memory.exec("UPDATE inventory_lots SET specificationStatus='approved'"); f.emergencies.set(1, { approved: false });
@@ -134,7 +136,7 @@ describe("personal ticket material operations", () => {
     const f = fixture(); f.add(); f.stock(2, 5); f.source(1, { kind: "transfer", status: "received", lot: 210 });
     f.action(1, "needs_material", JSON.stringify({ version: 1, type: "ticket_material_need", round: 1, originalName: "الأصل", catalogItemId: 10, shortage: 5, message: "شراء" }));
     const result = await readTicketMaterialOperations(f.db, actor(), f.support);
-    expect(result).toMatchObject([{ action: "material_issue", arrivedAt: Date.parse("2026-11-28T11:00:00Z"), href: "/scheduled-maintenance/warehouse-requests?source=tickets&ticketId=1&workReference=MT-1&workAssignment=1&workNeed=1" }]);
+    expect(result).toMatchObject([{ action: "material_issue", arrivedAt: Date.parse("2026-11-28T11:00:00Z"), href: "/warehouse/requests?source=tickets&ticketId=1&workReference=MT-1&workAssignment=1&workNeed=1" }]);
     f.memory.exec("UPDATE inventory SET isFrozen=1");
     expect((await readTicketMaterialOperations(f.db, actor(), f.support))).toMatchObject([{ action: "material_provide" }]); // purchase shortage remains a warehouse action.
   });
@@ -149,14 +151,14 @@ describe("personal ticket material operations", () => {
   });
   it("uses actual usage declaration time for returns, never a later round or ticket creation", async () => {
     const f = fixture(); f.add(1, { stage: "awaiting_review", quantity: 10, used: 6 });
-    f.memory.exec("INSERT INTO ticket_team_delivery_links VALUES(1,1,1,'DL-1',10,1,10,8,NULL,0)"); f.action(1);
+    f.memory.exec("INSERT INTO ticket_material_delivery_links VALUES(1,1,1,'DL-1',10,1,10,8,NULL,0)"); f.action(1);
     expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toMatchObject([{ action: "material_return", arrivedAt: Date.parse("2026-11-28T10:00:00Z") }]);
-    f.memory.exec("UPDATE ticket_team_actions SET createdAt=NULL");
+    f.memory.exec("UPDATE ticket_material_actions SET createdAt=NULL");
     expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toMatchObject([{ action: "material_return", arrivedAt: null }]);
   });
   it("handles unit-approved physical returns even though need.used remains null", async () => {
     const f = fixture(); f.add(1, { stage: "awaiting_review", quantity: 10 });
-    f.memory.exec("INSERT INTO ticket_team_delivery_links VALUES(1,1,1,'DL-1',10,1,5,8,4,0)");
+    f.memory.exec("INSERT INTO ticket_material_delivery_links VALUES(1,1,1,'DL-1',10,1,5,8,4,0)");
     f.action(1, "needs_material", JSON.stringify({ approvedStockUnit: { needId: 1, unit: "قطعة", fromUnit: "علبة", factor: 2, priorIssued: 5, priorReturned: 0, deliveryIds: [1] } }), "2026-11-28 09:00:00");
     f.action(1, "fixed", "تم", "2026-11-28 12:00:00", 2);
     expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toMatchObject([{ action: "material_return", arrivedAt: Date.parse("2026-11-28T12:00:00Z") }]);
@@ -174,20 +176,20 @@ describe("personal ticket material operations", () => {
       lots: [{ lotId: 50, trackingToken: "LOT-50", unit: "علبة", issueUnit: "علبة", quantity: "5.000", originalQuantity: "10.000" }] };
     f.replacements.set(1, [plan]);
     expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toMatchObject([{ action: "material_issue" }]);
-    f.memory.exec("UPDATE ticket_team_material_needs SET requestedQuantity=5");
+    f.memory.exec("UPDATE ticket_material_needs SET requestedQuantity=5");
     expect((await readTicketMaterialOperations(f.db, actor(), f.support)).every(row => row.action !== "material_issue")).toBe(true);
-    f.memory.exec("UPDATE ticket_team_material_needs SET requestedQuantity=4; UPDATE inventory_lots SET specificationStatus='pending'");
+    f.memory.exec("UPDATE ticket_material_needs SET requestedQuantity=4; UPDATE inventory_lots SET specificationStatus='pending'");
     expect((await readTicketMaterialOperations(f.db, actor(), f.support)).every(row => row.action !== "material_issue")).toBe(true);
     f.replacements.set(1, [{ ...plan, sourceTicketId: 99 }]);
     await expect(readTicketMaterialOperations(f.db, actor(), f.support)).rejects.toThrow("تعويض المورد لا يطابق");
   });
   it("recognizes replacement physical returns independently from original requested units", async () => {
     const f = fixture(); f.add(1, { stage: "awaiting_review", quantity: 4 }); f.source(1, { itemStatus: "rejected" });
-    f.memory.exec("INSERT INTO ticket_team_delivery_links VALUES(1,1,1,'DL-1',50,1,2,8,1,0)"); f.action(1);
+    f.memory.exec("INSERT INTO ticket_material_delivery_links VALUES(1,1,1,'DL-1',50,1,2,8,1,0)"); f.action(1);
     f.replacements.set(1, [{ planId: 1, sourceItemId: 1, sourceTicketId: 1, sourceTicketItemId: 1, sourceCatalogItemId: 10, originalUnit: "قطعة", catalogItemId: 11,
       replacementUnit: "علبة", originalQuantityCovered: "10.000", lots: [{ lotId: 50, unit: "علبة", quantity: "5.000" }] }]);
     expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toMatchObject([{ action: "material_return", arrivedAt: Date.parse("2026-11-28T10:00:00Z") }]);
-    f.memory.exec("UPDATE ticket_team_delivery_links SET returnedQuantity=1"); expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toEqual([]);
+    f.memory.exec("UPDATE ticket_material_delivery_links SET returnedQuantity=1"); expect(await readTicketMaterialOperations(f.db, actor(), f.support)).toEqual([]);
   });
   it("routes a manual approved replacement to its physical material panel using exact current lot identity", async () => {
     const f = fixture(); f.add(1, { catalog: null, quantity: 4 }); f.source(1, { itemStatus: "rejected", cancelAt: "2026-11-28 09:00:00" });
@@ -222,7 +224,7 @@ describe("personal ticket material operations", () => {
     expect(f.queries.some(query => /FOR UPDATE|INSERT|UPDATE |DELETE/i.test(query.sql))).toBe(false);
   });
   it("propagates query failures rather than hiding/truncating this source", async () => {
-    const f = fixture(); f.add(); f.memory.exec("DROP TABLE ticket_team_actions");
+    const f = fixture(); f.add(); f.memory.exec("DROP TABLE ticket_material_actions");
     await expect(readTicketMaterialOperations(f.db, actor(), f.support)).rejects.toThrow();
   });
 });

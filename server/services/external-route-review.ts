@@ -41,12 +41,11 @@ export async function assertNoPendingExternalRouteReview(ticketId: number, itemI
 
 /** Locks in the same order as team execution; all callers then serialize on the ticket. */
 async function lockItem(tx: RouteReviewDb, ticketId: number, itemId: number) {
-  const [ref] = await rows(tx, sql`SELECT id,teamId FROM ticket_team_assignments WHERE ticketId=${ticketId} AND ticketItemId=${itemId}`);
-  if (ref) await rows(tx, sql`SELECT id FROM maintenance_teams WHERE id=${Number(ref.teamId)} FOR UPDATE`);
+  const [ref] = await rows(tx, sql`SELECT id FROM ticket_material_executions WHERE ticketId=${ticketId} AND ticketItemId=${itemId}`);
   const [ticket] = await rows(tx, sql`SELECT * FROM tickets WHERE id=${ticketId} FOR UPDATE`);
   const [item] = await rows(tx, sql`SELECT * FROM ticket_items WHERE id=${itemId} AND ticketId=${ticketId} FOR UPDATE`);
   if (!ticket || !item) fail("البلاغ أو البند غير موجود", "NOT_FOUND");
-  const [team] = await rows(tx, sql`SELECT * FROM ticket_team_assignments WHERE ticketId=${ticketId} AND ticketItemId=${itemId} FOR UPDATE`);
+  const [team] = await rows(tx, sql`SELECT * FROM ticket_material_executions WHERE ticketId=${ticketId} AND ticketItemId=${itemId} FOR UPDATE`);
   if ((ref?.id ?? null) !== (team?.id ?? null)) fail("تغير إسناد الفريق؛ أعد المحاولة");
   const jobs = await rows(tx, sql`SELECT id FROM external_maintenance_jobs WHERE ticketId=${ticketId} AND (ticketItemId=${itemId} OR ticketItemId IS NULL) LIMIT 1 FOR UPDATE`);
   if (jobs.length) fail("تم تجهيز الأصل؛ لا يمكن إعادته أو تغيير مساره من هذا الإجراء");
@@ -58,8 +57,8 @@ async function audit(tx: RouteReviewDb, actor: Actor, itemId: number, action: st
 async function teamAction(tx: RouteReviewDb, team: any, actor: Actor, kind: string, note: string, stage: string, outcome: string | null, key: string) {
   if (!team) return;
   const revision = Number(team.revision) + 1;
-  await tx.execute(sql`UPDATE ticket_team_assignments SET stage=${stage},outcome=${outcome},revision=${revision} WHERE id=${Number(team.id)} AND revision=${Number(team.revision)}`);
-  await tx.execute(sql`INSERT INTO ticket_team_actions (assignmentId,actorId,kind,note,revision,operationKey) VALUES (${Number(team.id)},${actor.id},${kind},${note},${revision},${key})`);
+  await tx.execute(sql`UPDATE ticket_material_executions SET stage=${stage},outcome=${outcome},revision=${revision} WHERE id=${Number(team.id)} AND revision=${Number(team.revision)}`);
+  await tx.execute(sql`INSERT INTO ticket_material_actions (assignmentId,actorId,kind,note,revision,operationKey) VALUES (${Number(team.id)},${actor.id},${kind},${note},${revision},${key})`);
 }
 
 export async function returnExternalRoute(actor: Actor, input: { ticketId: number; ticketItemId: number; reason: string }, port?: RouteReviewPort) {
@@ -68,7 +67,7 @@ export async function returnExternalRoute(actor: Actor, input: { ticketId: numbe
   if (!reason || reason.length > 4000) fail("سبب الإعادة مطلوب وبحد أقصى 4000 حرف", "BAD_REQUEST");
   return (port ?? await database()).transaction(async tx => {
     await identity(tx, actor);
-    const { item, team } = await lockItem(tx, input.ticketId, input.ticketItemId);
+    const { item, team, ticket } = await lockItem(tx, input.ticketId, input.ticketItemId);
     if (item.maintenancePath !== "C" || item.status !== "work_approved" || (team && team.stage !== "external_in_progress")) fail("الطلب ليس بانتظار تجهيز الصيانة الخارجية");
     const reviewerId = Number(item.approvedById || team?.responsibleManagerId || item.responsibleManagerId);
     const [reviewer] = await rows(tx, sql`SELECT id,role,isActive FROM users WHERE id=${reviewerId}`);
@@ -112,14 +111,14 @@ export async function decideExternalRoute(actor: Actor, input: { ticketId: numbe
   if (!reason || reason.length > 4000 || !["A", "B", "C"].includes(input.path)) fail("حدد المسار واكتب سبب القرار", "BAD_REQUEST");
   return (port ?? await database()).transaction(async tx => {
     await identity(tx, actor);
-    const { item, team } = await lockItem(tx, input.ticketId, input.ticketItemId);
+    const { item, team, ticket } = await lockItem(tx, input.ticketId, input.ticketItemId);
     const [last] = await latestReview(tx, item.id);
     const data = payload(last);
     if (last?.action !== "external_route_returned" || Number(last.id) !== input.returnId || item.maintenancePath !== "C" || item.status !== "under_inspection" || (team && team.stage !== "blocked")) fail("تغير الطلب أو تمت مراجعته من نافذة أخرى؛ حدّث الصفحة");
     if (!data || Number(data.ticketId) !== input.ticketId || !ownsExternalRouteReview(actor.role, actor.id, Number(data.reviewerId)) || (item.approvedById && Number(item.approvedById) !== Number(data.reviewerId))) fail("القرار للمسؤول عن الاعتماد فقط", "FORBIDDEN");
     let stage = input.path === "C" ? "external_in_progress" : input.path === "B" ? "waiting_material" : "action_required";
     if (team && input.path !== "C") {
-      const needs = await rows(tx, sql`SELECT n.id,n.requestedQuantity,n.usedQuantity,COALESCE(SUM(d.issuedQuantity-d.returnedQuantity),0) AS delivered FROM ticket_team_material_needs n LEFT JOIN ticket_team_delivery_links d ON d.needId=n.id WHERE n.assignmentId=${Number(team.id)} AND n.materialRound=${Number(team.materialRound)} GROUP BY n.id,n.requestedQuantity,n.usedQuantity`);
+      const needs = await rows(tx, sql`SELECT n.id,n.requestedQuantity,n.usedQuantity,COALESCE(SUM(d.issuedQuantity-d.returnedQuantity),0) AS delivered FROM ticket_material_needs n LEFT JOIN ticket_material_delivery_links d ON d.needId=n.id WHERE n.assignmentId=${Number(team.id)} AND n.materialRound=${Number(team.materialRound)} GROUP BY n.id,n.requestedQuantity,n.usedQuantity`);
       if (input.path === "A" && needs.some(n => Number(n.requestedQuantity) > Number(n.usedQuantity))) fail("يوجد احتياج مواد قائم؛ اختر مسار B لاستكماله");
       if (input.path === "B" && needs.length && needs.every(n => Number(n.delivered) >= Number(n.requestedQuantity))) stage = "ready_to_repair";
     }
@@ -132,7 +131,7 @@ export async function decideExternalRoute(actor: Actor, input: { ticketId: numbe
     // Notify the existing executor(s), or warehouse for a renewed C decision.
     const recipients = input.path === "C"
       ? await rows(tx, sql`SELECT id FROM users WHERE role='warehouse' AND isActive=1`)
-      : team ? await rows(tx, sql`SELECT DISTINCT u.id FROM maintenance_team_members m INNER JOIN users u ON u.id=m.userId WHERE m.teamId=${Number(team.teamId)} AND m.isActive=1 AND u.isActive=1`)
+      : team ? await rows(tx, sql`SELECT u.id FROM users u WHERE u.isActive=1 AND (u.id=${ticket.assignedToId ?? 0} OR EXISTS (SELECT 1 FROM ticket_task_assignees participant INNER JOIN ticket_tasks task ON task.id=participant.taskId WHERE participant.userId=u.id AND task.id=${ticket.sourceTaskId ?? 0} AND task.convertedTicketId=${ticket.id} AND task.ticketId=${ticket.parentTicketId ?? 0}))`)
       : await rows(tx, sql`SELECT id FROM users WHERE id=${Number(item.assignedToId || 0)} AND isActive=1`);
     for (const recipient of recipients) await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,relatedTicketId) VALUES (${Number(recipient.id)},'تمت مراجعة مسار الصيانة',${note},'ticket_updated',${input.ticketId})`);
     return { success: true };

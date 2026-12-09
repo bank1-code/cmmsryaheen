@@ -10,7 +10,7 @@ import YourWorkReturnBar from "../../client/src/pages/your-work/YourWorkReturnBa
 beforeEach(() => { f.from = false; f.path = "/external-maintenance"; f.dir = "rtl"; f.buttons = []; f.back.mockReset(); });
 const render = () => renderToStaticMarkup(<YourWorkReturnBar />);
 describe("Your Work return control for transaction pages without a page back", () => {
-  it.each(["/purchase-orders", "/returns-center", "/external-maintenance", "/scheduled-maintenance/warehouse-requests", "/inventory-operations", "/inventory-settlement-review", "/improvement-ideas"])("adds a working return control only for a verified YourWork visit to %s", path => {
+  it.each(["/purchase-orders", "/returns-center", "/external-maintenance", "/warehouse/requests", "/inventory-operations", "/inventory-settlement-review", "/improvement-ideas"])("adds a working return control only for a verified YourWork visit to %s", path => {
     f.path = path;
     expect(render()).toBe(""); expect(f.buttons).toHaveLength(0);
     f.from = true;

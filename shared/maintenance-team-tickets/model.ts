@@ -77,6 +77,7 @@ export interface Assignment {
   teamId: number;
   /** Current named executor, derived from the locked ticket when no team is stored. */
   directExecutorId?: number;
+  directExecutorIds?: number[];
   warehouseId: number;
   responsibleManagerId: number;
   location: LocationRef;

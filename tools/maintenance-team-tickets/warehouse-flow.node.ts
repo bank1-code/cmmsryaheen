@@ -599,7 +599,7 @@ test("material queue keeps each need identity and requires its own transferred s
           ],
           [],
         ];
-      if (q.sql.includes("FROM ticket_team_actions"))
+      if (q.sql.includes("FROM ticket_material_actions"))
         return [
           [
             {
@@ -615,7 +615,7 @@ test("material queue keeps each need identity and requires its own transferred s
           ],
           [],
         ];
-      if (q.sql.includes("FROM ticket_team_supply_links s"))
+      if (q.sql.includes("FROM ticket_material_supply_links s"))
         return [
           [
             {

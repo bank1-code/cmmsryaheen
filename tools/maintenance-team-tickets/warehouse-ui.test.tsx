@@ -19,7 +19,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("wouter", () => ({
   useSearch: () => fixture.search,
   useLocation: () => [
-    "/scheduled-maintenance/warehouse-requests",
+    "/warehouse/requests",
     fixture.navigate,
   ],
 }));
@@ -126,7 +126,7 @@ vi.mock("../../client/src/lib/trpc", () => ({
     },
   },
 }));
-import WarehouseRequestsPage from "../../client/src/pages/pmv2/WarehouseRequestsPage";
+import WarehouseRequestsPage from "../../client/src/pages/inventory/WarehouseRequestsPage";
 
 const row = {
   assignmentId: 10,
@@ -158,30 +158,12 @@ function render(search = "", role = "warehouse", active = 1, language = "ar") {
   return renderToStaticMarkup(<WarehouseRequestsPage />);
 }
 describe("consolidated warehouse source tabs use mocked boundaries only", () => {
-  it("original PMV2 component still renders its three operational tabs through original query endpoints", async () => {
-    fixture.pmv2QueryCalls = [];
-    const { default: OriginalQueue } = await vi.importActual<
-      typeof import("../../client/src/pages/pmv2/Pmv2WarehouseQueue")
-    >("../../client/src/pages/pmv2/Pmv2WarehouseQueue");
-    const html = renderToStaticMarkup(<OriginalQueue />);
-    expect((html.match(/role="tab"/g) ?? []).length).toBe(3);
-    expect(html).toContain("needsProcessing");
-    expect(html).toContain("readyForIssue");
-    expect(html).toContain("returns");
-    expect(fixture.pmv2QueryCalls).toEqual([
-      "waitingMaterialQueue",
-      "readyToIssueQueue",
-      "pendingReturns",
-      "searchMaterialIdentityCandidates",
-    ]);
-  });
-  it("preserves PMV2 as default without loading ticket requests", () => {
-    const html = render();
-    expect(html).toContain("existing PMV2 queue");
-    expect(html).toContain("تذاكر الصيانة");
-    expect(fixture.pmv2Renders).toBe(1);
-    expect(fixture.queryCalls).toHaveLength(0);
-    expect(html).toContain('data-slot="tabs-trigger"');
+  it("defaults to ticket materials without retired scheduled queries", () => {
+    const html=render();
+    expect(html).toContain("MT-2026-00566-01");
+    expect(fixture.pmv2Renders).toBe(0);
+    expect(fixture.pmv2QueryCalls).toHaveLength(0);
+    expect(fixture.queryCalls[0].enabled).toBe(true);
   });
   it("material-notification query opens the ticket card with the existing warehouse panel", () => {
     const html = render("source=tickets&ticketId=566");

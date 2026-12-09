@@ -2,7 +2,7 @@
 export const RETURNS_CENTER_PATH = "/returns-center";
 export const RETURNS_CENTER_PANELS = ["suppliers", "materials", "specifications", "documents"] as const;
 export type ReturnsCenterPanel = (typeof RETURNS_CENTER_PANELS)[number];
-export const RETURNS_MATERIAL_SOURCES = ["tickets", "pmv2", "operational"] as const;
+export const RETURNS_MATERIAL_SOURCES = ["tickets", "operational"] as const;
 export type ReturnsMaterialSource = (typeof RETURNS_MATERIAL_SOURCES)[number];
 
 // Intersection of the existing supplier page and RPC capabilities. This list

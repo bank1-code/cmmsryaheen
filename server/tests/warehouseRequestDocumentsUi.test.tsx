@@ -49,8 +49,8 @@ describe("warehouse source operations and existing document panels", () => {
   });
   it("preserves a ticket deep link when opening documents and clears documents on a source change", () => {
     f.search = "?source=tickets&ticketId=12"; render();
-    f.tabs[1].onValueChange("documents"); expect(f.nav).toHaveBeenCalledWith("/scheduled-maintenance/warehouse-requests?source=tickets&ticketId=12&panel=documents");
-    f.tabs[0].onValueChange("operational"); expect(f.nav).toHaveBeenLastCalledWith("/scheduled-maintenance/warehouse-requests?source=operational");
+    f.tabs[1].onValueChange("documents"); expect(f.nav).toHaveBeenCalledWith("/warehouse/requests?source=tickets&ticketId=12&panel=documents");
+    f.tabs[0].onValueChange("operational"); expect(f.nav).toHaveBeenLastCalledWith("/warehouse/requests?source=operational");
   });
   it("shows identifiable card details and passes live ticket/order search to the paginated query", () => {
     let html = render(<WarehouseRequestDocuments source="operational"/>);

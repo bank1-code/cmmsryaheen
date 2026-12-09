@@ -11,7 +11,7 @@ test("material notification opens the warehouse ticket tab and its original tick
   const link = ticketTeamNotificationPath(TICKET_MATERIAL_REQUEST_EVENT, 566)!;
   assert.equal(
     link,
-    "/scheduled-maintenance/warehouse-requests?source=tickets&ticketId=566"
+    "/warehouse/requests?source=tickets&ticketId=566"
   );
   assert.deepEqual(warehouseRequestsSelection(link.split("?")[1]), {
     source: "tickets",
@@ -36,6 +36,6 @@ test("PMV2 remains the default and invalid ticket query IDs never select a ticke
   }
   assert.equal(
     warehouseRequestsLink(-1),
-    "/scheduled-maintenance/warehouse-requests?source=tickets"
+    "/warehouse/requests?source=tickets"
   );
 });

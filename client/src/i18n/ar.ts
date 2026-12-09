@@ -10,6 +10,7 @@ const ar = {
 
   // Navigation
   nav: {
+    warehouseRequests: "طلبات مواد المستودع",
     achievement: "وحدة الإنجاز",
     dashboard: "لوحة التحكم",
     tickets: "البلاغات",

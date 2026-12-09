@@ -29,7 +29,7 @@ describe("removed legacy maintenance modules", () => {
   it("does not change PM V2 page or RPC namespaces", async () => {
     expect(canRoleAccessPath(APP_ROLE.MAINTENANCE_MANAGER, "/scheduled-maintenance")).toBe(true);
     expect(canRoleAccessPath(APP_ROLE.TECHNICIAN, "/scheduled-maintenance/my-tasks")).toBe(true);
-    expect(canRoleAccessPath(APP_ROLE.WAREHOUSE, "/scheduled-maintenance/warehouse-requests")).toBe(true);
+    expect(canRoleAccessPath(APP_ROLE.WAREHOUSE, "/warehouse/requests")).toBe(true);
     const resolver = vi.fn(() => "pmv2");
     const api = router({ pmv2: router({ fixture: protectedProcedure.query(resolver) }) });
     await expect(api.createCaller({ user: { id: 1, role: APP_ROLE.MAINTENANCE_MANAGER, isActive: 1 } } as any).pmv2.fixture()).resolves.toBe("pmv2");

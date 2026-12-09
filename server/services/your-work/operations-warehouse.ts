@@ -34,7 +34,7 @@ export async function readOperationalIssueOperations(db: OperationsDatabase, act
     FROM operational_issue_orders o WHERE o.status IN ('pending','approved') ORDER BY o.id`);
   const result = orders.filter(row => row.status === "pending" && operationCapability(actor, "operationalIssues.approve")).map(row => operationItem({
     key: `operational:${row.id}:approve`, kind: "operational", reference: row.orderNumber, title: row.reason, action: "operational_approve",
-    href: `/scheduled-maintenance/warehouse-requests?source=operational&orderId=${row.id}`, arrivedAt: row.createdAtMs,
+    href: `/warehouse/requests?source=operational&orderId=${row.id}`, arrivedAt: row.createdAtMs,
   }));
   const approved = orders.filter(row => row.status === "approved");
   if (!approved.length) return result;
@@ -81,14 +81,14 @@ export async function readOperationalIssueOperations(db: OperationsDatabase, act
     });
     if ((prepared ? ready.length === left.length : ready.length > 0) && operationCapability(actor, prepared ? "operationalIssues.issuePrepared" : "operationalIssues.issue"))
       result.push(operationItem({ key: `operational:${order.id}:issue`, kind: "operational", reference: order.orderNumber, title: order.reason,
-        action: "operational_issue", href: `/scheduled-maintenance/warehouse-requests?source=operational&orderId=${order.id}`, arrivedAt: null }));
+        action: "operational_issue", href: `/warehouse/requests?source=operational&orderId=${order.id}`, arrivedAt: null }));
     if (procurementReady && operationCapability(actor, "operationalIssues.addToPurchaseDraft")) for (const line of left) {
       const stock = current.find(item => Number(item.itemId) === Number(line.id));
       const remaining = Number(line.quantity) - Number(line.issuedQuantity);
       if (!stock || stock.needsReview || !Number.isInteger(remaining) || remaining < 1 || stock.totalQuantity >= remaining
         || linkedIds.has(Number(line.id)) || Number(line.activeCatalogItemId) !== Number(line.catalogItemId) || !Number(line.validDestination) || Number(line.inactiveUnit)) continue;
       result.push(operationItem({ key: `operational:${order.id}:purchase:${line.id}`, kind: "operational", reference: order.orderNumber, title: line.itemName,
-        action: "operational_purchase", href: `/scheduled-maintenance/warehouse-requests?source=operational&orderId=${order.id}&workLine=${line.id}`, arrivedAt: null }));
+        action: "operational_purchase", href: `/warehouse/requests?source=operational&orderId=${order.id}&workLine=${line.id}`, arrivedAt: null }));
     }
   }
   return result;

@@ -1,6 +1,6 @@
 export const TICKET_MATERIAL_REQUEST_EVENT = "ticket_team_material_request";
 export const WAREHOUSE_REQUESTS_PATH =
-  "/scheduled-maintenance/warehouse-requests";
+  "/warehouse/requests";
 
 export function warehouseRequestsLink(ticketId?: number | null): string {
   const query = new URLSearchParams({ source: "tickets" });
@@ -16,7 +16,7 @@ export function warehouseRequestsSelection(search: string) {
     source:
       query.get("source") === "operational" ? ("operational" as const) : query.get("source") === "tickets"
         ? ("tickets" as const)
-        : ("pmv2" as const),
+        : ("tickets" as const),
     ticketId:
       Number.isSafeInteger(ticketId) && ticketId > 0 ? ticketId : undefined,
   };

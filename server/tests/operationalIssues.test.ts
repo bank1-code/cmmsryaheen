@@ -34,7 +34,7 @@ function fixture() {
     execute: async (statement: any) => {
       const { sql: q, params: p } = new MySqlDialect().sqlToQuery(statement); queries.push({ q, p });
       if (q.includes("FROM inventory_lots l JOIN inventory_lot_balances b ON b.lotId=l.id")) return rows(flags.linkedLots);
-      if (q.includes("FROM ticket_team_supply_links s JOIN ticket_team_material_needs") || q.includes("FROM pmv2_material_purchase_links k JOIN pmv2_material_request_items")) return rows([]);
+      if (q.includes("FROM ticket_material_supply_links s JOIN ticket_material_needs") || q.includes("FROM pmv2_material_purchase_links k JOIN pmv2_material_request_items")) return rows([]);
       if (q.includes("information_schema.TABLES")) return rows([]);
       if (q.startsWith("SELECT id FROM users WHERE id=")) return rows([{ id: p[0] }]);
       if (q.includes("FROM operational_issue_orders WHERE operationKey=")) return rows(state.orders.filter((o: any) => o.operationKey === p[0] && o.createdById === p[1]));
@@ -258,7 +258,7 @@ describe("Central reference guard and rollout", () => {
     await expect(api.operationalIssues.approve({ id: 1, revision: 0 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(api.operationalIssues.issue({ orderId: 1, itemId: 1, warehouseId: 1, lotTrackingToken: "LOT-1", quantity: 1, operationKey: "not-warehouse" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(api.operationalIssues.returnMaterial({ orderId: 1, deliveryDocumentId: 1, quantity: 1, reason: "Unused", operationKey: "not-warehouse-return" })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    for (const path of ["/inventory", "/warehouse/issue", "/scheduled-maintenance/warehouse-requests"])
+    for (const path of ["/inventory", "/warehouse/issue", "/warehouse/requests"])
       expect(canRoleAccessPath(actor.role, path)).toBe(false);
     expect(canRoleAccessPath(actor.role, "/catalog")).toBe(true);
     expect(canRoleAccessPath("it_member", "/operational-issues")).toBe(false);

@@ -117,7 +117,7 @@ export default function CreatePurchaseOrder() {
   const ticketTeamNeedId = Number(params.get("ticketTeamNeedId"));
   const ticketTeamRevision = Number(params.get("ticketTeamRevision"));
   const ticketOperationKey = useRef<{ fingerprint: string; key: string } | null>(null);
-  const materialParam = (key: string) => params.get(isTicketMaterial ? ({ pmv2RequestItemId: "ticketTeamNeedId", pmv2RequestId: "ticketTeamAssignmentId", pmv2CatalogItemId: "ticketCatalogItemId", pmv2TaskNumber: "ticketNumber", pmv2ItemName: "ticketItemName", pmv2Unit: "ticketUnit", pmv2MinimumQuantity: "ticketMinimumQuantity" } as Record<string,string>)[key] ?? "__unused_ticket_parameter" : key);
+  const materialParam = (key: string) => params.get(isTicketMaterial ? ({ pmv2RequestItemId: "ticketTeamNeedId", pmv2RequestId: "ticketTeamAssignmentId", pmv2CatalogItemId: "ticketCatalogItemId", pmv2TaskNumber: "ticketNumber", pmv2ItemName: "ticketItemName", pmv2Unit: "ticketUnit", pmv2MinimumQuantity: "ticketMinimumQuantity" } as Record<string,string>)[key] ?? "__unused_ticket_parameter" : "__retired_scheduled_parameter");
   const materialRequestItemId = materialParam("pmv2RequestItemId") ? parseInt(materialParam("pmv2RequestItemId")!) : undefined;
   const materialRequestId = materialParam("pmv2RequestId") ? parseInt(materialParam("pmv2RequestId")!) : undefined;
   const materialCatalogItemId = materialParam("pmv2CatalogItemId") ? parseInt(materialParam("pmv2CatalogItemId")!) : undefined;
@@ -718,7 +718,7 @@ const handleCatalogSelect = (catalogItem: any) => {
       ticketId,
       ticketItemId,
       supplierReturnPlanId: isReturnReplacement ? supplierReturnPlanId : undefined,
-      pmv2RequestItemId: hasMaterialPurchaseContext && !isTicketMaterial ? materialRequestItemId : undefined,
+
       ...purchaseContextPayload(),
       notes: notes || undefined,
       items: buildItemsPayload(),
@@ -735,7 +735,7 @@ const handleCatalogSelect = (catalogItem: any) => {
       {isReturnReplacement && <Card className="border-amber-300 bg-amber-50"><CardContent className="p-4 text-sm text-amber-900">طلب شراء بديل للمرتجع. يُنشأ صنف واحد مرتبط بالطلب الأصلي، ويُحسب فرق السعر من رصيد المرتجع أثناء التسعير.</CardContent></Card>}
       {isTicketMaterial && <Card><CardContent className="space-y-3 p-4"><p className="font-semibold">{language === "ar" ? "طلب شراء مواد تذكرة الصيانة" : "Maintenance ticket material purchase"} — {materialTaskNumber}</p><p>{materialItemName}</p><WarehousePurchaseQuantities id="ticket-purchase" technicianQuantity={ticketTechnicianQuantity} purchaseQuantity={materialMinimumPurchaseUnits} extra={ticketWarehouseExtra} unit={materialUnit} language={language} disabled={createMut.isPending} onExtraChange={setTicketWarehouseExtra} /></CardContent></Card>}
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => goBackOrFallback(setLocation, linkedTicketId ? `/tickets/${linkedTicketId}` : hasMaterialPurchaseContext ? "/scheduled-maintenance/warehouse-requests" : "/purchase-orders")}>
+        <Button variant="ghost" size="icon" onClick={() => goBackOrFallback(setLocation, linkedTicketId ? `/tickets/${linkedTicketId}` : hasMaterialPurchaseContext ? "/warehouse/requests" : "/purchase-orders")}>
           <ArrowRight className={`w-5 h-5 ${dir === "ltr" ? "rotate-180" : ""}`} />
         </Button>
         <div>

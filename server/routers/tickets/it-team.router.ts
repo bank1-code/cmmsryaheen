@@ -33,7 +33,83 @@ async function audit(tx: any, userId: number, ticketId: number, action: string, 
   await tx.insert(auditLogs).values({ userId, entityType: "ticket", entityId: ticketId, action, newValues: data });
 }
 
+const executionMaterialRequest = protectedProcedure.input(z.object({
+    ticketId: z.number().int().positive(),
+    items: itMaterialItems,
+    reason: z.string().trim().max(2000).default(""),
+  }).strict()).mutation(async ({ ctx, input }) => {
+    if (ctx.user.isActive !== 1 || !(ctx.user.role === "technician" || isItTeamRole(ctx.user.role))) throw new TRPCError({code:"FORBIDDEN",message:"طلب المواد للمنفذ النشط المسند إليه البلاغ"});
+    const catalogIds = Array.from(new Set(input.items.flatMap(item => item.catalogItemId ? [item.catalogItemId] : [])));
+    if (catalogIds.length !== input.items.filter(item => item.catalogItemId != null).length) fail("لا تكرر صنف الكتالوج في الطلب");
+    const manualNames = input.items.filter(item => item.catalogItemId == null).map(item => item.itemName.trim().toLocaleLowerCase());
+    if (new Set(manualNames).size !== manualNames.length) fail("لا تكرر المادة المكتوبة في الطلب");
+    let assignmentId = 0;
+    await db.withTransaction(async tx => {
+      await db.lockTicketForSubTicketSequence(input.ticketId, tx);
+      const ticket = await db.getTicketById(input.ticketId, tx);
+      if (!ticket) throw new TRPCError({ code: "NOT_FOUND", message: "البلاغ غير موجود" });
+      if (isItTeamRole(ctx.user.role)) {
+        if (!canRecordItExecutionOutcome(ctx.user,ticket) || ticket.maintenancePath) throw new TRPCError({code:"FORBIDDEN",message:"طلب المواد لمنفذ تقنية المعلومات أثناء التنفيذ وقبل اختيار المسار"});
+      } else {
+        if(ticket.workflowModel!=="sub_ticket" || ticket.maintenanceResponsibleDepartment!==DEPT.GENERAL || ticket.maintenancePath!=="B" || !["work_approved","in_progress"].includes(ticket.status)) throw new TRPCError({code:"FORBIDDEN",message:"طلب المواد متاح بعد اعتماد مسار المواد للبلاغ الفرعي"});
+        const participants=await tx.execute(sql`SELECT u.id FROM users u WHERE u.id=${ctx.user.id} AND u.role='technician' AND u.isActive=1 AND (u.id=${ticket.assignedToId ?? 0} OR EXISTS(SELECT 1 FROM ticket_task_assignees participant INNER JOIN ticket_tasks task ON task.id=participant.taskId WHERE participant.userId=u.id AND task.id=${ticket.sourceTaskId ?? 0} AND task.convertedTicketId=${ticket.id} AND task.ticketId=${ticket.parentTicketId ?? 0})) FOR UPDATE`);
+        if(!(participants as any)?.[0]?.length) throw new TRPCError({code:"FORBIDDEN",message:"البلاغ غير مسند إليك"});
+      }
+      const ticketItems = await db.getTicketItems(ticket.id, tx);
+      if (ticketItems.length !== 1) fail("بلاغ التنفيذ يجب أن يحتوي بندًا واحدًا");
+      if (!ticket.siteId || !ticket.sectionId || !ticket.maintenanceResponsibleManagerId) fail("الموقع والقسم ومسؤول تقنية المعلومات مطلوبة قبل طلب المواد");
+      const existingResult = await tx.execute(sql`SELECT id FROM ticket_material_executions WHERE ticketItemId=${ticketItems[0].id} LIMIT 1 FOR UPDATE`);
+      if ((existingResult as any)?.[0]?.length) fail("يوجد طلب مواد محفوظ لهذا البلاغ بالفعل");
+      const executorResult = await tx.execute(sql`SELECT id,role,isActive FROM users WHERE id=${ctx.user.id} FOR UPDATE`);
+      const executor = (executorResult as any)?.[0]?.[0];
+      if (!executor || Number(executor.isActive) !== 1 || executor.role !== ctx.user.role || !(executor.role === "technician" || isItTeamRole(executor.role)))
+        throw new TRPCError({ code: "FORBIDDEN", message: "منفذ تقنية المعلومات لم يعد نشطًا أو تغير دوره" });
+      const warehouseResult = await tx.execute(sql`SELECT id FROM warehouses WHERE type='main' AND isActive=1 ORDER BY id FOR UPDATE`);
+      const mainWarehouses = (warehouseResult as any)?.[0] ?? [];
+      if (mainWarehouses.length !== 1) fail("يلزم وجود مستودع عام نشط واحد لاستقبال طلب المواد");
+      const warehouseId = Number(mainWarehouses[0].id);
+      const catalogResult = catalogIds.length
+        ? await tx.execute(sql`SELECT id,nameAr,unit,isActive FROM catalog_items WHERE id IN (${sql.join(catalogIds.map(id => sql`${id}`), sql`,`)}) FOR UPDATE`)
+        : [[], []];
+      const catalogRows = (catalogResult as any)?.[0] ?? [];
+      if (catalogRows.length !== catalogIds.length) fail("أحد أصناف الكتالوج غير موجود");
+      const normalized = input.items.map(item => {
+        if (!item.catalogItemId) return item;
+        const catalog = catalogRows.find((row: any) => Number(row.id) === item.catalogItemId);
+        if (!catalog || Number(catalog.isActive) !== 1) fail("أحد أصناف الكتالوج غير نشط");
+        if (String(catalog.unit).trim() !== item.unit.trim()) fail(`وحدة الصنف «${catalog.nameAr}» لا تطابق الكتالوج`);
+        return { ...item, itemName: String(catalog.nameAr) };
+      });
+      const insertResult = await tx.execute(sql`INSERT INTO ticket_material_executions (ticketId,ticketItemId,ticketNumber,titleSnapshot,warehouseId,responsibleManagerId,siteId,sectionId,assetId,stage,outcome,revision,materialRound,assignedById) VALUES (${ticket.id},${ticketItems[0].id},${ticket.ticketNumber},${String(ticket.title).slice(0,250)},${warehouseId},${ticket.maintenanceResponsibleManagerId},${ticket.siteId},${ticket.sectionId},${ticket.assetId ?? null},'waiting_material','needs_material',1,1,${ctx.user.id})`);
+      assignmentId = Number(
+        (insertResult as any)?.insertId ??
+          (insertResult as any)?.[0]?.insertId ??
+          0
+      );
+      if (!assignmentId) throw new Error("تعذر إنشاء طلب مواد تقنية المعلومات");
+      await tx.execute(sql`INSERT INTO ticket_material_actions (assignmentId,actorId,kind,note,revision,operationKey) VALUES (${assignmentId},${ctx.user.id},'execution_protocol','{"version":1}',0,${`it-material-protocol:${assignmentId}`}),(${assignmentId},${ctx.user.id},'needs_material',${input.reason || "احتياج مواد تقنية المعلومات"},1,${`it-material-request:${assignmentId}`})`);
+      for (const item of normalized) {
+        await tx.execute(sql`INSERT INTO ticket_material_needs (assignmentId,materialRound,catalogItemId,itemNameSnapshot,originalItemName,unitSnapshot,requestedQuantity,usedQuantity,requestedById,warehouseId) VALUES (${assignmentId},1,${item.catalogItemId ?? null},${item.itemName},${item.itemName},${item.unit},${item.quantity},NULL,${ctx.user.id},${warehouseId})`);
+      }
+      const changes = { status: "work_approved", maintenancePath: "B" } as const;
+      await db.updateTicket(ticket.id, changes, tx);
+      if (!await db.syncSingleTicketItem(ticket.id, changes, tx)) fail("تعذر مزامنة بند البلاغ");
+      await tx.insert(ticketStatusHistory).values({ ticketId: ticket.id, fromStatus: ticket.status, toStatus: "work_approved", changedById: ctx.user.id, notes: "حُفظ احتياج مواد تقنية المعلومات وأُرسل للمستودع" });
+      await audit(tx, ctx.user.id, ticket.id, "request_it_ticket_materials", { assignmentId, executorId: ctx.user.id, warehouseId, items: normalized, reason: input.reason });
+      await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,eventKey,relatedTicketId) SELECT id,'📦 طلب مواد لتذكرة IT',${`${ticket.ticketNumber}: احتياج مواد جديد بانتظار معالجة المستودع.`},'warning','ticket_material_request',${ticket.id} FROM users WHERE isActive=1 AND role='warehouse'`);
+    });
+    return { success: true, assignmentId };
+  });
+
 export const itTeamRouter = router({
+  materialAssignment: protectedProcedure.input(z.object({ticketId:z.number().int().positive()}).strict()).query(async({ctx,input})=>{
+    const ticket=await db.getTicketById(input.ticketId);
+    if(!ticket)throw new TRPCError({code:"NOT_FOUND",message:"البلاغ غير موجود"});
+    await assertTicketReadable(ctx.user,ticket);
+    const database=await db.getDb();if(!database)throw new TRPCError({code:"INTERNAL_SERVER_ERROR",message:"قاعدة البيانات غير متاحة"});
+    const [rows]:any=await database.execute(sql`SELECT id AS assignmentId,stage,revision,warehouseId FROM ticket_material_executions WHERE ticketId=${input.ticketId} LIMIT 1`);
+    return rows[0]??null;
+  }),
   startItExecution: protectedProcedure.input(z.object({ ticketId: z.number().int().positive() }).strict()).mutation(async ({ ctx, input }) => {
     assertTeam(ctx.user);
     await assertActiveItUser(ctx.user.id);
@@ -214,74 +290,13 @@ export const itTeamRouter = router({
     await assertTicketReadable(ctx.user, ticket);
     const database = await db.getDb();
     if (!database) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "قاعدة البيانات غير متاحة" });
-    const result = await database.execute(sql`SELECT a.id AS assignmentId,a.stage,a.revision,a.warehouseId FROM ticket_team_assignments a WHERE a.ticketId=${input.ticketId} LIMIT 1`);
+    const result = await database.execute(sql`SELECT a.id AS assignmentId,a.stage,a.revision,a.warehouseId FROM ticket_material_executions a WHERE a.ticketId=${input.ticketId} LIMIT 1`);
     const row = (result as any)?.[0]?.[0];
     return row ? { assignmentId: Number(row.assignmentId), stage: String(row.stage), revision: Number(row.revision), warehouseId: Number(row.warehouseId) } : null;
   }),
 
-  requestItMaterials: protectedProcedure.input(z.object({
-    ticketId: z.number().int().positive(),
-    items: itMaterialItems,
-    reason: z.string().trim().max(2000).default(""),
-  }).strict()).mutation(async ({ ctx, input }) => {
-    assertTeam(ctx.user);
-    await assertActiveItUser(ctx.user.id);
-    const catalogIds = Array.from(new Set(input.items.flatMap(item => item.catalogItemId ? [item.catalogItemId] : [])));
-    if (catalogIds.length !== input.items.filter(item => item.catalogItemId != null).length) fail("لا تكرر صنف الكتالوج في الطلب");
-    const manualNames = input.items.filter(item => item.catalogItemId == null).map(item => item.itemName.trim().toLocaleLowerCase());
-    if (new Set(manualNames).size !== manualNames.length) fail("لا تكرر المادة المكتوبة في الطلب");
-    let assignmentId = 0;
-    await db.withTransaction(async tx => {
-      await db.lockTicketForSubTicketSequence(input.ticketId, tx);
-      const ticket = await db.getTicketById(input.ticketId, tx);
-      if (!ticket) throw new TRPCError({ code: "NOT_FOUND", message: "البلاغ غير موجود" });
-      if (!canRecordItExecutionOutcome(ctx.user, ticket)) throw new TRPCError({ code: "FORBIDDEN", message: "طلب المواد متاح فقط لمنفذ تقنية المعلومات أثناء التنفيذ" });
-      if (ticket.maintenancePath) fail("تم اختيار مسار تنفيذ لهذا البلاغ مسبقًا");
-      const ticketItems = await db.getTicketItems(ticket.id, tx);
-      if (ticketItems.length !== 1) fail("بلاغ التنفيذ يجب أن يحتوي بندًا واحدًا");
-      if (!ticket.siteId || !ticket.sectionId || !ticket.maintenanceResponsibleManagerId) fail("الموقع والقسم ومسؤول تقنية المعلومات مطلوبة قبل طلب المواد");
-      const existingResult = await tx.execute(sql`SELECT id FROM ticket_team_assignments WHERE ticketItemId=${ticketItems[0].id} LIMIT 1 FOR UPDATE`);
-      if ((existingResult as any)?.[0]?.length) fail("يوجد طلب مواد محفوظ لهذا البلاغ بالفعل");
-      const executorResult = await tx.execute(sql`SELECT id,role,isActive FROM users WHERE id=${ctx.user.id} FOR UPDATE`);
-      const executor = (executorResult as any)?.[0]?.[0];
-      if (!executor || Number(executor.isActive) !== 1 || executor.role !== ctx.user.role || !isItTeamRole(executor.role))
-        throw new TRPCError({ code: "FORBIDDEN", message: "منفذ تقنية المعلومات لم يعد نشطًا أو تغير دوره" });
-      const warehouseResult = await tx.execute(sql`SELECT id FROM warehouses WHERE type='main' AND isActive=1 ORDER BY id FOR UPDATE`);
-      const mainWarehouses = (warehouseResult as any)?.[0] ?? [];
-      if (mainWarehouses.length !== 1) fail("يلزم وجود مستودع عام نشط واحد لاستقبال طلب المواد");
-      const warehouseId = Number(mainWarehouses[0].id);
-      const catalogResult = catalogIds.length
-        ? await tx.execute(sql`SELECT id,nameAr,unit,isActive FROM catalog_items WHERE id IN (${sql.join(catalogIds.map(id => sql`${id}`), sql`,`)}) FOR UPDATE`)
-        : [[], []];
-      const catalogRows = (catalogResult as any)?.[0] ?? [];
-      if (catalogRows.length !== catalogIds.length) fail("أحد أصناف الكتالوج غير موجود");
-      const normalized = input.items.map(item => {
-        if (!item.catalogItemId) return item;
-        const catalog = catalogRows.find((row: any) => Number(row.id) === item.catalogItemId);
-        if (!catalog || Number(catalog.isActive) !== 1) fail("أحد أصناف الكتالوج غير نشط");
-        if (String(catalog.unit).trim() !== item.unit.trim()) fail(`وحدة الصنف «${catalog.nameAr}» لا تطابق الكتالوج`);
-        return { ...item, itemName: String(catalog.nameAr) };
-      });
-      const insertResult = await tx.execute(sql`INSERT INTO ticket_team_assignments (ticketId,ticketItemId,ticketNumber,titleSnapshot,teamId,warehouseId,responsibleManagerId,siteId,sectionId,assetId,stage,outcome,revision,materialRound,assignedById) VALUES (${ticket.id},${ticketItems[0].id},${ticket.ticketNumber},${String(ticket.title).slice(0,250)},NULL,${warehouseId},${ticket.maintenanceResponsibleManagerId},${ticket.siteId},${ticket.sectionId},${ticket.assetId ?? null},'waiting_material','needs_material',1,1,${ctx.user.id})`);
-      assignmentId = Number(
-        (insertResult as any)?.insertId ??
-          (insertResult as any)?.[0]?.insertId ??
-          0
-      );
-      if (!assignmentId) throw new Error("تعذر إنشاء طلب مواد تقنية المعلومات");
-      await tx.execute(sql`INSERT INTO ticket_team_actions (assignmentId,actorId,kind,note,revision,operationKey) VALUES (${assignmentId},${ctx.user.id},'execution_protocol','{"version":1}',0,${`it-material-protocol:${assignmentId}`}),(${assignmentId},${ctx.user.id},'needs_material',${input.reason || "احتياج مواد تقنية المعلومات"},1,${`it-material-request:${assignmentId}`})`);
-      for (const item of normalized) {
-        await tx.execute(sql`INSERT INTO ticket_team_material_needs (assignmentId,materialRound,catalogItemId,itemNameSnapshot,originalItemName,unitSnapshot,requestedQuantity,usedQuantity,requestedById,warehouseId) VALUES (${assignmentId},1,${item.catalogItemId ?? null},${item.itemName},${item.itemName},${item.unit},${item.quantity},NULL,${ctx.user.id},${warehouseId})`);
-      }
-      const changes = { status: "work_approved", maintenancePath: "B" } as const;
-      await db.updateTicket(ticket.id, changes, tx);
-      if (!await db.syncSingleTicketItem(ticket.id, changes, tx)) fail("تعذر مزامنة بند البلاغ");
-      await tx.insert(ticketStatusHistory).values({ ticketId: ticket.id, fromStatus: ticket.status, toStatus: "work_approved", changedById: ctx.user.id, notes: "حُفظ احتياج مواد تقنية المعلومات وأُرسل للمستودع" });
-      await audit(tx, ctx.user.id, ticket.id, "request_it_ticket_materials", { assignmentId, executorId: ctx.user.id, warehouseId, items: normalized, reason: input.reason });
-      await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,eventKey,relatedTicketId) SELECT id,'📦 طلب مواد لتذكرة IT',${`${ticket.ticketNumber}: احتياج مواد جديد بانتظار معالجة المستودع.`},'warning','ticket_material_request',${ticket.id} FROM users WHERE isActive=1 AND role='warehouse'`);
-    });
-    return { success: true, assignmentId };
-  }),
+  requestItMaterials: executionMaterialRequest,
+  requestExecutionMaterials: executionMaterialRequest,
 
   itPurchaseNeeds: protectedProcedure.input(z.object({ ticketId: z.number().optional() }).optional()).query(async ({ ctx, input }) => {
     assertTeam(ctx.user);

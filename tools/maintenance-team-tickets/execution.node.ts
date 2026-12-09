@@ -93,7 +93,7 @@ function harness(
         throw new Error("injected failure");
       if (!text.startsWith("SELECT")) {
         writes.push({ text, params });
-        if (text.startsWith("INSERT INTO ticket_team_actions"))
+        if (text.startsWith("INSERT INTO ticket_material_actions"))
           actions.push({
             id: ++sequence,
             assignmentId: params[0],
@@ -104,13 +104,13 @@ function harness(
             operationKey: params[5],
             createdAt: new Date(),
           });
-        if (text.startsWith("INSERT INTO ticket_team_operations"))
+        if (text.startsWith("INSERT INTO ticket_material_operations"))
           operations.push({
             operationKey: params[0],
             fingerprint: params[3],
             resultJson: params[4],
           });
-        if (text.startsWith("UPDATE ticket_team_assignments"))
+        if (text.startsWith("UPDATE ticket_material_executions"))
           Object.assign(assignment, {
             stage: params[0],
             outcome: params[1],
@@ -132,7 +132,7 @@ function harness(
             updatedById: 1,
           },
         ];
-      else if (text.includes("FROM ticket_team_assignments a"))
+      else if (text.includes("FROM ticket_material_executions a"))
         rows = [assignment];
       else if (text.includes("FROM maintenance_team_members"))
         rows = options.outsider
@@ -166,7 +166,7 @@ function harness(
             inactiveUnit: options.inactiveUnit ? 1 : 0,
           },
         ];
-      else if (text.includes("FROM ticket_team_supply_links"))
+      else if (text.includes("FROM ticket_material_supply_links"))
         rows = options.cancelledPurchase
           ? [
               {
@@ -189,8 +189,8 @@ function harness(
             poStatus: "approved",
           },
         ];
-      else if (text.includes("FROM ticket_team_actions")) rows = actions;
-      else if (text.includes("FROM ticket_team_operations")) rows = operations;
+      else if (text.includes("FROM ticket_material_actions")) rows = actions;
+      else if (text.includes("FROM ticket_material_operations")) rows = operations;
       else if (text.includes("COUNT(*)")) rows = [{ total: 1 }];
       else if (text.includes("FROM ticket_items"))
         rows = [{ id: 5001, ticketId: 1001, maintenancePath: "A" }];
@@ -236,7 +236,7 @@ test("canonical purchase form adapter links within injected outer transaction an
     let calls = 0;
     h.tx.execute = async query => {
       const q = dialect.sqlToQuery(query);
-      if (q.sql.includes("FROM ticket_team_material_needs"))
+      if (q.sql.includes("FROM ticket_material_needs"))
         return [
           [
             {
@@ -312,7 +312,7 @@ test("canonical purchase form adapter links within injected outer transaction an
     assert.ok(
       h.writes.some(
         q =>
-          q.text.startsWith("INSERT INTO ticket_team_supply_links") &&
+          q.text.startsWith("INSERT INTO ticket_material_supply_links") &&
           q.params.includes(900)
       )
     );
@@ -323,11 +323,11 @@ test("canonical purchase form adapter links within injected outer transaction an
     assert.equal(replay.created, false);
     assert.equal(calls, 1);
     const sourceLink = h.writes.find(q =>
-      q.text.startsWith("INSERT INTO ticket_team_supply_links")
+      q.text.startsWith("INSERT INTO ticket_material_supply_links")
     )!;
     assert.equal(sourceLink.params[4], 3);
     const operation = h.writes.find(q =>
-      q.text.startsWith("INSERT INTO ticket_team_operations")
+      q.text.startsWith("INSERT INTO ticket_material_operations")
     )!;
     const savedContext = JSON.parse(operation.params[3]).payload.form
       .ticketTeam;
@@ -360,7 +360,7 @@ test("purchase form adapter rejects another ticket/location/quantity before crea
     const execute = h.tx.execute.bind(h.tx);
     h.tx.execute = async query => {
       const q = dialect.sqlToQuery(query);
-      if (q.sql.includes("FROM ticket_team_material_needs"))
+      if (q.sql.includes("FROM ticket_material_needs"))
         return [
           [
             {
@@ -425,7 +425,7 @@ test("ticket supply becomes received only with canonical approval, receipt date,
     const execute = h.tx.execute.bind(h.tx);
     h.tx.execute = async query => {
       const q = dialect.sqlToQuery(query);
-      if (q.sql.includes("FROM ticket_team_material_needs"))
+      if (q.sql.includes("FROM ticket_material_needs"))
         return [
           [
             {
@@ -444,7 +444,7 @@ test("ticket supply becomes received only with canonical approval, receipt date,
           ],
           [],
         ];
-      if (q.sql.includes("FROM ticket_team_supply_links"))
+      if (q.sql.includes("FROM ticket_material_supply_links"))
         return [
           [
             {
@@ -638,7 +638,7 @@ test("SQL failures in audit and operation persistence roll back entire team acti
   const translated: any[] = [];
   for (const fail of [
     "INSERT INTO audit_logs",
-    "INSERT INTO ticket_team_operations",
+    "INSERT INTO ticket_material_operations",
   ]) {
     const h = harness({ fail }),
       service = new MaintenanceTeamTicketService(
@@ -738,7 +738,7 @@ test("new needs and delivery links use real auto IDs rather than domain temporar
   const h = harness();
   await persistExecution(h.tx, before, s, tech);
   const delivery = h.writes.find(x =>
-    x.text.startsWith("INSERT INTO ticket_team_delivery_links")
+    x.text.startsWith("INSERT INTO ticket_material_delivery_links")
   )!;
   assert.equal(delivery.params[0], 2001);
   assert.equal(delivery.params[1], 77);
@@ -751,7 +751,7 @@ test("existing need identity review persists approved unit and quantity without 
   Object.assign(state.needs[0], { name: "قاطع كهربائي", unit: "قطعة", requested: 8 });
   const h = harness();
   await persistExecution(h.tx, before, state, warehouse);
-  const update = h.writes.find(q => q.text.startsWith("UPDATE ticket_team_material_needs"))!;
+  const update = h.writes.find(q => q.text.startsWith("UPDATE ticket_material_needs"))!;
   assert.ok(update.text.includes("unitSnapshot=?")); assert.ok(update.text.includes("requestedQuantity=?"));
   assert.deepEqual(update.params, [101, "قاطع كهربائي", "قطعة", 8, null, 900, a.id]);
   assert.ok(!update.text.includes("originalItemName=")); assert.ok(!update.text.includes("requestedById="));

@@ -1,5 +1,5 @@
 /** UI workspace policy; task authorization remains in the existing scoped APIs. */
-export const TECHNICIAN_WORKSPACE_PATH = "/scheduled-maintenance/my-tasks";
+export const TECHNICIAN_WORKSPACE_PATH = "/maintenance-team-tickets";
 export type ExecutionStep = {
   id: number;
   title: string;

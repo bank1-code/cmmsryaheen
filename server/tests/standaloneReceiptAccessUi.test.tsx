@@ -99,7 +99,7 @@ describe("Direct independent-receipt path permissions", () => {
   it("retains warehouse access to ordinary inventory and purchase-order receipt pages", () => {
     expect(canRoleAccessPath("warehouse", "/inventory")).toBe(true);
     expect(canRoleAccessPath("warehouse", "/warehouse/receive-v2?purchaseOrderId=5")).toBe(true);
-    expect(canRoleAccessPath("warehouse", "/scheduled-maintenance/warehouse-requests?source=tickets")).toBe(true);
+    expect(canRoleAccessPath("warehouse", "/warehouse/requests?source=tickets")).toBe(true);
   });
 });
 

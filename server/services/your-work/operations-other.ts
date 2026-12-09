@@ -44,7 +44,7 @@ export async function readOtherOperations(db: OperationsDatabase, actor: Operati
       AND (${actor.role === "it_manager" ? sql`t.maintenanceResponsibleManagerId=${actor.id}` : sql`t.assignedToId=${actor.id}`})
       AND NOT EXISTS (SELECT 1 FROM purchase_orders p WHERE p.ticketId=t.id AND p.status IN ('draft','pending_review','pending_estimate','pending_accounting','pending_management','approved','partial_purchase','purchased','received','revision_needed'))
       AND NOT EXISTS (SELECT 1 FROM it_purchase_needs n WHERE n.ticketId=t.id AND n.status='pending')
-      AND NOT EXISTS (SELECT 1 FROM ticket_team_assignments a WHERE a.ticketId=t.id)
+      AND NOT EXISTS (SELECT 1 FROM ticket_material_executions a WHERE a.ticketId=t.id)
       AND (SELECT COUNT(*) FROM ticket_items onlyItem WHERE onlyItem.ticketId=t.id)=1`);
     for (const row of waiting) if (operationCapability(actor, actor.role === "it_manager" ? "purchaseOrders.create" : "tickets.submitItPurchaseNeed")) result.push(operationItem({ key: `it-create:${row.id}`, kind: "it_purchase_need", reference: row.ticketNumber, title: row.title,
       action: actor.role === "it_manager" ? "it_purchase_create" : "it_purchase_submit", href: `/tickets/${row.id}?workAction=${actor.role === "it_manager" ? "it_purchase_create" : "it_purchase_submit"}`, arrivedAt: row.arrivedAt }));

@@ -291,6 +291,7 @@ function matchesPrefix(path: string, prefix: string): boolean {
 export function canRoleAccessPath(role: string | null | undefined, path: string): boolean {
   if (!role || isRetiredConstructionRole(role)) return false;
   const normalizedPath = path.split(/[?#]/, 1)[0] || "/";
+  if (matchesPrefix(normalizedPath, "/maintenance-teams") || matchesPrefix(normalizedPath, "/scheduled-maintenance")) return false;
   if (isRetiredConstructionPage(normalizedPath)) return false;
   if (isRetiredLegacyMaintenancePage(normalizedPath)) return false;
   if (matchesPrefix(normalizedPath, YOUR_WORK_PATH)) return normalizedPath === YOUR_WORK_PATH && canAccessYourWork(role);
@@ -302,6 +303,7 @@ export function canRoleAccessPath(role: string | null | undefined, path: string)
   if (isOwnerAdminOnlyPage(normalizedPath)) return isOwnerOrAdminRole(role);
   if (normalizedPath === "/warehouse-returns-followup") return isDelegateRole(role) || role === APP_ROLE.OWNER || role === APP_ROLE.ADMIN;
   if (isObserver(role)) return canRoleAccessPath(APP_ROLE.ADMIN, path);
+  if (matchesPrefix(normalizedPath, "/warehouse/requests")) return ["owner","admin","warehouse","senior_management"].includes(role);
   if (normalizedPath === "/users" || normalizedPath === "/users/") return isOwnerOrAdminRole(role) || role === APP_ROLE.WAREHOUSE;
   if (normalizedPath.startsWith("/users/")) return false;
   if (["/audit-log", "/backup", "/translation-monitor"].some((adminPath) => matchesPrefix(normalizedPath, adminPath))) return isOwnerOrAdminRole(role);
@@ -311,24 +313,17 @@ export function canRoleAccessPath(role: string | null | undefined, path: string)
   if (matchesPrefix(normalizedPath, "/inventory-settlement-review")) return role === APP_ROLE.OWNER || role === APP_ROLE.ADMIN;
   if (matchesPrefix(normalizedPath, "/delegate-pricing-bundles")) return isDelegateRole(role) || ["owner", "admin", "accountant"].includes(role);
   if (matchesPrefix(normalizedPath, "/operational-issues")) return ["owner", "admin", "warehouse", "maintenance_manager", "general_maintenance_manager", "it_manager"].includes(role);
+  if (matchesPrefix(normalizedPath, "/scheduled-maintenance")) return false;
+  if (matchesPrefix(normalizedPath, "/warehouse/requests")) return ["owner","admin","warehouse","senior_management"].includes(role);
   if (role === APP_ROLE.TECHNICIAN) return technicianPageAllowed(normalizedPath);
   if (matchesPrefix(normalizedPath, "/maintenance-team-tickets")) {
     return canReadTicketTeamExecution(role);
   }
   if (matchesPrefix(normalizedPath, "/maintenance-teams")) {
-    return canManageTicketTeams(role);
+    return false;
   }
   if (matchesPrefix(normalizedPath, "/catalog")) {
     return canRoleAccessCatalogModule(role);
-  }
-  if (matchesPrefix(normalizedPath, "/scheduled-maintenance/my-tasks")) {
-    return canRoleExecutePmv2Technician(role);
-  }
-  if (matchesPrefix(normalizedPath, "/scheduled-maintenance/warehouse-requests")) {
-    return canRoleAccessPmv2Warehouse(role) || role === APP_ROLE.SENIOR_MANAGEMENT;
-  }
-  if (matchesPrefix(normalizedPath, "/scheduled-maintenance")) {
-    return canRoleManagePmv2(role);
   }
   if (isItTeamRole(role)) {
     // فريق IT: تنفيذ البلاغات ضمن نطاق الفريق؛ مدير IT وحده يدخل طلبات الشراء.

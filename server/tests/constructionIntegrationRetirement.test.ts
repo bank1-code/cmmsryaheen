@@ -84,41 +84,6 @@ describe("retired construction integration boundaries with real RPC and service 
   });
 });
 
-function assignmentFixture(department = DEPT.GENERAL as string) {
-  const context: any = { parent: { id: 1, workflowModel: "department_tasks", status: "department_planning" },
-    task: { id: 2, ticketId: 1, ticketDepartmentId: 3, status: "pending_assignment", convertedTicketId: null },
-    department: { id: 3, ticketId: 1, department, responsibleManagerId: 7 } };
-  const port: any = { lockContext: vi.fn(async () => structuredClone(context)), existing: vi.fn(), namedAssigneeCount: vi.fn(async () => 0),
-    lockTeam: vi.fn(async () => ({ id: 4, active: true, warehouseActive: true, warehouseType: "branch", memberCount: 1 })),
-    create: vi.fn(async () => ({ ticketId: 20, assignmentId: 30, teamId: 4 })),
-  };
-  const service = new TicketTeamAssignmentService({ transaction: async (work: any) => work(port) } as any);
-  return { context, port, service, input: { ticketId: 1, taskId: 2, teamId: 4, inspectionMinutes: 15 } };
-}
-describe("team assignment requires an explicit surviving department and exact parent", () => {
-  it.each(["owner", "admin", "general_maintenance_manager"])("does not reinterpret a construction task as general for %s", async role => {
-    const { context, port, service, input } = assignmentFixture(DEPT.CONSTRUCTION);
-    await expect(service.assign(actor(role), input)).rejects.toMatchObject({ code: "INVALID" });
-    expect(port.create).not.toHaveBeenCalled(); expect(port.lockTeam).not.toHaveBeenCalled();
-    expect(context.department.department).toBe(DEPT.CONSTRUCTION);
-  });
-  it("preserves general assignment, exact scope and fresh consecutive requests", async () => {
-    const f = assignmentFixture();
-    await expect(f.service.assign(actor("general_maintenance_manager"), f.input)).resolves.toMatchObject({ ticketId: 20 });
-    f.context.department.department = DEPT.CONSTRUCTION;
-    await expect(f.service.assign(actor(), f.input)).rejects.toMatchObject({ code: "INVALID" });
-    expect(f.port.create).toHaveBeenCalledTimes(1);
-  });
-  it.each(["missing", "foreign-task", "foreign-department"])("does not widen assignment for %s", async kind => {
-    const f = assignmentFixture();
-    if (kind === "missing") f.port.lockContext.mockResolvedValue(null);
-    if (kind === "foreign-task") f.context.task.ticketId = 99;
-    if (kind === "foreign-department") f.context.department.ticketId = 99;
-    await expect(f.service.assign(actor(), f.input)).rejects.toMatchObject({ code: kind === "missing" ? "NOT_FOUND" : "INVALID" });
-    expect(f.port.create).not.toHaveBeenCalled();
-  });
-});
-
 function reviewFixture(role = "owner") {
   const row: any = { id: 1, purchaseOrderId: 10, itemName: "Historical construction material", status: "pending_review", reviewRole: retired, reviewedById: null, reviewedAt: null };
   const current = actor(role);

@@ -18,7 +18,7 @@ export async function readTeamTicketExecution(
     });
   const rows = await selectRows(
     db,
-    sql`SELECT id,stage FROM ticket_team_assignments WHERE ticketId=${ticket.id} ${itemId == null ? sql`` : sql`AND ticketItemId=${itemId}`} LIMIT 1`
+    sql`SELECT id,stage FROM ticket_material_executions WHERE ticketId=${ticket.id} ${itemId == null ? sql`` : sql`AND ticketItemId=${itemId}`} LIMIT 1`
   );
   return rows[0] as { id: number; stage: string } | undefined;
 }

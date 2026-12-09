@@ -47,9 +47,10 @@ vi.mock("../routers/purchase/ticket-purchase-workflow", () => ({
 }));
 
 import { itTeamRouter } from "../routers/tickets/it-team.router";
+import { router as rpcRouter } from "../routers/_shared/procedures";
 
 const actor = (id = 7, role = APP_ROLE.IT_MEMBER) => ({ id, role, isActive: 1, name: "IT" });
-const caller = (user = actor()) => itTeamRouter.createCaller({ user, authenticatedUser: user, req: {}, res: {} } as any);
+const caller = (user = actor()) => rpcRouter({tickets:itTeamRouter}).createCaller({ user, authenticatedUser: user, req: {}, res: {} } as any).tickets;
 
 function ticket(overrides: Record<string, any> = {}) {
   return {
@@ -112,6 +113,26 @@ describe("IT execution policy", () => {
 });
 
 describe("IT execution RPC boundary", () => {
+  it("lets an assigned maintenance technician request main-warehouse materials after path B approval", async () => {
+    fixture.ticket = ticket({status:"work_approved",maintenancePath:"B",maintenanceResponsibleDepartment:DEPT.GENERAL,actorRole:APP_ROLE.TECHNICIAN});
+    fixture.sqlResults.push([[{id:7}]],[[]],[[{id:7,role:APP_ROLE.TECHNICIAN,isActive:1}]],[[{id:10}]],[{insertId:501}],[],[],[]);
+    await expect(caller(actor(7,APP_ROLE.TECHNICIAN)).requestExecutionMaterials({ticketId:44,items:[{itemName:"قطعة صيانة",quantity:2,unit:"قطعة"}],reason:"استكمال البلاغ"})).resolves.toEqual({success:true,assignmentId:501});
+    expect(fixture.ticket).toMatchObject({status:"work_approved",maintenancePath:"B"});
+  });
+
+  it("denies a maintenance technician outside the current named assignment before stock writes", async () => {
+    fixture.ticket = ticket({status:"work_approved",maintenancePath:"B",maintenanceResponsibleDepartment:DEPT.GENERAL,actorRole:APP_ROLE.TECHNICIAN});
+    fixture.sqlResults.push([[]]);
+    await expect(caller(actor(9,APP_ROLE.TECHNICIAN)).requestExecutionMaterials({ticketId:44,items:[{itemName:"قطعة صيانة",quantity:1,unit:"قطعة"}],reason:""})).rejects.toMatchObject({code:"FORBIDDEN"});
+    expect(fixture.sqlCalls).toHaveLength(1);
+  });
+
+  it("requires approved material path B before a maintenance technician can request materials", async () => {
+    fixture.ticket = ticket({status:"in_progress",maintenancePath:null,maintenanceResponsibleDepartment:DEPT.GENERAL,actorRole:APP_ROLE.TECHNICIAN});
+    await expect(caller(actor(7,APP_ROLE.TECHNICIAN)).requestExecutionMaterials({ticketId:44,items:[{itemName:"قطعة صيانة",quantity:1,unit:"قطعة"}],reason:""})).rejects.toMatchObject({code:"FORBIDDEN"});
+    expect(fixture.sqlCalls).toHaveLength(0);
+  });
+
   it("starts an existing assigned IT sub-ticket and writes its single-item shadow", async () => {
     await expect(caller().startItExecution({ ticketId: 44 })).resolves.toEqual({ success: true });
     expect(fixture.ticket.status).toBe("in_progress");

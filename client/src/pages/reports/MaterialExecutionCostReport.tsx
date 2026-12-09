@@ -9,7 +9,7 @@ import { MaterialCostRows, MaterialCostTotals } from "@/components/inventory/Mat
 
 export default function MaterialExecutionCostReport() {
   const { language } = useLanguage();
-  const [source, setSource] = useState<"all" | "ticket" | "pmv2" | "independent" | "operational">("all");
+  const [source, setSource] = useState<"all" | "ticket" | "independent" | "operational">("all");
   const [groupBy, setGroupBy] = useState<"site" | "section" | "asset" | "document">("site");
   const [from, setFrom] = useState(""), [to, setTo] = useState(""), [page, setPage] = useState(1);
   const [siteId, setSite] = useState(""), [sectionId, setSection] = useState(""), [assetId, setAsset] = useState("");

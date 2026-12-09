@@ -56,7 +56,11 @@ async function render(
   const demo = createDemo(),
     initial = await demo.store.read(),
     t = initial.tickets[0];
-  await demo.service.assign(1, { ...t, teamId: 21 });
+  await demo.store.transaction(async s => {
+    s.teams=[];s.memberships=[];
+    Object.assign(s.tickets[0],{assignmentMode:'name',assignedToId:3,responsibleDepartment:'maintenance_report_department_general'});
+    s.assignments.push({id:1,ticketId:t.ticketId,ticketItemId:t.ticketItemId,ticketNumber:t.ticketNumber,title:t.title,location:t.location,teamId:0,directExecutorId:3,directExecutorIds:[3,4],warehouseId:10,responsibleManagerId:1,stage:'action_required',revision:0,materialRound:1,assignedById:1});
+  });
   fixture.state = await demo.store.read();
   const a = fixture.state.assignments[0];
   a.stage = stage;

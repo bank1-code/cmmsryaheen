@@ -1,11 +1,9 @@
 import { sql } from "drizzle-orm";
 import type { TeamManagementActor } from "../../../shared/maintenance-team-tickets/team-management";
 
-/** Existing queue membership scope; aliases a/k/t refer to assignment/ticket/team. */
+/** Current named assignments and validated source-task participants; no team membership. */
 export function ticketTeamQueueScope(actor: TeamManagementActor) {
-  return actor.role === "technician"
-    ? sql`EXISTS (SELECT 1 FROM maintenance_team_members m INNER JOIN users u ON u.id=m.userId WHERE m.teamId=a.teamId AND m.userId=${actor.id} AND m.isActive=1 AND u.isActive=1 AND u.role='technician') AND t.isActive=1`
-    : ["it_manager", "it_member"].includes(actor.role)
-      ? sql`k.maintenanceResponsibleDepartment='maintenance_report_department_it' AND k.assignedToId=${actor.id} AND EXISTS (SELECT 1 FROM users u WHERE u.id=${actor.id} AND u.isActive=1 AND u.role=${actor.role}) AND (a.teamId IS NULL OR (EXISTS (SELECT 1 FROM maintenance_team_members m WHERE m.teamId=a.teamId AND m.userId=${actor.id} AND m.isActive=1) AND t.isActive=1))`
-      : sql`TRUE`;
+ if(actor.role === "technician") return sql`k.maintenanceResponsibleDepartment='maintenance_report_department_general' AND EXISTS (SELECT 1 FROM users viewer WHERE viewer.id=${actor.id} AND viewer.role='technician' AND viewer.isActive=1) AND (k.assignedToId=${actor.id} OR EXISTS (SELECT 1 FROM ticket_task_assignees m INNER JOIN ticket_tasks task ON task.id=m.taskId WHERE m.userId=${actor.id} AND task.id=k.sourceTaskId AND task.convertedTicketId=k.id AND task.ticketId=k.parentTicketId))`;
+ if(["it_manager","it_member"].includes(actor.role)) return sql`k.maintenanceResponsibleDepartment='maintenance_report_department_it' AND k.assignedToId=${actor.id} AND EXISTS (SELECT 1 FROM users viewer WHERE viewer.id=${actor.id} AND viewer.role=${actor.role} AND viewer.isActive=1)`;
+ return sql`TRUE`;
 }

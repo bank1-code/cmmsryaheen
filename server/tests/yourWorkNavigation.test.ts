@@ -14,7 +14,7 @@ const targets = [
   "/external-maintenance?workJob=6",
   "/inventory-operations?draftId=5",
   "/scheduled-maintenance?tab=blockers&workTask=4",
-  "/scheduled-maintenance/warehouse-requests?source=operational&orderId=3",
+  "/warehouse/requests?source=operational&orderId=3",
   "/returns-center?tab=suppliers&focusId=8&focusPage=2",
   "/improvement-ideas?workIdea=1&workAction=idea_study",
   "/tickets/9?workNeed=3",

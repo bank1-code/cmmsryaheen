@@ -28,8 +28,7 @@ export async function assertInventoryOperationalUnreserved(db: any, inventoryIds
     LEFT JOIN purchase_orders p ON p.id=j.purchaseOrderId
     WHERE b.inventoryId IN (${ids(inventoryIds)}) AND b.quantity>0 AND (
       p.ticketId IS NOT NULL OR p.ticketItemId IS NOT NULL OR p.sourceSystem='PSCM'
-      OR EXISTS (SELECT 1 FROM ticket_team_supply_links s WHERE s.sourceKind='purchase' AND s.sourceId=j.id)
-      OR EXISTS (SELECT 1 FROM pmv2_material_purchase_links k WHERE k.purchaseOrderItemId=j.id)
+      OR EXISTS (SELECT 1 FROM ticket_material_supply_links s WHERE s.sourceKind='purchase' AND s.sourceId=j.id)
       OR EXISTS (SELECT 1 FROM supplier_return_replacement_links r WHERE r.lotId=l.id))`);
   if (reserved.length) fail("رصيد المادة مرتبط ببلاغ أو مهمة؛ استخدم مسار صرف المرجع الأصلي");
 }

@@ -28,7 +28,7 @@ export function WarehouseMaterialTicketView({
       onClick={() => {
         if (backToYourWork()) return;
         if (onBack) onBack();
-        else window.location.href = `/scheduled-maintenance/warehouse-requests?source=tickets&ticketId=${ticketId}`;
+        else window.location.href = `/warehouse/requests?source=tickets&ticketId=${ticketId}`;
       }}
     >
       {isFromYourWork ? backLabel : l(

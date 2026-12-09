@@ -1,6 +1,7 @@
 import { MaterialCostPanel } from "@/components/inventory/MaterialCostPanel";
 import { ImprovementReference } from "@/components/improvement/ImprovementReference";
 import { ItTeamPanel, ItTaskActions } from "./ItTeamPanel";
+import { DirectTicketMaterials } from "./DirectTicketMaterials";
 import { ExternalRouteReviewPanel } from "./ExternalRouteReviewPanel";
 import { isExternalRouteReviewer } from "@shared/external-route-review";
 import { isItTeamRole, isDelegateRole } from "@shared/roles";
@@ -121,6 +122,8 @@ const currency = language === "en" ? "SAR" : "ر.س";
 const formatTimestamp = createReportTimestampFormatter(language, "medium");
 
 const { data: ticket, isLoading, refetch } = trpc.tickets.getById.useQuery({ id: ticketId }, { enabled: !!ticketId });
+const directMaterialScope = ticket?.workflowModel === "sub_ticket" && ticket?.maintenanceResponsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL && ["owner","admin","maintenance_manager","general_maintenance_manager","technician"].includes(user?.role ?? "");
+const directMaterialAssignment = trpc.tickets.materialAssignment.useQuery({ticketId},{enabled:!!ticketId&&directMaterialScope,retry:false});
 const { data: parentTicket } = trpc.tickets.getById.useQuery(
   { id: ticket?.parentTicketId || 0 },
   { enabled: !!ticket?.parentTicketId && ticket?.workflowModel === "sub_ticket" },
@@ -554,7 +557,7 @@ const { getField } = useResolvedTranslation(
   // IT sub-tickets use the compact five-outcome execution panel. Keep the
   // legacy A/B/C controls hidden for the named IT executor to avoid duplicate,
   // contradictory actions on the same ticket.
-  const usesDirectItExecution = isItWorkflowManager && ticket?.workflowModel === "sub_ticket";
+  const usesDirectItExecution = isItWorkflowManager && ticket?.workflowModel === "sub_ticket" || !!directMaterialAssignment.data;
   const isManager = [APP_ROLE.PURCHASE_MANAGER, APP_ROLE.OWNER, APP_ROLE.ADMIN].includes(role as any) ||
     isLegacyMaintenanceManagerForTicket || isGeneralMaintenanceScope || isManagedConstructionTicket || isItWorkflowManager;
   const isTicketWorkflowManager = [APP_ROLE.OWNER, APP_ROLE.ADMIN].includes(role as any) ||
@@ -832,6 +835,7 @@ const { getField } = useResolvedTranslation(
       )}
 
       <ItTeamPanel ticket={ticket} departments={departmentPlan?.departments || []} onChanged={() => { refetch(); refetchDepartmentPlan(); }} />
+      {directMaterialScope && <DirectTicketMaterials ticketId={ticketId} actorId={user!.id} role={role} assignment={directMaterialAssignment.data} canRequest={role==="technician" && (ticket.assignedToId===user?.id || !!ticket.currentUserTaskAssignee) && ticket.maintenancePath==="B" && ["work_approved","in_progress"].includes(ticket.status) && !directMaterialAssignment.isLoading && !directMaterialAssignment.error} onChanged={()=>{void directMaterialAssignment.refetch();void refetch();}}/>}
       <ExternalRouteReviewPanel ticketId={ticketId} onChanged={refetchAll} />
       {ticket.workflowModel === "department_tasks" && ticket.status !== "pending_triage" && departmentPlan && (
         <Card className="border-purple-200 dark:border-purple-800">
