@@ -1444,14 +1444,14 @@ export default function InventoryOperations() {
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3 flex-wrap">
                       <div>
-                        <p className="text-sm font-medium">الرصيد الافتتاحي من Master Catalog</p>
+                        <p className="text-sm font-medium">{catalogEnabled ? "الرصيد الافتتاحي من الكتالوج" : "الرصيد الافتتاحي للمواد"}</p>
                         <p className="text-xs text-muted-foreground mt-1">
                           المستودع محدد من العملية. يمكنك إضافة صنف يدويًا أو استخدام قالب Excel. الاستيراد يضيف الصفوف للرصد فقط، ثم يبقى الحفظ والتسوية الحالية هما بوابة إنشاء LOT وQR وتحديث المخزون.
                         </p>
                       </div>
                       {countDetail.operation.status === "in_progress" && (
                         <Button size="sm" className="gap-1" onClick={() => setShowNewItem(true)}>
-                          <Plus className="w-3.5 h-3.5" /> إضافة صنف من الكتالوج
+                          <Plus className="w-3.5 h-3.5" /> {catalogEnabled ? "إضافة صنف من الكتالوج" : "إضافة مادة يدويًا"}
                         </Button>
                       )}
                     </div>

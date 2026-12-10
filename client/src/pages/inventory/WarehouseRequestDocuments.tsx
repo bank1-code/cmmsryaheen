@@ -14,12 +14,13 @@ import { buildReturnDocumentHtml } from "@/lib/printReturnDocument";
 import { downloadDocumentAsPdf } from "@/lib/exportHtmlToPdf";
 import { Printer, Eye, Download, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { createReportDateFormatter, createReportTimestampFormatter } from "@/lib/reportTimestamp";
 
 export async function buildWarehouseRequestHtml(row: WarehouseRequestDocumentRow, document: any) {
   if (row.kind === "warehouse_issue") return buildWarehouseIssueHtml(document);
   if (row.kind === "return") return buildReturnDocumentHtml(document);
   return buildDeliveryReceiptHtml({ ...document, unit: document.unit || "", itemId: document.poItemId,
-    initialPrintCount: document.printCount, deliveredAt: new Date(document.createdAt).toLocaleDateString("ar-SA", { timeZone: "Asia/Riyadh" }) });
+    initialPrintCount: document.printCount, deliveredAt: createReportDateFormatter("ar")(document.createdAt) });
 }
 
 export default function WarehouseRequestDocuments({ source }: { source: WarehouseDocumentSource }) {
@@ -38,7 +39,7 @@ export default function WarehouseRequestDocuments({ source }: { source: Warehous
   const recordPrint = trpc.warehouseRequestDocuments.recordPrint.useMutation();
   const sourceLabel = source === "tickets" ? l("تذاكر الصيانة", "Maintenance tickets", "مرمت کے ٹکٹ") : l("الصرف التشغيلي", "Operational issues", "آپریشنل اجرا");
   const kindLabel = (kind: string) => kind === "return" ? l("سند مرتجع", "Return", "واپسی") : kind === "warehouse_issue" ? l("سند صرف مجمع", "Combined issue", "اجتماعی اجرا") : l("سند صرف", "Issue receipt", "اجرا کی رسید");
-  const date = (value: string) => new Date(value).toLocaleString(language === "ar" ? "ar-SA" : language === "ur" ? "ur-PK" : "en-GB", { timeZone: "Asia/Riyadh" });
+  const date = createReportTimestampFormatter(language, "medium");
   const action = async (row: WarehouseRequestDocumentRow, mode: "details" | "view" | "download" | "print") => {
     const selection = { source, id: row.id, kind: row.kind };
     const popup = mode === "print" || mode === "view" ? window.open("", "_blank", "width=950,height=850") : null;

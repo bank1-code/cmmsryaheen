@@ -5,9 +5,12 @@
 // مع الحفاظ على عرض الحقول التاريخية عندما لا يوجد lotCode.
 // ============================================================
 
+import { parseExternalTimestamp } from "@shared/externalMaintenanceReturnTime";
+
 export function fmtDate(d: any) {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("ar-SA");
+  const date = parseExternalTimestamp(d);
+  return date ? date.toLocaleDateString("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh" }) : "—";
 }
 export function fmtMoney(v: any) {
   if (!v) return "0 ر.س";
