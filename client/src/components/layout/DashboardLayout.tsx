@@ -478,6 +478,18 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
     } catch { setFavoritePaths([]); }
   }, [favoritesStorageKey]);
 
+  const branchDirectory = trpc.sections.list.useQuery(undefined, {
+    enabled:user?.role==="purchase_manager", refetchOnWindowFocus:"always", refetchInterval:60000,
+  });
+  // Clear cached lists, previews and counters on reassignment in an open session.
+  const previousGrants = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (user?.role !== "purchase_manager" || !branchDirectory.data) return;
+    const key = JSON.stringify([user.id, branchDirectory.data.map(b=>[b.id,b.siteId]).sort()]);
+    if (previousGrants.current && previousGrants.current !== key) window.location.reload();
+    previousGrants.current = key;
+  }, [branchDirectory.data, user?.id, user?.role]);
+  const noBranch = user?.role==="purchase_manager" && branchDirectory.data?.length===0;
   const { data: notificationSummary } = trpc.notifications.summary.useQuery(undefined, {
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
@@ -1037,7 +1049,10 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
             </div>
           </div>
         )}
-        <main className="flex-1 p-4 md:p-6"><ObserverReadOnlyBoundary active={!!isReadOnly}>{canAccessCurrentPath ? children : null}</ObserverReadOnlyBoundary></main>
+        <main className="flex-1 p-4 md:p-6"><ObserverReadOnlyBoundary active={!!isReadOnly}>{noBranch ? <div className="mx-auto max-w-md rounded-xl border p-6 text-center" role="status">
+          <h2 className="font-bold">لم يُحدّد لك فرع نشط</h2>
+          <p className="mt-2 text-muted-foreground">تواصل مع مدير النظام لتحديد الفروع المسموح لك بإدارتها.</p>
+        </div> : canAccessCurrentPath ? children : null}</ObserverReadOnlyBoundary></main>
       </SidebarInset>
 
       {/* ── iOS Install Guide ── */}

@@ -61,10 +61,10 @@ export function buildIssueCostAllocationPayload(
     throw new Error("أدخل كمية صرف صحيحة أولًا");
   }
   if (!Number.isInteger(siteId) || siteId <= 0) {
-    throw new Error("اختر الموقع المستفيد");
+    throw new Error("اختر المنطقة المستفيدة");
   }
   if (!Number.isInteger(sectionId) || sectionId <= 0) {
-    throw new Error("اختر القسم المستفيد");
+    throw new Error("اختر الفرع المستفيد");
   }
   if (assetId != null && (!Number.isInteger(assetId) || assetId <= 0)) {
     throw new Error("الأصل المحدد غير صالح");
@@ -162,7 +162,7 @@ export function IssueCostAllocationEditor({
       <div className="space-y-1">
         <p className="text-sm font-semibold">تحميل تكلفة الصرف</p>
         <p className="text-xs text-muted-foreground">
-          حدّد الجهة المستفيدة من كامل كمية الصرف. الموقع والقسم إلزاميان، والأصل اختياري. التكلفة تُحسب تلقائيًا من اللوت المصروف.
+          حدّد الجهة المستفيدة من كامل كمية الصرف. المنطقة والفرع إلزاميان، والأصل اختياري. التكلفة تُحسب تلقائيًا من اللوت المصروف.
         </p>
       </div>
 
@@ -194,7 +194,7 @@ export function IssueCostAllocationEditor({
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs">الموقع *</Label>
+          <Label className="text-xs">المنطقة *</Label>
           <Select
             disabled={!!row.ticketItemId}
             value={row.beneficiarySiteId || undefined}
@@ -204,7 +204,7 @@ export function IssueCostAllocationEditor({
               beneficiaryAssetId: "",
             })}
           >
-            <SelectTrigger><SelectValue placeholder="اختر الموقع" /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder="اختر المنطقة" /></SelectTrigger>
             <SelectContent>
               {activeSites.map((site: any) => (
                 <SelectItem key={site.id} value={String(site.id)}>{site.name}</SelectItem>
@@ -214,7 +214,7 @@ export function IssueCostAllocationEditor({
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs">القسم *</Label>
+          <Label className="text-xs">الفرع *</Label>
           <Select
             disabled={!siteId || !!row.ticketItemId}
             value={row.beneficiarySectionId || undefined}
@@ -223,7 +223,7 @@ export function IssueCostAllocationEditor({
               beneficiaryAssetId: "",
             })}
           >
-            <SelectTrigger><SelectValue placeholder={siteId ? "اختر القسم" : "اختر الموقع أولًا"} /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder={siteId ? "اختر الفرع" : "اختر المنطقة أولًا"} /></SelectTrigger>
             <SelectContent>
               {availableSections.map((section: any) => (
                 <SelectItem key={section.id} value={String(section.id)}>{section.name}</SelectItem>
@@ -241,7 +241,7 @@ export function IssueCostAllocationEditor({
               beneficiaryAssetId: asset === "__none__" ? "" : asset,
             })}
           >
-            <SelectTrigger><SelectValue placeholder={sectionId ? "بدون أصل" : "اختر القسم أولًا"} /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder={sectionId ? "بدون أصل" : "اختر الفرع أولًا"} /></SelectTrigger>
             <SelectContent>
               <SelectItem value="__none__">بدون أصل</SelectItem>
               {availableAssets.map((asset: any) => (

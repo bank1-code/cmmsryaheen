@@ -139,12 +139,12 @@ export function buildWarehouseIssueHtml(data: WarehouseIssuePrintData): string {
   </div>
 
   <div class="cost-target">
-    <div class="box"><div class="label">الموقع</div><div class="value">${escapeHtml(data.beneficiarySiteName || "—")}</div></div>
-    <div class="box"><div class="label">القسم</div><div class="value">${escapeHtml(data.beneficiarySectionName || "—")}</div></div>
+    <div class="box"><div class="label">المنطقة</div><div class="value">${escapeHtml(data.beneficiarySiteName || "—")}</div></div>
+    <div class="box"><div class="label">الفرع</div><div class="value">${escapeHtml(data.beneficiarySectionName || "—")}</div></div>
   </div>
 
   <table>
-    <thead><tr><th>#</th><th>المادة</th><th>الكمية</th><th>الوحدة</th><th>اللوت</th><th>المرجع</th><th>الموقع / القسم</th></tr></thead>
+    <thead><tr><th>#</th><th>المادة</th><th>الكمية</th><th>الوحدة</th><th>اللوت</th><th>المرجع</th><th>المنطقة / الفرع</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>
 

@@ -57,7 +57,7 @@ const executionMaterialRequest = protectedProcedure.input(z.object({
       }
       const ticketItems = await db.getTicketItems(ticket.id, tx);
       if (ticketItems.length !== 1) fail("بلاغ التنفيذ يجب أن يحتوي بندًا واحدًا");
-      if (!ticket.siteId || !ticket.sectionId || !ticket.maintenanceResponsibleManagerId) fail("الموقع والقسم ومسؤول تقنية المعلومات مطلوبة قبل طلب المواد");
+      if (!ticket.siteId || !ticket.sectionId || !ticket.maintenanceResponsibleManagerId) fail("المنطقة والفرع ومسؤول تقنية المعلومات مطلوبة قبل طلب المواد");
       const existingResult = await tx.execute(sql`SELECT id FROM ticket_material_executions WHERE ticketItemId=${ticketItems[0].id} LIMIT 1 FOR UPDATE`);
       if ((existingResult as any)?.[0]?.length) fail("يوجد طلب مواد محفوظ لهذا البلاغ بالفعل");
       const executorResult = await tx.execute(sql`SELECT id,role,isActive FROM users WHERE id=${ctx.user.id} FOR UPDATE`);

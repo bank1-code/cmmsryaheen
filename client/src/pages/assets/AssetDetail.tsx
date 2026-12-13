@@ -96,7 +96,7 @@ export default function AssetDetail() {
           </div>
           {asset.locationDetail && (
             <div className="flex gap-2">
-              <span className="font-semibold">الموقع:</span>
+              <span className="font-semibold">المنطقة:</span>
               <span>{asset.locationDetail}</span>
             </div>
           )}

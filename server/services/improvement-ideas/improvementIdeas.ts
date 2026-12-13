@@ -1,3 +1,4 @@
+import {branchWhere, currentBranches} from "../../_core/authz/branch-scope";
 // ============================================================
 // مركز التحسين والتطوير — وصول قاعدة البيانات
 // ملف منفصل عن db.ts (نفس نمط translationEngine.ts) لسهولة المراجعة والصيانة
@@ -53,6 +54,7 @@ type IdeaFilters = {
 
 function buildIdeaWhere(filters?: IdeaFilters) {
   const conditions: any[] = [];
+  if(currentBranches()) conditions.push(branchWhere("improvement_ideas"));
   if (filters?.status) conditions.push(eq(improvementIdeas.status, filters.status as any));
   if (filters?.priority) conditions.push(eq(improvementIdeas.priority, filters.priority as any));
   if (filters?.category) conditions.push(eq(improvementIdeas.category, filters.category as any));
@@ -119,7 +121,7 @@ export async function getGroupedClassifiedCounts(readyOnly = false) {
   const rows = await db
     .select({ groupCategory: improvementIdeas.groupCategory, cnt: count() })
     .from(improvementIdeas)
-    .where(and(eq(improvementIdeas.status, "classified"), readyOnly ? approvalReady : undefined))
+    .where(and(branchWhere("improvement_ideas"),eq(improvementIdeas.status, "classified"), readyOnly ? approvalReady : undefined))
     .groupBy(improvementIdeas.groupCategory);
 
   return rows
@@ -143,7 +145,7 @@ export async function getClassifiedIdeasByGroup(groupCategory: string, readyOnly
     .leftJoin(sections, eq(improvementIdeas.sectionId, sections.id))
     .leftJoin(assets, eq(improvementIdeas.assetId, assets.id))
     .leftJoin(studyAuthor, eq(improvementIdeas.costStudyById, studyAuthor.id))
-    .where(and(eq(improvementIdeas.status, "classified"), eq(improvementIdeas.groupCategory, groupCategory), readyOnly ? approvalReady : undefined))
+    .where(and(branchWhere("improvement_ideas"),eq(improvementIdeas.status, "classified"), eq(improvementIdeas.groupCategory, groupCategory), readyOnly ? approvalReady : undefined))
     .orderBy(PRIORITY_ORDER_SQL, desc(improvementIdeas.createdAt));
 
   return rows.map(r => ({ ...r.idea, submitterName: r.submitterName ?? null, siteName: r.siteName ?? null, sectionName: r.sectionName ?? null, assetName: r.assetName ?? null, costStudyAuthorName: r.costStudyAuthorName ?? null }));
@@ -217,7 +219,7 @@ export async function getImprovementIdeaById(id: number) {
     .leftJoin(sections, eq(improvementIdeas.sectionId, sections.id))
     .leftJoin(tickets, eq(improvementIdeas.linkedTicketId, tickets.id))
     .leftJoin(purchaseOrders, eq(improvementIdeas.linkedPurchaseOrderId, purchaseOrders.id))
-    .where(eq(improvementIdeas.id, id))
+    .where(and(branchWhere("improvement_ideas"),eq(improvementIdeas.id, id)))
     .limit(1);
 
   if (!rows.length) return null;

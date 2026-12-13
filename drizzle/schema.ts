@@ -2613,3 +2613,13 @@ export const systemUsageEvents = mysqlTable("system_usage_events", {
   index("usage_time_idx").on(table.occurredAt, table.id),
   index("usage_kind_time_idx").on(table.kind, table.occurredAt),
 ]);
+
+// Branches reuse sections. No implicit grants for existing users.
+export const userBranchAssignments = mysqlTable("user_branch_assignments", {
+  userId: int().notNull().references(() => users.id, { onDelete: "cascade" }),
+  branchId: int().notNull().references(() => sections.id, { onDelete: "cascade" }),
+  createdAt: timestamp({ mode: "string" }).defaultNow().notNull(),
+}, table => [
+  uniqueIndex("uq_user_branch").on(table.userId, table.branchId),
+  index("idx_assignment_branch").on(table.branchId),
+]);

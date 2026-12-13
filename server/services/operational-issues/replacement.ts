@@ -63,7 +63,7 @@ export async function loadOperationalReplacements(tx: any, lines: OperationalLin
   for (let offset = 0; offset < sectionIds.length; offset += 500) scopes.push(...await rows(tx, sql`SELECT s.id,s.siteId FROM sections s
     INNER JOIN sites t ON t.id=s.siteId WHERE s.id IN (${identifiers(sectionIds.slice(offset, offset + 500))})`));
   if (expectedContexts.some(context => !scopes.some(scope => Number(scope.id) === context.sectionId && Number(scope.siteId) === context.siteId)))
-    fail("موقع أو قسم الاحتياج الأصلي لم يعد متاحًا");
+    fail("منطقة أو فرع الاحتياج الأصلي لم يعد متاحًا");
   const plans = await loadReplacementFulfillments(tx, Array.from(new Set(links.map(link => Number(link.purchaseOrderItemId)))));
   for (const line of lines) {
     const link = links.find(link => Number(link.orderItemId) === Number(line.id));

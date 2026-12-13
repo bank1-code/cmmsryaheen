@@ -1,3 +1,4 @@
+import {branchWhere, currentBranches} from "../authz/branch-scope";
 // ============================================================
 // db/assets.ts — الأصول: السجل، RFID، الفحوص، الفئات، المؤشرات
 // (مُقسَّم من db.ts الأصلي حسب المجال الوظيفي)
@@ -54,6 +55,7 @@ export async function listAssets(filters?: { siteId?: number; sectionId?: number
   if (!db) return [];
   let query = db.select().from(assets);
   const conditions = [];
+  if(currentBranches()) conditions.push(branchWhere("assets"));
   if (filters?.siteId) conditions.push(eq(assets.siteId, filters.siteId));
   if (filters?.sectionId) conditions.push(eq(assets.sectionId, filters.sectionId));
   if (filters?.status) conditions.push(eq(assets.status, filters.status as any));
@@ -69,7 +71,7 @@ export async function listAssets(filters?: { siteId?: number; sectionId?: number
 export async function getAssetById(id: number) {
   const db = await getDb();
   if (!db) return null;
-  const rows = await db.select().from(assets).where(eq(assets.id, id)).limit(1);
+  const rows = await db.select().from(assets).where(and(branchWhere("assets"),eq(assets.id, id))).limit(1);
   return rows[0] ?? null;
 }
 
@@ -79,7 +81,7 @@ export async function createAsset(data: InsertAsset) {
   const result = await db.insert(assets).values(data);
   const id = (result as any)[0]?.insertId ?? null;
   if (!id) return { id };
-  const rows = await db.select().from(assets).where(eq(assets.id, id)).limit(1);
+  const rows = await db.select().from(assets).where(and(branchWhere("assets"),eq(assets.id, id))).limit(1);
   return rows[0] ?? { id };
 }
 
@@ -87,7 +89,7 @@ export async function updateAsset(id: number, data: Partial<InsertAsset>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.update(assets).set(data).where(eq(assets.id, id));
-  const rows = await db.select().from(assets).where(eq(assets.id, id)).limit(1);
+  const rows = await db.select().from(assets).where(and(branchWhere("assets"),eq(assets.id, id))).limit(1);
   return rows[0] ?? { success: true };
 }
 
@@ -112,7 +114,7 @@ export async function generateAssetNumber() {
 export async function getAssetByRfidTag(rfidTag: string) {
   const db = await getDb();
   if (!db) return null;
-  const rows = await db.select().from(assets).where(eq(assets.rfidTag, rfidTag)).limit(1);
+  const rows = await db.select().from(assets).where(and(branchWhere("assets"),eq(assets.rfidTag, rfidTag))).limit(1);
   return rows[0] ?? null;
 }
 
@@ -121,7 +123,7 @@ export async function updateAssetRfidTag(assetId: number, rfidTag: string | null
   if (!db) throw new Error("DB unavailable");
   if (rfidTag && rfidTag.trim()) {
     // Check if RFID tag already exists
-    const existing = await db.select().from(assets).where(eq(assets.rfidTag, rfidTag)).limit(1);
+    const existing = await db.select().from(assets).where(and(branchWhere("assets"),eq(assets.rfidTag, rfidTag))).limit(1);
     if (existing.length > 0 && existing[0].id !== assetId) {
       throw new Error("RFID tag already assigned to another asset");
     }
@@ -484,6 +486,7 @@ export async function getInspectionResultsByAsset(assetId: number) {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(inspectionResults).where(and(
+    currentBranches() ? sql`${inspectionResults.ticketId} IN (SELECT ti.id FROM tickets ti WHERE ${branchWhere("tickets","ti")})` : undefined,
     eq(inspectionResults.assetId, assetId),
     eq(inspectionResults.workflowStatus, "maintenance_inspection_result_approved" as any),
   ));
@@ -492,7 +495,8 @@ export async function getInspectionDashboardStats() {
   const db = await getDb();
   if (!db) return { totalInspections: 0, mostFrequentRootCause: "-", highestSeverity: "low", mostInspectedAsset: null };
   // 1. Total inspections
-  const approvedCondition = eq(inspectionResults.workflowStatus, "maintenance_inspection_result_approved" as any);
+  const approvedCondition = and(eq(inspectionResults.workflowStatus, "maintenance_inspection_result_approved" as any),
+    currentBranches() ? sql`${inspectionResults.ticketId} IN (SELECT ti.id FROM tickets ti WHERE ${branchWhere("tickets","ti")})` : undefined);
   const [totalRow] = await db.select({ total: count() }).from(inspectionResults).where(approvedCondition);
   const totalInspections = Number(totalRow?.total ?? 0);
   // 2. Most frequent rootCause

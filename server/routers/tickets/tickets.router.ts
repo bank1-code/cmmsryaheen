@@ -392,7 +392,7 @@ export const ticketsRouter = router({
     fromIdeaId: z.number().int().positive().optional(),
   })).mutation(async ({ input, ctx }) => {
     if (!input.siteId || !input.sectionId) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار الموقع والقسم" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار المنطقة والفرع" });
     }
     if (!input.beforePhotoUrl?.trim()) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى إضافة صورة واحدة على الأقل للبلاغ" });

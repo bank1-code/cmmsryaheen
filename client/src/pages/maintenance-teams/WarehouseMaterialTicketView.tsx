@@ -80,10 +80,10 @@ export function WarehouseMaterialTicketView({
         <CardContent className="space-y-5">
           <div className="grid gap-3 text-sm sm:grid-cols-2">
             <p>
-              {l("الموقع", "Site", "مقام")}: {ticket.siteName || "—"}
+              {l("المنطقة", "Region", "علاقہ")}: {ticket.siteName || "—"}
             </p>
             <p>
-              {l("القسم", "Section", "شعبہ")}: {ticket.sectionName || "—"}
+              {l("الفرع", "Branch", "شاخ")}: {ticket.sectionName || "—"}
             </p>
             <p>
               {l("المنفذ", "Executor", "ذمہ دار فرد")}: {ticket.teamName || "—"}

@@ -50,6 +50,16 @@ const roleScopeGuard = t.middleware(async opts => {
   if (!externalFollowupRpcAllowed(user, opts.type, opts.path)) throw new TRPCError({ code: "FORBIDDEN", message: "ليس لديك صلاحية لمتابعة الصيانة الخارجية" });
   if (!delegateManagerAssignmentRpcAllowed(user, opts.type, opts.path, opts.path === "purchaseOrders.delegateAssignmentOptions" && opts.type === "query" ? await opts.getRawInput() : undefined)) throw new TRPCError({ code: "FORBIDDEN", message: "تعيين الصنف لمندوب المشتريات فقط" });
   if (!externalDelegateRpcAllowed(user, opts.type, opts.path)) throw new TRPCError({ code: "FORBIDDEN", message: "الإجراء للمندوب المسند إليه الأصل فقط" });
+  if (user?.role === "purchase_manager") {
+    const {branchAccountPaths, assertBranchRpc, assertBranchCapability}=await import("./authz/branch-guard");
+    if (!branchAccountPaths.has(opts.path)) {
+      assertBranchCapability(opts.path);
+      const {loadBranches,withBranches}=await import("./authz/branch-scope");
+      const scope=await loadBranches(user.id);
+      await assertBranchRpc(scope,opts.path,await opts.getRawInput());
+      return withBranches(scope,()=>opts.next({ctx:{...opts.ctx,user}}));
+    }
+  }
   if (isDelegateRole(user?.role)) {
     assertDelegateDirectoryRpc(user, opts.path, await opts.getRawInput());
     return opts.next({ ctx: { ...opts.ctx, user: user! } });

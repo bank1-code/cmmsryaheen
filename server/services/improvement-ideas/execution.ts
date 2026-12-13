@@ -6,15 +6,15 @@ export interface ExecutionSql { execute(query: SQL): Promise<any> }
 async function rows(tx: ExecutionSql, query: SQL): Promise<any[]> { const result = await tx.execute(query); return result[0]; }
 const ids = (values: number[]) => sql.join(values.map(id => sql`${id}`), sql`, `);
 export async function validateIdeaLocation(tx: ExecutionSql, input: { siteId?: number | null; sectionId?: number | null; assetId?: number | null }) {
-  if (!input.siteId || !input.sectionId) throw new TRPCError({ code: "BAD_REQUEST", message: "الموقع والقسم مطلوبان" });
+  if (!input.siteId || !input.sectionId) throw new TRPCError({ code: "BAD_REQUEST", message: "المنطقة والفرع مطلوبان" });
   const [site] = await rows(tx, sql`SELECT id,isActive FROM sites WHERE id=${input.siteId}`);
   const [section] = await rows(tx, sql`SELECT id,siteId,isActive FROM sections WHERE id=${input.sectionId}`);
   if (!site || Number(site.isActive) !== 1 || !section || Number(section.isActive) !== 1 || Number(section.siteId) !== input.siteId)
-    throw new TRPCError({ code: "BAD_REQUEST", message: "الموقع أو القسم غير متاح أو القسم لا يتبع الموقع" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: "المنطقة أو الفرع غير متاح أو الفرع لا يتبع المنطقة" });
   if (input.assetId) {
     const [asset] = await rows(tx, sql`SELECT id,siteId,sectionId FROM assets WHERE id=${input.assetId}`);
     if (!asset || Number(asset.sectionId) !== input.sectionId || asset.siteId && Number(asset.siteId) !== input.siteId)
-      throw new TRPCError({ code: "BAD_REQUEST", message: "الأصل لا يتبع الموقع والقسم المختارين" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "الأصل لا يتبع المنطقة والفرع المختارين" });
   }
 }
 export async function prepareIdeaExecution(tx: ExecutionSql, id: number, actor: { id: number; role: string }, input: { siteId?: number | null; sectionId?: number | null; assetId?: number | null }, kind?: "ticket") {
@@ -26,12 +26,12 @@ export async function prepareIdeaExecution(tx: ExecutionSql, id: number, actor: 
   if (addingExecution) {
     const [order] = await rows(tx, sql`SELECT id,siteId,sectionId,assetId,status FROM purchase_orders WHERE id=${idea.linkedPurchaseOrderId} FOR UPDATE`);
     if (!order || ["draft", "rejected", "cancelled"].includes(order.status) || Number(order.siteId) !== Number(idea.siteId) || Number(order.sectionId) !== Number(idea.sectionId) || Number(order.assetId || 0) !== Number(idea.assetId || 0))
-      throw new TRPCError({ code: "CONFLICT", message: "طلب شراء الفكرة غير متاح للتنفيذ أو لا يطابق موقعها وقسمها وأصلها" });
+      throw new TRPCError({ code: "CONFLICT", message: "طلب شراء الفكرة غير متاح للتنفيذ أو لا يطابق منطقتها وفرعها وأصلها" });
   }
   if (idea.costStudyRequired && (!(Number(idea.executionTrackingVersion) === 1 ? hasCompleteCostStudy(idea) : idea.costStudiedAt) || !idea.implementationOwner?.trim() || !idea.implementationDueDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "استكمل دراسة التكلفة وخطة التنفيذ أولًا" });
   if (Number(idea.executionTrackingVersion) === 1) {
     if (Number(idea.siteId) !== input.siteId || Number(idea.sectionId) !== input.sectionId || Number(idea.assetId || 0) !== Number(input.assetId || 0))
-      throw new TRPCError({ code: "BAD_REQUEST", message: "موقع مستند التنفيذ وقسمه وأصله يجب أن تطابق الفكرة" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "منطقة مستند التنفيذ وفرعه وأصله يجب أن تطابق الفكرة" });
     await validateIdeaLocation(tx, input);
   }
   return idea;
@@ -50,7 +50,7 @@ export async function linkCreatedExecution(tx: ExecutionSql, idea: any, kind: "t
 export async function validateDirectIdeaPurchaseContext(tx: ExecutionSql, documentId: number, input: { siteId?: number | null; sectionId?: number | null; assetId?: number | null }) {
   const linked = await rows(tx, sql`SELECT siteId,sectionId,assetId FROM improvement_ideas WHERE linkedPurchaseOrderId=${documentId} AND executionTrackingVersion=1`);
   for (const idea of linked) if (Number(idea.siteId) !== input.siteId || Number(idea.sectionId) !== input.sectionId || Number(idea.assetId || 0) !== Number(input.assetId || 0))
-    throw new TRPCError({ code: "BAD_REQUEST", message: "موقع مستند التنفيذ وقسمه وأصله يجب أن تطابق الفكرة" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: "منطقة مستند التنفيذ وفرعه وأصله يجب أن تطابق الفكرة" });
 }
 export async function assertNotTrackedIdeaSource(tx: ExecutionSql, kind: "ticket" | "purchase", documentId: number) {
   const field = kind === "ticket" ? sql`linkedTicketId` : sql`linkedPurchaseOrderId`;

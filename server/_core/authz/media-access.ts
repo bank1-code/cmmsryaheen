@@ -236,6 +236,25 @@ export async function assertMediaAccess(user: MediaActor | null | undefined, raw
   if (key.startsWith("cmms/backups/")) throw denied();
   if (user.role === "observer") return key;
   const references = await port.references(key);
+  if(user.role==="purchase_manager" && port===mediaAccessPort) {
+    const {loadBranches,requireRecords}=await import("./branch-scope");
+    const grants=await loadBranches(user.id);
+    if(!grants.branches.length) throw denied();
+    const groups = new Map<import("./branch-scope").Resource,number[]>();
+    for(const ref of references) {
+      const kind=ref.kind==="attachment" ? ref.entityType : ref.kind;
+      const table=kind==="ticket" || kind==="external" ? "tickets"
+        : kind==="po" || kind==="purchase_order" ? "purchase_orders"
+        : kind==="reference" || kind==="asset" ? "assets"
+        : kind==="delivery" ? "delivery_documents"
+        : kind==="improvement_idea" ? "improvement_ideas" : null;
+      if(!table) throw denied();
+      const ids=groups.get(table) ?? [];
+      ids.push(Number(ref.parentId));
+      groups.set(table,ids);
+    }
+    for(const [table,ids] of Array.from(groups)) await requireRecords(table,ids,grants);
+  }
   // Saved rejection evidence retains its original receipt/PO boundary even if
   // someone later grafts the same key onto an otherwise readable image record.
   const rejectionReferences = references.filter(ref => ref.kind === "attachment" && ref.entityType === specificationRejectionAttachmentType);

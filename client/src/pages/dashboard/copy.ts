@@ -1,6 +1,6 @@
 const ar = {
   followup: "متابعة الأعمال", month: "الشهر الحالي", year: "السنة الحالية", allTime: "كل الفترات", custom: "فترة مخصصة",
-  period: "الفترة", from: "من", to: "إلى", site: "الموقع", department: "الجهة", all: "الكل",
+  period: "الفترة", from: "من", to: "إلى", site: "المنطقة", department: "الجهة", all: "الكل",
   general: "الصيانة", construction: "الإنشاءات", it: "تقنية المعلومات", unclassified: "غير مصنف",
   refresh: "تحديث", refreshing: "جاري التحديث…", reset: "مسح الفلاتر", monitor: "عرض المراقبة", exitMonitor: "إغلاق عرض المراقبة",
   new_reports: "البلاغات الرئيسية الجديدة", open_execution: "تذاكر التنفيذ المفتوحة", completed_execution: "تذاكر صيانة مغلقة",
@@ -34,7 +34,7 @@ const ar = {
 type Copy = Record<keyof typeof ar, string>;
 const en: Copy = {
   followup: "Work follow-up", month: "Current month", year: "Current year", allTime: "All periods", custom: "Custom period",
-  period: "Period", from: "From", to: "To", site: "Site", department: "Department", all: "All",
+  period: "Period", from: "From", to: "To", site: "Region", department: "Department", all: "All",
   general: "Maintenance", construction: "Construction", it: "IT", unclassified: "Unclassified",
   refresh: "Refresh", refreshing: "Refreshing…", reset: "Clear filters", monitor: "Monitor view", exitMonitor: "Close monitor view",
   new_reports: "New main reports", open_execution: "Open execution tickets", completed_execution: "Completed in period",
@@ -67,7 +67,7 @@ const en: Copy = {
 };
 const ur: Copy = {
   followup: "کام کی نگرانی", month: "موجودہ مہینہ", year: "موجودہ سال", allTime: "تمام ادوار", custom: "مخصوص مدت",
-  period: "مدت", from: "سے", to: "تک", site: "مقام", department: "شعبہ", all: "سب",
+  period: "مدت", from: "سے", to: "تک", site: "علاقہ", department: "شاخ", all: "سب",
   general: "دیکھ بھال", construction: "تعمیرات", it: "آئی ٹی", unclassified: "غیر درجہ بند",
   refresh: "تازہ کریں", refreshing: "تازہ ہو رہا ہے…", reset: "فلٹر صاف کریں", monitor: "نگرانی منظر", exitMonitor: "نگرانی منظر بند کریں",
   new_reports: "نئے مرکزی بلاغات", open_execution: "کھلے عملی ٹکٹس", completed_execution: "مدت میں مکمل کام",
@@ -79,22 +79,22 @@ const ur: Copy = {
   work_blocked: "ذمہ دار کی منتظر رکاوٹ", work_external: "بیرونی دیکھ بھال", work_review: "نتیجے کے جائزے کا انتظار",
   periodHint: "نئے بلاغات، تکمیل اور وصولی منتخب مدت کے مطابق ہیں۔ کھلا اور منتظر کام سابقہ نامکمل کام بھی شامل کرتا ہے۔ بندش کو درخواست کنندہ کی تصدیق سے پہلے مکمل سمجھا جاتا ہے۔",
   countHint: "مرکزی بلاغ ایک بار گنا جاتا ہے۔ عملی گنتی صرف ذیلی اور مستقل عملی ٹکٹس کی ہے۔ تنظیمی مرکزی بلاغ الگ دکھایا جاتا ہے۔",
-  ageHint: "48 گھنٹے عملی کام کی عمر کی نگرانی کا معیار ہے۔ مدیر کے شعبے کا وقت درج شدہ مرحلے سے شمار ہوتا ہے، دوسرے شعبوں کے انتظار سے الگ۔",
+  ageHint: "48 گھنٹے عملی کام کی عمر کی نگرانی کا معیار ہے۔ مدیر کے شاخیں کا وقت درج شدہ مرحلے سے شمار ہوتا ہے، دوسرے شعبوں کے انتظار سے الگ۔",
   costHint: "منتخب مدت میں موصولہ خریداری اشیاء کی مالیت، صرف درج شدہ حقیقی لاگت سے۔ غیر درج شدہ لاگت الگ ظاہر ہوتی ہے۔",
   missingCosts: "اشیاء کی حقیقی لاگت غائب یا غلط ہے", knownValue: "دستیاب درج شدہ مالیت", incomplete: "نامکمل معلومات",
   missingClosedDates: "مکمل ٹکٹس کی بندش کی تاریخ غائب؛ مدت کی تکمیل میں شامل نہیں", missingReceiptDates: "موصولہ اشیاء کی وصولی کی تاریخ غائب؛ کوئی مدت فرض نہیں کی جاتی",
   managerTitle: "مدیران اور شعبوں کی نگرانی", manager: "مدیر / ذمہ دار", open: "کھلے", completed: "مدت میں مکمل",
-  waitingElsewhere: "دوسرے شعبوں کا انتظار", agedInside: "شعبے کے اندر 48 گھنٹے سے زیادہ", unknownWait: "نامعلوم مدت یا مشترکہ ذمہ داری",
+  waitingElsewhere: "دوسرے شعبوں کا انتظار", agedInside: "شاخیں کے اندر 48 گھنٹے سے زیادہ", unknownWait: "نامعلوم مدت یا مشترکہ ذمہ داری",
   managerHint: "صرف عملی کام۔ مشترکہ ٹکٹ کئی مدیران کے تحت آ سکتا ہے؛ جدول کا مجموعہ کل عملی گنتی نہیں۔ مشترکہ ذمہ داری کی تاخیر خودکار طور پر ایک مدیر کو منسوب نہیں ہوتی۔",
   noData: "کوئی متعلقہ ریکارڈ نہیں", loading: "معلومات لوڈ ہو رہی ہیں…", loadError: "نگرانی کی معلومات لوڈ نہیں ہو سکیں؛ اعداد دستیاب نہیں",
   dateError: "درست آغاز اور اختتام کی تاریخ منتخب کریں", lastUpdated: "آخری تازہ کاری", details: "تفصیلات", close: "بند کریں", previous: "پچھلا", next: "اگلا",
-  number: "دستاویز نمبر", title: "تفصیل", status: "حالت", owner: "موجودہ کارروائی کا شعبہ", person: "درج شدہ عمل کنندہ / ٹیم",
+  number: "دستاویز نمبر", title: "تفصیل", status: "حالت", owner: "موجودہ کارروائی کا شاخ", person: "درج شدہ عمل کنندہ / ٹیم",
   waitSince: "درج شدہ مرحلے کا آغاز", waitHours: "مرحلے کے گھنٹے", ageHours: "عملی کام کے گھنٹے", date: "ریکارڈ کی تاریخ", amount: "حقیقی مالیت",
   quantity: "مقدار", notRecorded: "درج نہیں", unassigned: "ذمہ دار متعین نہیں", source: "ماخذ", ticket: "ٹکٹ", purchase: "خریداری درخواست", item: "صنف",
   materialAlert: "نگرانی درکار کام", followupHint: "انتظار کی وجہ اور موجودہ ذمہ دار دیکھیں؛ مالک سے فیصلہ مطلوب نہیں۔",
   noFollowup: "48 گھنٹے سے پرانا کھلا عملی ٹکٹ نہیں", openDocument: "دستاویز کھولیں", parent: "مرکزی", childProgress: "ذیلی تکمیل",
-  maintenance: "عملی / جائزہ شعبہ", warehouse: "مستودع", purchaseOwner: "خریداری / مندوب", accounting: "حسابات", management: "انتظامی منظوری",
-  external: "بیرونی دیکھ بھال", mixed: "متعدد شعبے", finished: "مکمل", unknown: "نامعلوم شعبہ", readOnly: "صرف مشاہدہ",
+  maintenance: "عملی / جائزہ شاخ", warehouse: "مستودع", purchaseOwner: "خریداری / مندوب", accounting: "حسابات", management: "انتظامی منظوری",
+  external: "بیرونی دیکھ بھال", mixed: "متعدد شاخیں", finished: "مکمل", unknown: "نامعلوم شاخ", readOnly: "صرف مشاہدہ",
   gate: "گیٹ سکیورٹی",
   scrollColumns: "چھوٹی اسکرین پر تمام کالم دیکھنے کے لیے جدول کو افقی طور پر اسکرول کریں۔",
 };

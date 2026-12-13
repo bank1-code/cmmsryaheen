@@ -137,8 +137,8 @@ export default function SectionReport() {
           ) : sections.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Building2 className="w-12 h-12 mx-auto mb-3 opacity-30" />
-              <p>لا توجد أقسام مسجّلة</p>
-              <p className="text-xs mt-1">أضف أقساماً من صفحة "الأقسام" أولاً</p>
+              <p>لا توجد فروع مسجّلة</p>
+              <p className="text-xs mt-1">أضف فروعًا من صفحة "الفروع" أولاً</p>
             </div>
           ) : (
             <div className="space-y-4">

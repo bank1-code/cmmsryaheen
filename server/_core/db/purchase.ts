@@ -1,3 +1,4 @@
+import {branchWhere, currentBranches} from "../authz/branch-scope";
 import { readScopeChunks } from "../authz/read-batch";
 import { APP_ROLE, isDelegateRole } from "../../../shared/roles";
 import { directoryRoleCodes } from "../../../shared/role-consolidation";
@@ -390,6 +391,7 @@ export async function getPurchaseOrders(filters?: {
   const db = await getDb();
   if (!db) return [];
   const conditions: any[] = [];
+  if(currentBranches()) conditions.push(branchWhere("purchase_orders"));
 
   // ✅ فلترة "الطلبات التي تحتوي صنفًا واحدًا على الأقل بحالة معيّنة" — لحالتين
   // موجودتين فقط على مستوى الصنف (purchase_order_items.status) وليس على مستوى
@@ -611,7 +613,7 @@ export async function getPurchaseOrderById(id: number, tx?: any) {
     .leftJoin(reviewer, eq(purchaseOrders.reviewedById, reviewer.id))
     .leftJoin(accountingApprover, eq(purchaseOrders.accountingApprovedById, accountingApprover.id))
     .leftJoin(managementApprover, eq(purchaseOrders.managementApprovedById, managementApprover.id))
-    .where(eq(purchaseOrders.id, id))
+    .where(and(branchWhere("purchase_orders"),eq(purchaseOrders.id, id)))
     .limit(1);
   return result[0] || null;
 }
@@ -760,6 +762,7 @@ export async function getPOItemsRequestedBy(requestedById: number) {
     .innerJoin(purchaseOrders, eq(purchaseOrderItems.purchaseOrderId, purchaseOrders.id))
     .leftJoin(delegateUser, eq(purchaseOrderItems.delegateId, delegateUser.id))
     .where(and(
+      branchWhere("purchase_orders"),
       eq(purchaseOrders.requestedById, requestedById),
       ne(purchaseOrders.status, "draft" as any),
     ))

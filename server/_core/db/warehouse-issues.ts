@@ -1,3 +1,4 @@
+import {branchWhere} from "../authz/branch-scope";
 // ============================================================
 // db/warehouse-issues.ts — سند الصرف المخزني التجميعي (WIS)
 //
@@ -262,7 +263,7 @@ async function getWarehouseIssueCostTargetsForBatchIds(database: any, batchIds: 
 export async function getWarehouseIssueBatches() {
   const db = await getDb();
   if (!db) return [];
-  const headers = await db.select().from(warehouseIssueBatches)
+  const headers = await db.select().from(warehouseIssueBatches).where(branchWhere("warehouse_issue_batches"))
     .orderBy(desc(warehouseIssueBatches.createdAt), desc(warehouseIssueBatches.id));
   if ((headers as any[]).length === 0) return [];
 

@@ -157,14 +157,14 @@ function LegacyCostReport() {
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${groupBy === "site" ? "bg-white dark:bg-gray-700 text-indigo-600 dark:text-indigo-400 shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700"}`}
             >
               <Building2 className="w-3.5 h-3.5" />
-              حسب الموقع
+              حسب المنطقة
             </button>
             <button
               onClick={() => setGroupBy("section")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${groupBy === "section" ? "bg-white dark:bg-gray-700 text-indigo-600 dark:text-indigo-400 shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700"}`}
             >
               <Layers className="w-3.5 h-3.5" />
-              حسب القسم
+              حسب الفرع
             </button>
           </div>
 
@@ -278,7 +278,7 @@ function LegacyCostReport() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
             <div className="lg:col-span-2 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 shadow-sm">
               <h2 className="text-base font-semibold text-gray-800 dark:text-gray-100 mb-4">
-                توزيع التكاليف {groupBy === "site" ? t.costReport.bySite || "حسب الموقع" : t.costReport.bySection || "حسب القسم"}
+                توزيع التكاليف {groupBy === "site" ? t.costReport.bySite || "حسب المنطقة" : t.costReport.bySection || "حسب الفرع"}
               </h2>
               {!hasData ? (
                 <div className="flex flex-col items-center justify-center h-48 text-gray-400">
@@ -383,7 +383,7 @@ function LegacyCostReport() {
           <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
             <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
               <h2 className="text-base font-semibold text-gray-800 dark:text-gray-100">
-                التفاصيل {groupBy === "site" ? t.costReport.bySite || "حسب الموقع" : t.costReport.bySection || "حسب القسم"}
+                التفاصيل {groupBy === "site" ? t.costReport.bySite || "حسب المنطقة" : t.costReport.bySection || "حسب الفرع"}
               </h2>
               <div className="flex items-center gap-3 text-xs text-gray-400">
                 <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-indigo-400 inline-block" />{t.costReport.maintenanceLabel || "صيانة"}</span>
@@ -402,10 +402,10 @@ function LegacyCostReport() {
                     <tr className="bg-gray-50 dark:bg-gray-800/50">
                       <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400">#</th>
                       <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400">
-                        {groupBy === "site" ? (t.common.site || "الموقع") : (t.common.section || "القسم")}
+                        {groupBy === "site" ? (t.common.site || "المنطقة") : (t.common.section || "الفرع")}
                       </th>
                       {groupBy === "section" && (
-                        <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400">{t.common.site || "الموقع"}</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400">{t.common.site || "المنطقة"}</th>
                       )}
                       <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400">{t.costReport.maintenanceCosts}</th>
                       <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400">{t.costReport.purchaseCosts}</th>

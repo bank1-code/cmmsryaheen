@@ -1,3 +1,4 @@
+import {branchWhere} from "../authz/branch-scope";
 // ============================================================
 // db/warehouse-returns.ts — إرجاعات المستودع
 // (مُقسَّم من db.ts الأصلي حسب المجال الوظيفي)
@@ -1158,7 +1159,7 @@ export async function getReturnDocuments() {
     .leftJoin(warehouseReturns, eq(returnDocuments.returnId, warehouseReturns.id))
     .leftJoin(inventoryLots, eq(warehouseReturns.lotId, inventoryLots.id))
     .leftJoin(deliveryDocuments, eq(warehouseReturns.sourceDeliveryDocumentId, deliveryDocuments.id))
-    .orderBy(desc(returnDocuments.createdAt));
+    .where(branchWhere("return_documents")).orderBy(desc(returnDocuments.createdAt));
 
   return rows.map((row: any) => ({
     ...row.document,
@@ -1214,10 +1215,10 @@ async function normalizeIssueCostAllocations(params: {
   const deliveryQuantity = normalizeInventoryQuantity(params.deliveryQuantity);
 
   if (!Number.isInteger(siteId) || siteId <= 0) {
-    throw new Error("الموقع المستفيد مطلوب");
+    throw new Error("المنطقة المستفيدة مطلوبة");
   }
   if (!Number.isInteger(sectionId) || sectionId <= 0) {
-    throw new Error("القسم المستفيد مطلوب");
+    throw new Error("الفرع المستفيد مطلوب");
   }
   if (assetId != null && (!Number.isInteger(assetId) || assetId <= 0)) {
     throw new Error("الأصل المستفيد غير صالح");
@@ -1238,20 +1239,20 @@ async function normalizeIssueCostAllocations(params: {
   ]);
 
   const site = (siteRows as any[])[0];
-  if (!site) throw new Error("الموقع المستفيد غير موجود");
-  if (Number(site.isActive ?? 1) === 0) throw new Error("الموقع المستفيد غير نشط");
+  if (!site) throw new Error("المنطقة المستفيدة غير موجودة");
+  if (Number(site.isActive ?? 1) === 0) throw new Error("المنطقة المستفيدة غير نشطة");
 
   const section = (sectionRows as any[])[0];
-  if (!section) throw new Error("القسم المستفيد غير موجود");
-  if (Number(section.isActive ?? 1) === 0) throw new Error("القسم المستفيد غير نشط");
-  if (Number(section.siteId) !== siteId) throw new Error("القسم المستفيد لا يتبع الموقع المحدد");
+  if (!section) throw new Error("الفرع المستفيد غير موجود");
+  if (Number(section.isActive ?? 1) === 0) throw new Error("الفرع المستفيد غير نشط");
+  if (Number(section.siteId) !== siteId) throw new Error("الفرع المستفيد لا يتبع المنطقة المحددة");
 
   if (assetId != null) {
     const asset = (assetRows as any[])[0];
     if (!asset) throw new Error("الأصل المستفيد غير موجود");
     if (asset.status === "disposed") throw new Error("لا يمكن تحميل تكلفة الصرف على أصل مستبعد");
-    if (Number(asset.siteId) !== siteId) throw new Error("الأصل المستفيد لا يتبع الموقع المحدد");
-    if (Number(asset.sectionId) !== sectionId) throw new Error("الأصل المستفيد لا يتبع القسم المحدد");
+    if (Number(asset.siteId) !== siteId) throw new Error("الأصل المستفيد لا يتبع المنطقة المحددة");
+    if (Number(asset.sectionId) !== sectionId) throw new Error("الأصل المستفيد لا يتبع الفرع المحدد");
   }
 
   return [{
@@ -1673,7 +1674,7 @@ export async function incrementDeliveryDocPrintCount(id: number) {
 export async function getDeliveryDocuments() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(deliveryDocuments).orderBy(desc(deliveryDocuments.createdAt));
+  return db.select().from(deliveryDocuments).where(branchWhere("delivery_documents")).orderBy(desc(deliveryDocuments.createdAt));
 }
 
 export async function getDeliveryDocumentById(id: number) {

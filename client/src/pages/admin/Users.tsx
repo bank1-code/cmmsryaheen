@@ -42,6 +42,32 @@ const ROLE_COLORS: Record<string, string> = {
   food_warehouse_assistant: "bg-lime-100 text-lime-700",
 };
 
+function BranchPicker({value,onChange}:{value:number[];onChange:(ids:number[])=>void}) {
+  const [search,setSearch] = useState("");
+  const branches = trpc.sections.list.useQuery(undefined);
+  const regions = trpc.sites.list.useQuery();
+  const names = new Map(regions.data?.filter(r=>Number(r.isActive)===1).map(r=>[r.id,r.name] as const));
+  const options = (branches.data ?? []).filter(b=>Number(b.isActive)===1 && names.has(b.siteId));
+  const visible = options.filter(b => (b.name+" "+names.get(b.siteId)).includes(search.trim()));
+  const inactive = value.filter(id=>!options.some(b=>b.id===id));
+  return <fieldset className="space-y-2 rounded-lg border p-3">
+    <legend className="px-1 text-sm font-semibold">الفروع المسموح بإدارتها ({value.length})</legend>
+    <Input aria-label="بحث عن فرع أو منطقة" placeholder="ابحث باسم الفرع أو المنطقة" value={search} onChange={e=>setSearch(e.target.value)}/>
+    <div className="max-h-44 overflow-y-auto">
+      {branches.isError || regions.isError ? <p role="alert">تعذر تحميل الفروع</p> :
+       branches.isLoading || regions.isLoading ? "جارٍ تحميل الفروع…" : <>
+       {visible.map(b=><label key={b.id} className="flex items-center gap-2 cursor-pointer p-2 hover:bg-muted rounded text-sm">
+         <input type="checkbox" checked={value.includes(b.id)} onChange={e=>onChange(e.target.checked?[...value,b.id]:value.filter(id=>id!==b.id))}/>
+         <span>{b.name}</span><span className="ms-auto text-xs text-muted-foreground">{String(names.get(b.siteId))}</span>
+       </label>)}
+       {!visible.length && <p className="text-sm">لا توجد فروع مطابقة</p>}
+       {inactive.length>0 && <Button type="button" variant="outline" onClick={()=>onChange(value.filter(id=>!inactive.includes(id)))}>إزالة الفروع غير النشطة ({inactive.length})</Button>}
+       </>}
+    </div>
+    {!value.length && <p className="text-xs text-amber-700">بدون فروع لن يتمكن المدير من الوصول إلى بيانات الفروع.</p>}
+  </fieldset>;
+}
+
 const EMPTY_CREATE = {
   username: "",
   password: "",
@@ -49,6 +75,7 @@ const EMPTY_CREATE = {
   role: "technician",
   email: "",
   phone: "",
+  branchIds: [] as number[],
   department: "",
 };
 
@@ -165,7 +192,7 @@ export default function UsersPage() {
   // Edit dialog
   const [editOpen, setEditOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<any>(null);
-  const [editForm, setEditForm] = useState({ name: "", email: "", role: "", phone: "", department: "" });
+  const [editForm, setEditForm] = useState({ name: "", email: "", role: "", phone: "", department: "", branchIds: [] as number[] });
 
   // Reset password dialog
   const [resetOpen, setResetOpen] = useState(false);
@@ -184,7 +211,7 @@ export default function UsersPage() {
 
   const openEdit = (u: any) => {
     setSelectedUser(u);
-    setEditForm({ name: u.sourceName || u.name || "", email: u.email || "", role: u.role, phone: u.phone || "", department: u.department || "" });
+    setEditForm({ name: u.sourceName || u.name || "", email: u.email || "", role: u.role, phone: u.phone || "", department: u.department || "", branchIds: u.branchIds ?? [] });
     setEditOpen(true);
   };
 
@@ -322,6 +349,7 @@ export default function UsersPage() {
                       <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                         {u.email && <p className="text-xs text-muted-foreground truncate">{u.email}</p>}
                         {u.phone && <p className="text-xs text-muted-foreground">{u.phone}</p>}
+                        {canManage && u.role === "purchase_manager" && <p className="text-xs">{u.branchIds?.length ? "عدد الفروع المعيّنة "+u.branchIds.length : "لم تُحدّد الفروع"}</p>}
                         {u.department && <p className="text-xs text-muted-foreground">• {u.department}</p>}
                       </div>
                     </div>
@@ -451,7 +479,7 @@ export default function UsersPage() {
 
       {/* ====== Create User Dialog ====== */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-[500px]" dir="rtl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[520px]" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <UserPlus className="w-5 h-5" />
@@ -513,6 +541,7 @@ export default function UsersPage() {
                 </SelectContent>
               </Select>
             </div>
+            {createForm.role === "purchase_manager" && <BranchPicker value={createForm.branchIds} onChange={branchIds=>setCreateForm(f=>({...f,branchIds}))}/>}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>رقم الهاتف</Label>
@@ -552,6 +581,7 @@ export default function UsersPage() {
                 password: createForm.password,
                 name: createForm.name,
                 role: createForm.role,
+                branchIds: createForm.role === "purchase_manager" ? createForm.branchIds : [],
                 email: createForm.email || undefined,
                 phone: createForm.phone || undefined,
                 department: createForm.department || undefined,
@@ -566,7 +596,7 @@ export default function UsersPage() {
 
       {/* ====== Edit User Dialog ====== */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="sm:max-w-[450px]" dir="rtl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[520px]" dir="rtl">
           <DialogHeader>
             <DialogTitle>{t.common.edit} — {selectedUser?.name || selectedUser?.username}</DialogTitle>
           </DialogHeader>
@@ -587,6 +617,7 @@ export default function UsersPage() {
               </Select>
               {isRetiredConstructionRole(editForm.role) && <p role="alert" className="text-sm text-destructive">{CONSTRUCTION_ROLE_RETIRED_MESSAGE}</p>}
             </div>
+            {editForm.role === "purchase_manager" && <BranchPicker value={editForm.branchIds} onChange={branchIds=>setEditForm(f=>({...f,branchIds}))}/>}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>{t.users.phone}</Label>

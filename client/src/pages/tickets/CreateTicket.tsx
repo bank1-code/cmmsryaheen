@@ -88,6 +88,11 @@ export default function CreateTicket({ onCreated, onCancel, onSavingChange }: { 
     undefined,
     { enabled: !!user && !restrictedTechnician }
   );
+  useEffect(() => {
+    if (user?.role !== "purchase_manager" || directorySections?.length !== 1) return;
+    const branch = directorySections[0];
+    setForm(f=>f.sectionId ? f : {...f, siteId:String(branch.siteId),sectionId:String(branch.id)});
+  }, [directorySections, user?.role]);
   const sites = directorySites;
   const sections = directorySections?.filter(section => Number(section.siteId) === Number(form.siteId));
   const assets = form.sectionId ? directoryAssets?.filter(asset => Number(asset.sectionId) === Number(form.sectionId)) : [];

@@ -108,7 +108,7 @@ export default function AssetHistory() {
               <Badge className={STATUS_COLORS[asset.status] || ""}>{asset.status}</Badge>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">{tr.common?.location || "الموقع"}</p>
+              <p className="text-xs text-muted-foreground">{tr.common?.location || "المنطقة"}</p>
               <p className="font-semibold text-sm">{asset.locationDetail || "-"}</p>
             </div>
             <div>

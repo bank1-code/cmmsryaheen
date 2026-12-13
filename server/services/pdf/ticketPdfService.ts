@@ -365,7 +365,7 @@ function renderTaskPdf(ctx: Awaited<ReturnType<typeof loadTicketContext>>): stri
     <div class="header"><div><h1>${L("نموذج مهمة صيانة")}</h1><div>${L("وثيقة عمل ميدانية بعد تصنيف البلاغ")}</div></div><div class="num">${escapeHtml(ticket.ticketNumber)}</div></div>
     <div class="badges"><span class="badge">${escapeHtml(localizedLabel(language, STATUS_LABELS, ticket.status))}</span><span class="badge">${L("الأولوية")}: ${escapeHtml(localizedLabel(language, PRIORITY_LABELS, ticket.priority))}</span><span class="badge">${L("التصنيف")}: ${escapeHtml(localizedLabel(language, CATEGORY_LABELS, ticket.category))}</span></div>
     <section><h2>${L("بيانات المهمة")}</h2><div class="grid">
-      ${infoRow(L("العنوان"), ticket.title)}${infoRow(L("الموقع"), site?.name || ticket.locationDetail)}${infoRow(L("القسم"), section?.name)}${infoRow(L("مقدم البلاغ"), userName(ticket.reportedById))}
+      ${infoRow(L("العنوان"), ticket.title)}${infoRow(L("المنطقة"), site?.name || ticket.locationDetail)}${infoRow(L("الفرع"), section?.name)}${infoRow(L("مقدم البلاغ"), userName(ticket.reportedById))}
       ${infoRow(L("الجهة المسؤولة"), localizedLabel(language, DEPARTMENT_LABELS, ticket.maintenanceResponsibleDepartment))}${infoRow(L("مدير الجهة"), userName(ticket.maintenanceResponsibleManagerId))}${infoRow(L("الفني المسند"), assignedName)}${infoRow(L("تاريخ الإسناد"), date(ticket.assignedAt, true))}
     </div></section>
     <section><h2>${L("وصف البلاغ")}</h2><div class="description"><strong>${escapeHtml(ticket.title)}</strong><br/>${escapeHtml(ticket.description || L("لا يوجد وصف إضافي"))}</div></section>
@@ -468,7 +468,7 @@ function renderArchivePdf(ctx: Awaited<ReturnType<typeof loadTicketContext>>): s
     <div class="summary"><div><b>${L("الحالة النهائية")}</b><span>${escapeHtml(localizedLabel(language, STATUS_LABELS, ticket.status))}</span></div><div><b>${L("الأولوية")}</b><span>${escapeHtml(localizedLabel(language, PRIORITY_LABELS, ticket.priority))}</span></div><div><b>${L("تاريخ الإنشاء")}</b><span>${date(ticket.createdAt)}</span></div><div><b>${L("تاريخ الإغلاق")}</b><span>${date(ticket.closedAt)}</span></div></div>
 
     <section><h2>1. ${L("بيانات البلاغ الأساسية")}</h2><div class="two-col">
-      ${infoRow(L("العنوان"), ticket.title)}${infoRow(L("التصنيف الفني"), localizedLabel(language, CATEGORY_LABELS, ticket.category))}${infoRow(L("الموقع"), site?.name || ticket.locationDetail)}${infoRow(L("القسم"), section?.name)}${infoRow(L("مقدم البلاغ"), userName(ticket.reportedById))}${infoRow(L("نوع البلاغ"), ticket.ticketType)}${infoRow(L("اللغة الأصلية"), ticket.originalLanguage)}${infoRow(L("رقم الأصل"), ticket.assetId)}
+      ${infoRow(L("العنوان"), ticket.title)}${infoRow(L("التصنيف الفني"), localizedLabel(language, CATEGORY_LABELS, ticket.category))}${infoRow(L("المنطقة"), site?.name || ticket.locationDetail)}${infoRow(L("الفرع"), section?.name)}${infoRow(L("مقدم البلاغ"), userName(ticket.reportedById))}${infoRow(L("نوع البلاغ"), ticket.ticketType)}${infoRow(L("اللغة الأصلية"), ticket.originalLanguage)}${infoRow(L("رقم الأصل"), ticket.assetId)}
     </div><div class="text-block"><b>${L("الوصف")}:</b> ${escapeHtml(ticket.description || L("لا يوجد وصف"))}</div></section>
 
     <section><h2>2. ${L("الفرز والتوجيه والمسؤوليات")}</h2><div class="two-col">

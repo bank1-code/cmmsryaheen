@@ -1,3 +1,4 @@
+import {branchWhere, currentBranches} from "../../_core/authz/branch-scope";
 import { TICKET_CLOSED_STATUSES } from "../../../shared/ticketUiRules";
 import { sql } from "drizzle-orm";
 import { APP_ROLE, MAINTENANCE_RESPONSIBLE_DEPARTMENT as DEPT, isItTeamRole } from "../../../shared/roles";
@@ -103,7 +104,7 @@ export async function readTicketOperations(db: OperationsDatabase, actor: Operat
       (SELECT COUNT(*) FROM ticket_tasks task WHERE task.ticketId=t.id AND task.status<>'cancelled' AND task.convertedTicketId IS NULL) AS pendingTaskCount,
       (SELECT COUNT(*) FROM ticket_tasks task WHERE task.ticketId=t.id AND task.status='cancelled' AND task.convertedTicketId IS NULL) AS cancelledPendingTasks
       FROM tickets t INNER JOIN ticket_items i ON i.ticketId=t.id LEFT JOIN ticket_material_executions a ON a.ticketId=t.id AND a.ticketItemId=i.id
-      WHERE (t.status IN ('pending_triage','under_inspection','ready_for_closure','repaired','verified','closed','department_planning','in_progress','assigned')
+      WHERE ${branchWhere("tickets","t") ?? sql`TRUE`} AND (t.status IN ('pending_triage','under_inspection','ready_for_closure','repaired','verified','closed','department_planning','in_progress','assigned')
         OR (i.status='under_inspection' AND i.maintenancePath='C')) AND (${ticketScope(actor)})`),
     managers.includes(actor.role) ? operationRows(db, sql`/* your-work:department-planning */ SELECT d.id AS departmentId,d.ticketId,d.department,d.responsibleManagerId,d.claimedById,d.status AS departmentStatus,
       UNIX_TIMESTAMP(d.routedAt)*1000 AS routedAt,UNIX_TIMESTAMP(d.claimedAt)*1000 AS claimedAt,t.status,t.workflowModel,t.ticketNumber,t.title,t.maintenanceResponsibleDepartment,t.assignedToId,
@@ -112,7 +113,7 @@ export async function readTicketOperations(db: OperationsDatabase, actor: Operat
       (SELECT COUNT(*) FROM ticket_task_assignees assignee WHERE assignee.taskId=task.id) AS namedAssignees,
       EXISTS (SELECT 1 FROM ticket_task_assignees assignee WHERE assignee.taskId=task.id AND assignee.userId=${actor.id}) AS actorNamedAssignee
       FROM ticket_departments d INNER JOIN tickets t ON t.id=d.ticketId LEFT JOIN ticket_tasks task ON task.ticketDepartmentId=d.id AND task.ticketId=t.id AND task.status<>'cancelled' AND task.convertedTicketId IS NULL
-      WHERE t.workflowModel='department_tasks' AND t.status NOT IN ('closed','requester_confirmed')
+      WHERE ${branchWhere("tickets","t") ?? sql`TRUE`} AND t.workflowModel='department_tasks' AND t.status NOT IN ('closed','requester_confirmed')
       AND (${privilegedOperationActor(actor) ? sql`TRUE` : isItTeamRole(actor.role) ? sql`d.department=${DEPT.IT} AND (d.claimedById=${actor.id} OR d.claimedById IS NULL OR (d.responsibleManagerId=${actor.id} AND ${actor.role}='it_manager') OR EXISTS (SELECT 1 FROM ticket_task_assignees mine WHERE mine.taskId=task.id AND mine.userId=${actor.id}))` : sql`d.responsibleManagerId=${actor.id}`})
       AND (task.id IS NOT NULL OR (d.status='planning' AND NOT EXISTS (SELECT 1 FROM ticket_tasks existing WHERE existing.ticketDepartmentId=d.id AND existing.status<>'cancelled')))`): Promise.resolve([]),
     managers.includes(actor.role) ? operationRows(db, sql`/* your-work:team-review */ SELECT a.id,a.ticketId,a.ticketItemId,a.ticketNumber,a.titleSnapshot AS title,a.stage,a.responsibleManagerId,
@@ -121,7 +122,7 @@ export async function readTicketOperations(db: OperationsDatabase, actor: Operat
       (SELECT UNIX_TIMESTAMP(action.createdAt)*1000 FROM ticket_material_actions action WHERE action.assignmentId=a.id AND
         ((a.stage='awaiting_review' AND action.kind IN ('ok','fixed')) OR (a.stage='blocked' AND action.kind='blocked') OR (a.stage='external_requested' AND action.kind='external')) ORDER BY action.revision DESC,action.id DESC LIMIT 1) AS arrivedAt
       FROM ticket_material_executions a INNER JOIN tickets t ON t.id=a.ticketId INNER JOIN ticket_items i ON i.id=a.ticketItemId AND i.ticketId=t.id
-      WHERE a.stage IN ('awaiting_review','blocked','external_requested') AND t.status NOT IN ('closed','requester_confirmed')
+      WHERE ${branchWhere("tickets","t") ?? sql`TRUE`} AND a.stage IN ('awaiting_review','blocked','external_requested') AND t.status NOT IN ('closed','requester_confirmed')
       AND (${privilegedOperationActor(actor) ? sql`TRUE` : sql`a.responsibleManagerId=${actor.id}`})
       AND NOT EXISTS (SELECT 1 FROM ticket_material_actions pending WHERE pending.assignmentId=a.id AND pending.kind='external_route_returned'
         AND NOT EXISTS (SELECT 1 FROM ticket_material_actions decided WHERE decided.assignmentId=a.id AND decided.kind IN ('external_route_returned','external_route_decided') AND decided.revision>pending.revision))`) : Promise.resolve([]),

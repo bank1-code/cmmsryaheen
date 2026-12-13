@@ -69,7 +69,7 @@ export async function prepareReplacementPurchase(tx: FollowupTx, actor: Actor, p
   if (!matchesRecorded(item.siteId ?? input.context.siteId, plan.originalItemSiteId ?? plan.originalSiteId)
     || !matchesRecorded(item.sectionId ?? input.context.sectionId, plan.originalItemSectionId ?? plan.originalSectionId)
     || !matchesRecorded(item.categoryId ?? input.context.categoryId, plan.originalItemCategoryId ?? plan.originalCategoryId)
-    || !matchesRecorded(item.assetId ?? input.context.assetId, plan.originalItemAssetId ?? plan.originalAssetId)) conflict("موقع أو قسم أو تصنيف صنف البديل لا يطابق بند الشراء الأصلي");
+    || !matchesRecorded(item.assetId ?? input.context.assetId, plan.originalItemAssetId ?? plan.originalAssetId)) conflict("منطقة أو فرع أو تصنيف صنف البديل لا يطابق بند الشراء الأصلي");
   const [credit] = await readRows(tx, sql`SELECT id,amount,currency,valuationBasis FROM supplier_return_settlements
     WHERE caseId=${Number(plan.caseId)} AND operationKey=${`handover-credit:${Number(plan.caseId)}`}
       AND type='supplier_credit' AND status='completed' FOR UPDATE`);

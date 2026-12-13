@@ -1,3 +1,4 @@
+import {branchWhere, currentBranches} from "../authz/branch-scope";
 import { IT_TICKET_ARRIVAL_EVENT } from "@shared/itTeamWorkflow";
 import { pricingBundleApprovalNotificationPath } from "@shared/delegate-pricing-bundles";
 // ============================================================
@@ -66,6 +67,10 @@ export async function createNotification(data: { userId: number; title: string; 
   // from leaking to either IT role when future notification call sites are added.
   if (!data.allowSeniorManagement || !data.allowItManager || data.eventKey !== IT_TICKET_ARRIVAL_EVENT) {
     const recipient = await getUserById(data.userId);
+    if (recipient?.role === "purchase_manager") {
+      const {allowBranchNotification}=await import("../authz/branch-scope");
+      if (!await allowBranchNotification(data.userId,data)) return;
+    }
     if (recipient?.role === APP_ROLE.SENIOR_MANAGEMENT && !data.allowSeniorManagement) {
       console.warn(
         `[Notifications] Blocked notification to senior_management (userId=${data.userId}): "${data.title}" — not in the allowed exception list.`
@@ -147,13 +152,13 @@ export async function getUserNotifications(userId: number, eventKey?: string) {
   const predicate = eventKey
     ? and(eq(notifications.userId, userId), eq(notifications.eventKey, eventKey))
     : eq(notifications.userId, userId);
-  return db.select().from(notifications).where(predicate).orderBy(desc(notifications.createdAt)).limit(50);
+  return db.select().from(notifications).where(and(branchWhere("notifications"),predicate)).orderBy(desc(notifications.createdAt)).limit(50);
 }
 
 export async function markNotificationRead(id: number, userId: number) {
   const db = await getDb();
   if (!db) return;
-  await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.id, id), eq(notifications.userId, userId)));
+  await db.update(notifications).set({ isRead: true }).where(and(branchWhere("notifications"),eq(notifications.id, id), eq(notifications.userId, userId)));
 }
 
 export async function markAllNotificationsRead(userId: number, eventKey?: string) {
@@ -162,7 +167,7 @@ export async function markAllNotificationsRead(userId: number, eventKey?: string
   const predicate = eventKey
     ? and(eq(notifications.userId, userId), eq(notifications.eventKey, eventKey))
     : eq(notifications.userId, userId);
-  await db.update(notifications).set({ isRead: true }).where(predicate);
+  await db.update(notifications).set({ isRead: true }).where(and(branchWhere("notifications"),predicate));
 }
 
 export async function getUnreadNotificationCount(userId: number, eventKey?: string) {
@@ -171,7 +176,7 @@ export async function getUnreadNotificationCount(userId: number, eventKey?: stri
   const predicate = eventKey
     ? and(eq(notifications.userId, userId), eq(notifications.eventKey, eventKey), eq(notifications.isRead, false))
     : and(eq(notifications.userId, userId), eq(notifications.isRead, false));
-  const result = await db.select({ cnt: count() }).from(notifications).where(predicate);
+  const result = await db.select({ cnt: count() }).from(notifications).where(and(branchWhere("notifications"),predicate));
   return result[0]?.cnt || 0;
 }
 
@@ -219,7 +224,7 @@ export async function getAllPushSubscriptions() {
 export async function getAllPOItems() {
   const db = await getDb();
   if (!db) return [];
-  const items = await db.select().from(purchaseOrderItems).orderBy(desc(purchaseOrderItems.createdAt));
+  const items = await db.select().from(purchaseOrderItems).where(branchWhere("purchase_order_items")).orderBy(desc(purchaseOrderItems.createdAt));
   return items.map(i => ({
     ...i,
     estimatedById: i.estimatedById ? Number(i.estimatedById) : null,

@@ -2,8 +2,8 @@ import { z } from "zod";
 
 export const issueCostAllocationSchema = z.object({
 	ticketItemId: z.number().int().positive().optional(),
-  beneficiarySiteId: z.number().int().positive("الموقع مطلوب"),
-  beneficiarySectionId: z.number().int().positive("القسم مطلوب"),
+  beneficiarySiteId: z.number().int().positive("المنطقة مطلوبة"),
+  beneficiarySectionId: z.number().int().positive("الفرع مطلوب"),
   beneficiaryAssetId: z.number().int().positive().nullable().optional(),
   quantity: z.number().min(0.001, "كمية الصرف يجب أن تكون 0.001 أو أكثر"),
 });

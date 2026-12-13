@@ -51,7 +51,7 @@ export async function exportTicketsToExcel(): Promise<Buffer> {
     { header: "الحالة", key: "status", width: 18 },
     { header: "الأولوية", key: "priority", width: 15 },
     { header: "الفئة", key: "category", width: 18 },
-    { header: "الموقع", key: "siteId", width: 12 },
+    { header: "المنطقة", key: "siteId", width: 12 },
     { header: "تاريخ الإنشاء", key: "createdAt", width: 22 },
   ];
   styleHeader(ws);
@@ -1092,7 +1092,7 @@ export async function generatePurchaseRequestPDF(
                 <th style="width: 5%;">م</th>
                 ${isMultiOrderDoc ? `<th style="width: 12%;">رقم الطلب</th>` : ""}
                 <th style="width: ${showBundleSection ? "23%" : isMultiOrderDoc ? "33%" : "45%"};">المادة المطلوبة</th>
-                ${showBundleSection ? `<th style="width: 10%;">القسم المستفيد</th>` : ""}
+                ${showBundleSection ? `<th style="width: 10%;">الفرع المستفيد</th>` : ""}
                 <th style="width: 8%;">الكمية</th>
                 <th style="width: 10%;">الوحدة</th>
                 <th style="width: 15%;">السعر التقديري</th>

@@ -1,3 +1,4 @@
+import { branchInput, directoryWithBranches, saveBranchUser } from "../../_core/db/branch-assignments";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
@@ -19,7 +20,8 @@ export const usersRouter = router({
       () => db.getAllUsers(),
       600 // 10 minutes
     );
-    return userDirectoryForActor(await localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
+    const directory = userDirectoryForActor(await localizeNamedRecords("USER", rows as any[], (ctx.user.preferredLanguage || "ar") as any), ctx.user.role);
+    return ["admin","owner"].includes(ctx.user.role) ? directoryWithBranches(directory as any[]) : directory;
   }),
 
   byRole: protectedProcedure.input(z.object({ role: z.string() })).query(async ({ input, ctx }) => {
@@ -36,10 +38,8 @@ export const usersRouter = router({
       throw new TRPCError({ code: "FORBIDDEN", message: "فقط المالك يمكنه تغيير الأدوار" });
     }
     if (isRetiredConstructionRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
-    const oldUser = await db.getUserById(input.userId);
     if (!isAssignableRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: ROLE_MERGED_MESSAGE });
-    await db.updateUserRole(input.userId, input.role);
-    await db.createAuditLog({ userId: ctx.user.id, action: "update_role", entityType: "user", entityId: input.userId, oldValues: { role: oldUser?.role }, newValues: { role: input.role } });
+    await saveBranchUser(ctx.user.id, input.userId, input.role, undefined, "update_role", {role: input.role});
     // Invalidate user cache
     invalidateCache.users();
     return { success: true };
@@ -52,6 +52,7 @@ export const usersRouter = router({
     role: z.string().optional(),
     phone: z.string().optional(),
     department: z.string().optional(),
+    branchIds: branchInput,
   })).mutation(async ({ input, ctx }) => {
     if (ctx.user.role !== "owner" && ctx.user.role !== "admin") {
       throw new TRPCError({ code: "FORBIDDEN", message: "فقط المالك يمكنه تعديل المستخدمين" });
@@ -60,14 +61,13 @@ export const usersRouter = router({
     const oldUser = await db.getUserById(input.id);
     if (input.role !== undefined && !isAssignableRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: ROLE_MERGED_MESSAGE });
     if (!oldUser) throw new TRPCError({ code: "NOT_FOUND", message: "المستخدم غير موجود" });
-    const { id, ...updateData } = input;
-    await db.updateUser(id, updateData);
+    const { id, branchIds, ...updateData } = input;
+    await saveBranchUser(ctx.user.id, id, input.role, branchIds, "update_user", updateData);
     if (updateData.name?.trim()) {
       const sourceLanguage = await detectLanguage(updateData.name);
       void queueTranslation({ entityType: "USER", entityId: id, fields: [{ fieldName: "name", text: updateData.name.trim() }], sourceLanguage, userId: ctx.user.id })
         .catch((error) => console.error("[USER] name re-translation queue failed:", error));
     }
-    await db.createAuditLog({ userId: ctx.user.id, action: "update_user", entityType: "user", entityId: id, oldValues: { name: oldUser.name, email: oldUser.email, role: oldUser.role }, newValues: updateData });
     invalidateCache.users();
     return { success: true };
   }),
@@ -104,6 +104,7 @@ export const usersRouter = router({
     email: z.string().optional(),
     phone: z.string().optional(),
     department: z.string().optional(),
+    branchIds: branchInput,
   })).mutation(async ({ input, ctx }) => {
     // دور "مستودع" مسموح له بالإضافة فقط (بدون تعديل/حذف/تغيير أدوار — مقيّدة بباقي الدوال أدناه)
     if (isRetiredConstructionRole(input.role)) throw new TRPCError({ code: "BAD_REQUEST", message: CONSTRUCTION_ROLE_RETIRED_MESSAGE });
@@ -113,13 +114,14 @@ export const usersRouter = router({
     const existing = await db.getUserByUsername(input.username);
     if (existing) throw new TRPCError({ code: "CONFLICT", message: "اسم المستخدم موجود مسبقاً" });
     const hash = await bcrypt.hash(input.password, 10);
-    const id = await db.createLocalUser({ ...input, passwordHash: hash });
+    const id = await saveBranchUser(ctx.user.id, null, input.role, input.branchIds, "create_user",
+      {username:input.username, name:input.name, role:input.role},
+      tx => db.createLocalUser({ ...input, passwordHash: hash }, tx));
     if (id && input.name.trim()) {
       const sourceLanguage = await detectLanguage(input.name);
       void queueTranslation({ entityType: "USER", entityId: id, fields: [{ fieldName: "name", text: input.name.trim() }], sourceLanguage, userId: ctx.user.id })
         .catch((error) => console.error("[USER] name translation queue failed:", error));
     }
-    await db.createAuditLog({ userId: ctx.user.id, action: "create_user", entityType: "user", entityId: id!, newValues: { username: input.username, name: input.name, role: input.role } });
     invalidateCache.users();
     return { success: true, id };
   }),

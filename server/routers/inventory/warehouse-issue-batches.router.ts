@@ -426,7 +426,7 @@ export const warehouseIssueBatchesRouter = router({
         if (duplicateCostTargetKeys.has(costTargetKey)) {
           throw new TRPCError({
             code: "BAD_REQUEST",
-            message: `الدفعة ${lot.lotCode} مضافة أكثر من مرة لنفس الموقع والقسم والأصل؛ غيّر الجهة المستفيدة أو عدّل السطر الموجود`,
+            message: `الدفعة ${lot.lotCode} مضافة أكثر من مرة لنفس المنطقة والفرع والأصل؛ غيّر الجهة المستفيدة أو عدّل السطر الموجود`,
           });
         }
         duplicateCostTargetKeys.add(costTargetKey);

@@ -368,7 +368,7 @@ export function TicketWarehouseMaterialCard({
                   state.tickets.find(t => t.ticketId === a.ticketId)?.title
               )}
               {box(
-                l("الموقع / القسم", "Site / section", "مقام / شعبہ"),
+                l("المنطقة / الفرع", "Region / branch", "علاقہ / شاخ"),
                 ticket
                   ? `${ticket.siteName} / ${ticket.sectionName}`
                   : `${a.location.siteId} / ${a.location.sectionId}`

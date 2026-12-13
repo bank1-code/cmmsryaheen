@@ -135,14 +135,14 @@ export function groupMaterialCosts(events: MaterialCostEvent[], by: "site" | "se
     const id = by === "site" ? String(event.siteId) : by === "section" ? `${event.siteId}:${event.sectionId ?? "none"}`
       : by === "asset" ? `${event.siteId}:${event.sectionId ?? "none"}:${event.assetId ?? "none"}`
       : event.source === "independent" ? `independent:${event.deliveryId}` : `${event.source.startsWith("ticket_") ? "ticket" : event.source}:${event.sourceId}`;
-    const name = by === "site" ? event.siteName : by === "section" ? event.sectionName || "دون قسم محدد"
+    const name = by === "site" ? event.siteName : by === "section" ? event.sectionName || "دون فرع محدد"
       : by === "asset" ? event.assetName || "دون أصل محدد" : event.sourceNumber || `صرف مستقل — ${event.deliveryNumber}`;
     const group = groups.get(id) ?? { id, name, siteName: event.siteName, sectionName: event.sectionName, rows: [] };
     group.rows.push(event); groups.set(id, group);
   }
   return Array.from(groups.values()).map(({ rows, ...group }) => ({ ...group,
     siteName: Array.from(new Set(rows.map(row => row.siteName))).join("، "),
-    sectionName: Array.from(new Set(rows.map(row => row.sectionName || "دون قسم محدد"))).join("، "),
+    sectionName: Array.from(new Set(rows.map(row => row.sectionName || "دون فرع محدد"))).join("، "),
     ...summarizeMaterialCosts(rows),
   })).sort((a, b) => b.net - a.net);
 }

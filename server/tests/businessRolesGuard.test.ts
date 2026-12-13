@@ -37,7 +37,11 @@ function expression(file: string, property: string, variable?: string) {
   walk(source); if (!found) throw Error(`Missing actual handler ${file}:${property}`); return found;
 }
 const evaluate = (code: string, scope: object) => vm.runInNewContext(ts.transpileModule(`(${code})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, scope);
-const common = { z, TRPCError, protectedProcedure, inventoryReadProcedure, accountantProcedure, managementProcedure, warehouseProcedure, isDelegateRole, isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE, userDirectoryForActor };
+const common = {
+  branchInput:z.array(z.number().int().positive()).max(500).optional(),
+  saveBranchUser:async (_actorId:number,id:number|null,role:string,_branches:unknown,_action:string,_fields:unknown,create?: (tx:unknown)=>unknown)=>create ? create({}) : spies.write(id,role),
+  directoryWithBranches:async (rows:any[])=>rows.map(row=>({...row,branchIds:[]})),
+  z, TRPCError, protectedProcedure, inventoryReadProcedure, accountantProcedure, managementProcedure, warehouseProcedure, isDelegateRole, isRetiredConstructionRole, CONSTRUCTION_ROLE_RETIRED_MESSAGE, userDirectoryForActor };
 const fixtureUser = { id: 1, name: "Fixture", role: "admin", email: "private@example.test", phone: "0500000000", passwordHash: "fixture-only-secret", signatureUrl: null };
 const api = router({
   ticketTeamExecution: router({ review: evaluate(expression("server/routers/maintenance-teams/execution.router.ts", "review"), {

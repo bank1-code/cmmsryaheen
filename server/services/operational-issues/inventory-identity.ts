@@ -83,7 +83,7 @@ export async function createInventoryOperational(ports:OperationalPorts,actor:Op
       const stock=stocks.find(s => s.itemId===item.inventoryId)!;
       const section=sections.find(s => Number(s.id)===item.sectionId && Number(s.siteId)===item.siteId);
       const collector=collectors.find(u => Number(u.id)===item.collectorId);
-      if (!inventory || !section || !collector || !String(inventory.unit || "").trim() || String(inventory.unit).trim()!==item.unit || stock.needsReview || stock.totalQuantity<=0) fail("تحقق من المادة ووحدتها ورصيدها والموقع والقسم والفني لكل بند");
+      if (!inventory || !section || !collector || !String(inventory.unit || "").trim() || String(inventory.unit).trim()!==item.unit || stock.needsReview || stock.totalQuantity<=0) fail("تحقق من المادة ووحدتها ورصيدها والمنطقة والفرع والفني لكل بند");
       if (item.quantity<=stock.totalQuantity) allocateOperationalFifo(stock,item.quantity);
       return {...item,name:inventory.itemName,context:{version:1,warehouseId:input.warehouseId,warehouseName:warehouse.nameAr||warehouse.nameEn,siteId:item.siteId,siteName:section.siteName,sectionId:item.sectionId,sectionName:section.name,collectorId:item.collectorId,collectorName:collector.name,source:"inventory"}};
     });

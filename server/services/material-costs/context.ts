@@ -29,7 +29,7 @@ export async function resolveExecutionCostContext(tx: any, input: {
     if (input.selectedTicketItemId) {
       if (["closed", "requester_confirmed", "cancelled", "rejected"].includes(ticket.itemStatus)) throw new Error("بند البلاغ المحدد مغلق");
       if (Number(ticket.siteId) !== input.beneficiarySiteId || Number(ticket.sectionId) !== input.beneficiarySectionId || (ticket.assetId == null ? null : Number(ticket.assetId)) !== input.beneficiaryAssetId) {
-        throw new Error("جهة تحميل تكلفة الصرف يجب أن تطابق موقع وقسم وأصل البلاغ المختار");
+        throw new Error("جهة تحميل تكلفة الصرف يجب أن تطابق منطقة وفرع وأصل البلاغ المختار");
       }
     }
     const [team] = await rows(tx, sql`SELECT id FROM ticket_material_executions WHERE ticketId=${Number(ticket.id)} ${itemId ? sql`AND ticketItemId=${itemId}` : sql``} LIMIT 1`);

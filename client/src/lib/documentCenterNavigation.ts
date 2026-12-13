@@ -27,6 +27,7 @@ export function documentCenterSections(user: ApprovedPricingDocumentActor | null
     {key:"receipt",label:"سندات الاستلام"},{key:"delivery",label:"سندات التسليم"},{key:"warehouse_issue",label:"سندات الصرف المخزني"},
     {key:"return",label:"سندات المرتجع"},{key:"count",label:"الجرد"},{key:"settlement",label:"تسويات الجرد"},{key:"disposal",label:"الاستبعاد"},
   ]:[]};
+  if (user.role==="purchase_manager") warehouse.types=warehouse.types.filter(type=>["delivery","warehouse_issue","return"].includes(type.key));
   return [financial,purchasing,warehouse].filter(section=>section.types.length>0);
 }
 export function defaultDocumentKind(user: ApprovedPricingDocumentActor | null | undefined, sections=documentCenterSections(user)): DocumentKind | undefined {

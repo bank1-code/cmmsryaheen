@@ -1,3 +1,4 @@
+import {branchWhere, currentBranches} from "../authz/branch-scope";
 // ============================================================
 // db/org.ts — الهيكل التنظيمي: المواقع والأقسام والفنيون
 // (مُقسَّم من db.ts الأصلي حسب المجال الوظيفي)
@@ -18,7 +19,7 @@ import { getDb } from "./client";
 export async function getAllSites() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(sites).orderBy(desc(sites.createdAt));
+  return db.select().from(sites).where(branchWhere("sites")).orderBy(desc(sites.createdAt));
 }
 
 export async function createSite(data: { name: string; address?: string; description?: string; nameEn?: string; nameUr?: string }) {
@@ -34,13 +35,13 @@ export async function createSite(data: { name: string; address?: string; descrip
 export async function getSections(siteId?: number) {
   const db = await getDb();
   if (!db) return [];
-  if (siteId) return db.select().from(sections).where(eq(sections.siteId, siteId)).orderBy(asc(sections.name));
-  return db.select().from(sections).orderBy(asc(sections.siteId), asc(sections.name));
+  if (siteId) return db.select().from(sections).where(and(branchWhere("sections"), eq(sections.siteId, siteId))).orderBy(asc(sections.name));
+  return db.select().from(sections).where(branchWhere("sections")).orderBy(asc(sections.siteId), asc(sections.name));
 }
 export async function getSectionById(id: number) {
   const db = await getDb();
   if (!db) return null;
-  const rows = await db.select().from(sections).where(eq(sections.id, id)).limit(1);
+  const rows = await db.select().from(sections).where(and(branchWhere("sections"),eq(sections.id, id))).limit(1);
   return rows[0] || null;
 }
 export async function createSection(data: InsertSection) {

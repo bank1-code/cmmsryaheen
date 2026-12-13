@@ -19,7 +19,7 @@ export const sectionsRouter = router({
   })).mutation(async ({ input, ctx }) => {
     const name = input.name.trim();
     const id = await db.createSection({ ...input, name, isActive: true });
-    if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر حفظ القسم" });
+    if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر حفظ الفرع" });
     const sourceLanguage = await detectLanguage(name);
     await Promise.all([
       db.createAuditLog({ userId: ctx.user.id, action: "create_section", entityType: "section", entityId: id, newValues: input }),
@@ -37,7 +37,7 @@ export const sectionsRouter = router({
   })).mutation(async ({ input, ctx }) => {
     const { id, ...updateData } = input;
     const current = await db.getSectionById(id);
-    if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "القسم غير موجود" });
+    if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "الفرع غير موجود" });
     const name = updateData.name?.trim();
     const nameChanged = name !== undefined && name !== current.name.trim();
     const { name: _submittedName, ...otherFields } = updateData;

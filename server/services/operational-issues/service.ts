@@ -115,7 +115,7 @@ export class OperationalIssueService {
       }
       const [section] = await rows(tx, sql`SELECT id FROM sections WHERE id=${input.sectionId} AND siteId=${input.siteId}`);
       const [collector] = await rows(tx, sql`SELECT id FROM users WHERE id=${input.collectorId} AND role='technician' AND isActive=1`);
-      if (!section || !collector) throw new TRPCError({ code: "BAD_REQUEST", message: "تحقق من القسم والموقع والفني النشط" });
+      if (!section || !collector) throw new TRPCError({ code: "BAD_REQUEST", message: "تحقق من الفرع والمنطقة والفني النشط" });
       await assertNoLinkedWork(tx, input.items.map(item => item.catalogItemId));
       const catalog: any[] = [];
       for (const item of input.items) {

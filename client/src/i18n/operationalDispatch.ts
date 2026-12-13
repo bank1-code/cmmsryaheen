@@ -19,7 +19,7 @@ export const operationalDispatchText = {
       "إنشاء الطلب بالشاشة الجديدة ينتظر تنفيذ إعداد قاعدة البيانات يدويًا.",
     shortage:
       "لا يمكن صرف الطلب بالكامل حتى تتوفر أرصدة سليمة وكافية لجميع البنود.",
-    multiple: "قد يختلف الموقع والقسم والفني حسب البند؛ راجع التفاصيل.",
+    multiple: "قد تختلف المنطقة والفرع والفني حسب البند؛ راجع التفاصيل.",
     current: "الاختيار الحالي للأقدم",
     unavailable: "المخزون غير متاح",
     noStock: "لا يوجد رصيد في المستودع المحدد",
@@ -45,7 +45,7 @@ export const operationalDispatchText = {
     setup: "Creating orders with this form requires the manual database setup.",
     shortage:
       "All items must have sufficient, consistent stock before issuing the entire order.",
-    multiple: "Site, section and technician may differ per item; see details.",
+    multiple: "Region, branch and technician may differ per item; see details.",
     current: "Current oldest-lot selection",
     unavailable: "Stock unavailable",
     noStock: "No stock in selected warehouse",
@@ -72,7 +72,7 @@ export const operationalDispatchText = {
     shortage:
       "پورے آرڈر کے اجرا کے لیے ہر آئٹم کا کافی اور درست اسٹاک ضروری ہے۔",
     multiple:
-      "ہر آئٹم کا مقام، شعبہ اور ٹیکنیشن مختلف ہو سکتا ہے؛ تفصیلات دیکھیں۔",
+      "ہر آئٹم کا علاقہ، شاخ اور ٹیکنیشن مختلف ہو سکتا ہے؛ تفصیلات دیکھیں۔",
     current: "موجودہ سب سے پرانی لاٹ کا انتخاب",
     unavailable: "اسٹاک دستیاب نہیں",
     noStock: "منتخب گودام میں اسٹاک نہیں",

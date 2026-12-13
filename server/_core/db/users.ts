@@ -55,8 +55,8 @@ export async function getUserByUsername(username: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-export async function createLocalUser(data: { username: string; passwordHash: string; name: string; role: string; email?: string; phone?: string; department?: string }) {
-  const db = await getDb();
+export async function createLocalUser(data: { username: string; passwordHash: string; name: string; role: string; email?: string; phone?: string; department?: string }, tx?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "insert">) {
+  const db = tx ?? await getDb();
   if (!db) return null;
 // openId ثابت مبني على username فقط — بدون Date.now()
   const openId = `local_${data.username}`;
@@ -71,7 +71,7 @@ export async function createLocalUser(data: { username: string; passwordHash: st
     phone: data.phone || null,
     department: data.department || null,
     loginMethod: "local",
-    lastSignedIn: new Date(),
+    lastSignedIn: sql`CURRENT_TIMESTAMP`,
   });
   return result[0].insertId;
 }

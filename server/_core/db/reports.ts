@@ -1,3 +1,4 @@
+import {branchWhere, currentBranches} from "../authz/branch-scope";
 // ============================================================
 // db/reports.ts — تقارير الأداء ولوحة التحكم
 // (مُقسَّم من db.ts الأصلي حسب المجال الوظيفي)
@@ -62,12 +63,13 @@ export async function getTechnicianPerformance(filters?: { dateFrom?: Date; date
   const dateTo = filters?.dateTo;
   const technicianName = filters?.technicianName?.trim().toLowerCase();
   const withDateFilter = (baseConditions: any[], dateField: any) => {
-    const conds = [...baseConditions];
+    const conds = [...baseConditions, branchWhere("tickets")];
     if (dateFrom) conds.push(gte(dateField, dateFrom));
     if (dateTo) conds.push(lte(dateField, dateTo));
     return conds;
   };
   const siteSection: any[] = [];
+  if(currentBranches()) siteSection.push(branchWhere("tickets"));
   if (filters?.siteId) siteSection.push(eq(tickets.siteId, filters.siteId));
   if (filters?.sectionId) siteSection.push(eq(tickets.sectionId, filters.sectionId));
 
@@ -183,7 +185,7 @@ export async function getExternalTechnicianPerformance(filters?: { dateFrom?: Da
   const dateFrom = filters?.dateFrom;
   const dateTo = filters?.dateTo;
   const withDateFilter = (baseConditions: any[], dateField: any) => {
-    const conds = [...baseConditions];
+    const conds = [...baseConditions, branchWhere("tickets")];
     if (dateFrom) conds.push(gte(dateField, dateFrom));
     if (dateTo) conds.push(lte(dateField, dateTo));
     return conds;

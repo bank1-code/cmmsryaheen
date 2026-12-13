@@ -284,10 +284,10 @@ export default function Assets() {
         </Select>
         <Select value={siteFilter} onValueChange={v => { setSiteFilter(v); setSectionFilter("all"); }}>
           <SelectTrigger className="w-[150px]">
-            <SelectValue placeholder="الموقع" />
+            <SelectValue placeholder="المنطقة" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">كل المواقع</SelectItem>
+            <SelectItem value="all">كل المناطق</SelectItem>
             {sites.map((s: any) => (
               <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
             ))}
@@ -296,10 +296,10 @@ export default function Assets() {
         {siteFilter !== "all" && (
           <Select value={sectionFilter} onValueChange={setSectionFilter}>
             <SelectTrigger className="w-[150px]">
-              <SelectValue placeholder="القسم" />
+              <SelectValue placeholder="الفرع" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">كل الأقسام</SelectItem>
+              <SelectItem value="all">كل الفروع</SelectItem>
               {sections?.filter((s: any) => s.siteId === Number(siteFilter)).map((s: any) => (
                 <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
               ))}
@@ -467,11 +467,11 @@ export default function Assets() {
             </div>
             {form.siteId && form.siteId !== "none" && (
               <div>
-                <Label>القسم</Label>
+                <Label>الفرع</Label>
                 <Select value={form.sectionId || "none"} onValueChange={v => setForm(f => ({ ...f, sectionId: v === "none" ? "" : v }))}>
-                  <SelectTrigger><SelectValue placeholder="اختر القسم (اختياري)" /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder="اختر الفرع (اختياري)" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">بدون قسم</SelectItem>
+                    <SelectItem value="none">بدون فرع</SelectItem>
                     {sections?.filter((s: any) => s.siteId === Number(form.siteId)).map((s: any) => (
                       <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
                     ))}

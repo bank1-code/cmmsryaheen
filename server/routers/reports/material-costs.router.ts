@@ -20,6 +20,11 @@ const reportRoles = new Set([...Array.from(fullReadRoles), "maintenance_manager"
 async function database() { const value = await db.getDb(); if (!value) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر قراءة تكاليف المواد" }); return value; }
 
 async function scopeIssues(issues: MaterialCostIssue[], user: { id: number; role: string }, connection: any) {
+  if (user.role==="purchase_manager") {
+    const {currentBranches}=await import("../../_core/authz/branch-scope");
+    const branches=currentBranches()?.branches ?? [];
+    return issues.filter(issue=>branches.some(b=>b.id===issue.sectionId && b.siteId===issue.siteId));
+  }
   if (fullReadRoles.has(user.role)) return issues;
   const ticketIds = new Set<number>();
   // Existing ticket-list guard includes secondary items/departments; construction keeps its exact manager scope.

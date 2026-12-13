@@ -129,6 +129,13 @@ async function requireAuthMiddleware(req: any, res: any, next: any) {
     if (!businessHttpAllowed(user, req.method, req.path)) return res.status(403).json({ error: "هذا المسار خارج صلاحيات حسابك" });
     if (user.role === "gate_security" && !gateSecurityHttpAllowed(user, req.method, req.path)) return res.status(403).json({ error: "صلاحيات هذا الحساب مقتصرة على أعمال البوابة" });
     req.authenticatedUser = user;
+    if (user.role==="purchase_manager") {
+      const {loadBranches,withBranches}=await import("./authz/branch-scope");
+      const scope=await loadBranches(user.id);
+      if(!scope.branches.length || !/^\/api\/(upload(-url)?|tickets\/\d+\/pdf|export\/(po\/\d+\/pdf|html-to-pdf))$/.test(req.path))
+        return res.status(403).json({error:"خارج نطاق الفروع المسموحة"});
+      return withBranches(scope,()=>next());
+    }
     next();
   } catch (error) {
     if (isRetiredConstructionRoleError(error)) return res.status(403).json({ error: error.message });
@@ -152,6 +159,12 @@ function makeRequireExportRole(allowedRoles: Set<string>) {
       }
       if (!businessHttpAllowed(user, req.method, req.path)) return res.status(403).json({ error: "هذا المسار خارج صلاحيات حسابك" });
       req.authenticatedUser = user;
+      if(user.role==="purchase_manager"){
+        if(!["/api/export/tickets","/api/export/purchase-orders","/api/export/technician-performance"].includes(req.path))
+          return res.status(403).json({error:"التصدير غير متاح لهذا الدور"});
+        const {loadBranches,withBranches}=await import("./authz/branch-scope");
+        return withBranches(await loadBranches(user.id),()=>next());
+      }
       next();
     } catch (error) {
       if (isRetiredConstructionRoleError(error)) return res.status(403).json({ error: error.message });

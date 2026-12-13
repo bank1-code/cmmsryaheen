@@ -1,3 +1,4 @@
+import {branchWhere, currentBranches} from "../../_core/authz/branch-scope";
 import { TRPCError } from "@trpc/server";
 import { sql } from "drizzle-orm";
 import type { TrpcContext } from "../../_core/context";
@@ -51,7 +52,7 @@ export async function readCandidatePurchaseHeaders(database: any, actor: YourWor
     ? sql`(p.requestedById=${actor.id} OR EXISTS (SELECT 1 FROM users requester WHERE requester.id=p.requestedById AND requester.role='food_warehouse_assistant'))`
     : sql`p.requestedById=${actor.id}`;
   return rows(database, sql`SELECT p.*,pk.packageNumber FROM purchase_orders p LEFT JOIN purchase_packages pk ON pk.id=p.packageId
-    WHERE ${actorScope}
+    WHERE ${branchWhere("purchase_orders","p") ?? sql`TRUE`} AND ${actorScope}
       AND (p.status<>'draft' OR p.requestedById=${actor.id})
       AND ((p.status='draft' AND p.requestedById=${actor.id}) OR p.status IN ('pending_review','revision_needed','pending_accounting','pending_management')
         OR (p.status NOT IN ('closed','rejected') AND EXISTS(SELECT 1 FROM purchase_order_items i WHERE i.purchaseOrderId=p.id AND

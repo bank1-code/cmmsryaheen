@@ -135,7 +135,7 @@ export async function addOperationalPurchaseDraft(tx: any, ports: OperationalPur
   const [catalog] = line.inventoryId ? [{nameAr:line.itemName,nameEn:line.itemName,unit:line.unit}] : await rows(tx, sql`SELECT id,nameAr,nameEn,unit FROM catalog_items WHERE id=${Number(line.catalogItemId)} AND isActive=1`);
   if (!catalog) throw new TRPCError({ code: "BAD_REQUEST", message: "صنف الكتالوج غير نشط أو غير موجود" });
   const [section] = await rows(tx, sql`SELECT s.id FROM sections s INNER JOIN sites t ON t.id=s.siteId WHERE s.id=${Number(order.sectionId)} AND t.id=${Number(order.siteId)}`);
-  if (!section) throw new TRPCError({ code: "BAD_REQUEST", message: "تحقق من موقع وقسم أمر الصرف قبل إنشاء الشراء" });
+  if (!section) throw new TRPCError({ code: "BAD_REQUEST", message: "تحقق من منطقة وفرع أمر الصرف قبل إنشاء الشراء" });
   await ports.validateUnit(line.unit);
   const candidateIds = Array.from(new Set(links.filter(link => link.status === "draft" && !link.changed).map(link => link.purchaseOrderId)));
   let purchaseOrderId: number | null = null, poNumber = "";

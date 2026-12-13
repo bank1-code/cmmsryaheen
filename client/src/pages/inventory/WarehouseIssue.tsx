@@ -131,11 +131,11 @@ export default function WarehouseIssue() {
     [allUsers],
   );
   const siteNames = useMemo(
-    () => new Map((sites as any[]).map((site: any) => [Number(site.id), String(site.name || `موقع #${site.id}`)])),
+    () => new Map((sites as any[]).map((site: any) => [Number(site.id), String(site.name || `منطقة #${site.id}`)])),
     [sites],
   );
   const sectionNames = useMemo(
-    () => new Map((sections as any[]).map((section: any) => [Number(section.id), String(section.name || `قسم #${section.id}`)])),
+    () => new Map((sections as any[]).map((section: any) => [Number(section.id), String(section.name || `فرع #${section.id}`)])),
     [sections],
   );
   const assetNames = useMemo(
@@ -160,7 +160,7 @@ export default function WarehouseIssue() {
       setCostAllocationDrafts(createCostAllocationDraftsFromSuggestion(data.costTargetSuggestion));
       toast.success(`تم التعرف على الدفعة ${data.lotCode}`);
       if (data.costTargetSuggestion?.complete) {
-        toast.info(`تمت تعبئة الموقع والقسم تلقائيًا من ${data.costTargetSuggestion.sourceLabel}`);
+        toast.info(`تمت تعبئة المنطقة والفرع تلقائيًا من ${data.costTargetSuggestion.sourceLabel}`);
       }
     },
     onError: (error: any) => {
@@ -250,7 +250,7 @@ export default function WarehouseIssue() {
         && (existingTarget.beneficiaryAssetId ?? null) === (newTarget.beneficiaryAssetId ?? null);
     });
     if (hasSameCostTarget) {
-      return toast.error("هذا اللوت مضاف بالفعل لنفس الموقع والقسم والأصل؛ غيّر الجهة المستفيدة أو عدّل السطر الموجود");
+      return toast.error("هذا اللوت مضاف بالفعل لنفس المنطقة والفرع والأصل؛ غيّر الجهة المستفيدة أو عدّل السطر الموجود");
     }
 
     const alreadyReserved = sameLotLines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
@@ -410,7 +410,7 @@ export default function WarehouseIssue() {
         <CardHeader className="flex flex-row items-center justify-between gap-3">
           <div>
             <CardTitle className="text-lg">المواد المضافة</CardTitle>
-            <p className="text-xs text-muted-foreground mt-1">حد أقصى {MAX_LINES} بندًا. يمكن تكرار نفس Lot إذا اختلف الموقع أو القسم أو الأصل، مع عدم تجاوز إجمالي الكمية لرصيد اللوت.</p>
+            <p className="text-xs text-muted-foreground mt-1">حد أقصى {MAX_LINES} بندًا. يمكن تكرار نفس Lot إذا اختلفت المنطقة أو الفرع أو الأصل، مع عدم تجاوز إجمالي الكمية لرصيد اللوت.</p>
           </div>
           <Button className="gap-2" onClick={openAddDialog} disabled={createBatchMut.isPending || !lotsEnabled}>
             <PackagePlus className="h-4 w-4" /> إضافة مادة
@@ -463,8 +463,8 @@ export default function WarehouseIssue() {
                         {formatQty(line.quantity)} {line.unit}
                       </TableCell>
                       <TableCell className="border border-border px-3 py-3 align-middle whitespace-normal text-xs">
-                        <div><strong>الموقع:</strong> {siteNames.get(Number(line.costAllocationDrafts[0]?.beneficiarySiteId)) || "—"}</div>
-                        <div><strong>القسم:</strong> {sectionNames.get(Number(line.costAllocationDrafts[0]?.beneficiarySectionId)) || "—"}</div>
+                        <div><strong>المنطقة:</strong> {siteNames.get(Number(line.costAllocationDrafts[0]?.beneficiarySiteId)) || "—"}</div>
+                        <div><strong>الفرع:</strong> {sectionNames.get(Number(line.costAllocationDrafts[0]?.beneficiarySectionId)) || "—"}</div>
                         <div><strong>الأصل:</strong> {line.costAllocationDrafts[0]?.beneficiaryAssetId ? (assetNames.get(Number(line.costAllocationDrafts[0].beneficiaryAssetId)) || `#${line.costAllocationDrafts[0].beneficiaryAssetId}`) : "بدون أصل"}</div>
                       </TableCell>
                       <TableCell className="border border-border px-3 py-3 align-middle whitespace-normal">
@@ -576,8 +576,8 @@ export default function WarehouseIssue() {
                         : `تمت تعبئة البيانات المتاحة من ${resolvedLot.costTargetSuggestion.sourceLabel}`}
                     </div>
                     <div className="mt-1 text-[11px] opacity-90">
-                      يمكنك تعديل الموقع أو القسم أو الأصل يدويًا عند الحاجة.
-                      {!resolvedLot.costTargetSuggestion.complete ? " يجب تحديد الموقع والقسم قبل إضافة المادة إلى السند." : ""}
+                      يمكنك تعديل المنطقة أو الفرع أو الأصل يدويًا عند الحاجة.
+                      {!resolvedLot.costTargetSuggestion.complete ? " يجب تحديد المنطقة والفرع قبل إضافة المادة إلى السند." : ""}
                     </div>
                   </div>
                 )}
@@ -625,8 +625,8 @@ export default function WarehouseIssue() {
                         <TableHead className="text-right">التاريخ</TableHead>
                         <TableHead className="text-right">المخزن</TableHead>
                         <TableHead className="text-right">الفني المستلم</TableHead>
-                        <TableHead className="text-right">الموقع</TableHead>
-                        <TableHead className="text-right">القسم</TableHead>
+                        <TableHead className="text-right">المنطقة</TableHead>
+                        <TableHead className="text-right">الفرع</TableHead>
                         <TableHead className="text-center">البنود</TableHead>
                         <TableHead className="text-center">الحالة</TableHead>
                         <TableHead className="text-center">إجراء</TableHead>
@@ -679,8 +679,8 @@ export default function WarehouseIssue() {
                 <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">المخزن المصدر</div><div className="font-medium mt-1">{(historyDetail as any).warehouseName || "—"}</div></div>
                 <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">الفني المستلم</div><div className="font-medium mt-1">{(historyDetail as any).deliveredToName || "—"}</div></div>
                 <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">منفذ الصرف</div><div className="font-medium mt-1">{(historyDetail as any).issuedByName || "—"}</div></div>
-                <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">الموقع</div><div className="font-medium mt-1">{(historyDetail as any).beneficiarySiteName || "—"}</div></div>
-                <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">القسم</div><div className="font-medium mt-1">{(historyDetail as any).beneficiarySectionName || "—"}</div></div>
+                <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">المنطقة</div><div className="font-medium mt-1">{(historyDetail as any).beneficiarySiteName || "—"}</div></div>
+                <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">الفرع</div><div className="font-medium mt-1">{(historyDetail as any).beneficiarySectionName || "—"}</div></div>
                 <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">التاريخ</div><div className="font-medium mt-1">{formatDateTime((historyDetail as any).createdAt)}</div></div>
               </div>
 
@@ -693,7 +693,7 @@ export default function WarehouseIssue() {
                       <TableHead className="text-right">الكمية</TableHead>
                       <TableHead className="text-right">DLV</TableHead>
                       <TableHead className="text-right">المرجع</TableHead>
-                      <TableHead className="text-right">الموقع / القسم</TableHead>
+                      <TableHead className="text-right">المنطقة / الفرع</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

@@ -235,7 +235,7 @@ export async function createPrepared(
       const c = catalog.find(c => Number(c.id) === item.catalogItemId);
       const s = stock.find(s => s.itemId === item.catalogItemId)!;
       if (!section || !collector || !c)
-        invalid("تحقق من الصنف والموقع والقسم والفني النشط لكل بند");
+        invalid("تحقق من الصنف والمنطقة والفرع والفني النشط لكل بند");
       if (s.needsReview)
         invalid(
           "يوجد اختلاف في وحدة الصنف أو أرصدة اللوت؛ حدّث الصنف وراجع المخزون"

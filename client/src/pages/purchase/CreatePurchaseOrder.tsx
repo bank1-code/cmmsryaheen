@@ -342,6 +342,11 @@ export default function CreatePurchaseOrder() {
         _contextTouched: {},
       }]
     : [emptyItem("", initialContext, defaultReviewRole)]);
+  useEffect(() => {
+    if (user?.role !== "purchase_manager" || allSections.length !== 1) return;
+    const branch = allSections[0];
+    setItems(prev => prev.map(item=>item.sectionId ? item : {...item, siteId:String(branch.siteId),sectionId:String(branch.id)}));
+  }, [allSections, user?.role]);
 
   useEffect(() => {
     if (catalogModeLoading) return;

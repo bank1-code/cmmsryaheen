@@ -9,7 +9,7 @@ import { storeCompletedEntityTranslation } from "../../services/translation/tran
 
 export const sitesRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
-    const rows = await cacheManager.getOrCompute(
+    const rows = ctx.user.role === "purchase_manager" ? await db.getAllSites() : await cacheManager.getOrCompute(
       cacheKeys.sites(),
       () => db.getAllSites(),
       600 // 10 minutes
@@ -49,7 +49,7 @@ export const sitesRouter = router({
     description: z.string().optional(),
   })).mutation(async ({ input, ctx }) => {
     const oldSite = await db.getSiteById(input.id);
-    if (!oldSite) throw new TRPCError({ code: "NOT_FOUND", message: "الموقع غير موجود" });
+    if (!oldSite) throw new TRPCError({ code: "NOT_FOUND", message: "المنطقة غير موجودة" });
     const { id, ...updateData } = input;
     // Auto-translate name if changed
     let siteExtraFields: { nameEn?: string; nameUr?: string } = {};
@@ -78,7 +78,7 @@ export const sitesRouter = router({
 
   delete: protectedProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }) => {
     const site = await db.getSiteById(input.id);
-    if (!site) throw new TRPCError({ code: "NOT_FOUND", message: "الموقع غير موجود" });
+    if (!site) throw new TRPCError({ code: "NOT_FOUND", message: "المنطقة غير موجودة" });
     await db.deleteSite(input.id);
     await db.createAuditLog({ userId: ctx.user.id, action: "delete_site", entityType: "site", entityId: input.id, oldValues: { name: site.name, address: site.address } });
     // Invalidate sites cache

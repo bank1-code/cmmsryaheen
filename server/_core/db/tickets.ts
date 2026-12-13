@@ -1,3 +1,4 @@
+import {branchWhere, currentBranches} from "../authz/branch-scope";
 // ============================================================
 // db/tickets.ts — البلاغات وسجل حالاتها وتأكيداتها
 // (مُقسَّم من db.ts الأصلي حسب المجال الوظيفي)
@@ -61,6 +62,7 @@ type TicketListFilters = { status?: string; priority?: string; siteId?: number; 
 // شرط الفلترة المشترك بين getTickets وgetTicketsInboxCounts وgetTicketsPaginated
 function buildTicketsWhere(filters?: TicketListFilters) {
   const conditions: any[] = [];
+  if(currentBranches()) conditions.push(branchWhere("tickets"));
   if (filters?.status) {
     conditions.push(filters.status === "open" ? openCondition()
       : filters.status === "closed" ? inArray(tickets.status, Array.from(TICKET_CLOSED_STATUSES) as any)
@@ -454,7 +456,7 @@ export async function getTicketById(id: number, tx?: any) {
     })
     .from(tickets)
     .leftJoin(centerCategories, eq(tickets.categoryId, centerCategories.id))
-    .where(eq(tickets.id, id))
+    .where(and(branchWhere("tickets"),eq(tickets.id, id)))
     .limit(1);
   const row = rows[0];
   return row ? {
@@ -474,13 +476,13 @@ export async function getSubTicketsByParent(parentTicketId: number, tx?: any) {
   return db
     .select()
     .from(tickets)
-    .where(and(eq(tickets.parentTicketId, parentTicketId), eq(tickets.workflowModel, "sub_ticket" as any)))
+    .where(and(branchWhere("tickets"),eq(tickets.parentTicketId, parentTicketId), eq(tickets.workflowModel, "sub_ticket" as any)))
     .orderBy(asc(tickets.subTicketSequence), asc(tickets.createdAt));
 }
 
 export async function getTicketsByAsset(assetId: number) {  const db = await getDb();
   if (!db) return [];
-  return db.select().from(tickets).where(eq(tickets.assetId, assetId)).orderBy(desc(tickets.createdAt));
+  return db.select().from(tickets).where(and(branchWhere("tickets"),eq(tickets.assetId, assetId))).orderBy(desc(tickets.createdAt));
 }
 
 export async function updateTicket(id: number, data: any, tx?: any) {

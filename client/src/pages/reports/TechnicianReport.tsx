@@ -366,10 +366,10 @@ export default function TechnicianReport() {
                   }}
                 >
                   <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder={t.common.allSites || "كل المواقع"} />
+                    <SelectValue placeholder={t.common.allSites || "كل المناطق"} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">{t.common.allSites || "كل المواقع"}</SelectItem>
+                    <SelectItem value="all">{t.common.allSites || "كل المناطق"}</SelectItem>
                     {(sitesData || []).map((s: any) => (
                       <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
                     ))}
@@ -385,10 +385,10 @@ export default function TechnicianReport() {
                   disabled={!filterSiteId}
                 >
                   <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder={filterSiteId ? (t.common.allSections || "كل الأقسام") : (t.common.selectSiteFirst || "اختر موقعاً أولاً")} />
+                    <SelectValue placeholder={filterSiteId ? (t.common.allSections || "كل الفروع") : (t.common.selectSiteFirst || "اختر منطقة أولاً")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">{t.common.allSections || "كل الأقسام"}</SelectItem>
+                    <SelectItem value="all">{t.common.allSections || "كل الفروع"}</SelectItem>
                     {(sectionsData || []).map((s: any) => (
                       <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
                     ))}

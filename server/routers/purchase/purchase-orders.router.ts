@@ -306,10 +306,10 @@ async function resolveAndValidatePurchaseOrderItemContexts(
 
   resolved.forEach((context, index) => {
     const label = items[index]?.itemName?.trim() || `#${index + 1}`;
-    if (!siteIds.has(Number(context.siteId))) throw new TRPCError({ code: "BAD_REQUEST", message: `الموقع مطلوب للصنف ${label}` });
+    if (!siteIds.has(Number(context.siteId))) throw new TRPCError({ code: "BAD_REQUEST", message: `المنطقة مطلوبة للصنف ${label}` });
     const section = sectionById.get(Number(context.sectionId));
     if (!section || Number((section as any).siteId) !== Number(context.siteId)) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: `القسم غير مرتبط بالموقع للصنف ${label}` });
+      throw new TRPCError({ code: "BAD_REQUEST", message: `الفرع غير مرتبط بالمنطقة للصنف ${label}` });
     }
     if (options.requireCategory && !context.categoryId) {
       throw new TRPCError({ code: "BAD_REQUEST", message: `التصنيف مطلوب للصنف ${label}` });
@@ -322,7 +322,7 @@ async function resolveAndValidatePurchaseOrderItemContexts(
     if (context.assetId) {
       const asset = assetById.get(Number(context.assetId));
       if (!asset || Number((asset as any).siteId) !== Number(context.siteId) || Number((asset as any).sectionId) !== Number(context.sectionId)) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `الأصل غير مرتبط بالموقع والقسم للصنف ${label}` });
+        throw new TRPCError({ code: "BAD_REQUEST", message: `الأصل غير مرتبط بالمنطقة والفرع للصنف ${label}` });
       }
     }
   });
@@ -352,26 +352,26 @@ async function resolveAndValidatePurchaseOrderContext(
   }
 
   if (!siteId || !sectionId) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "الموقع والقسم مطلوبان في طلب الشراء" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: "المنطقة والفرع مطلوبان في طلب الشراء" });
   }
 
   const site = await db.getSiteById(siteId);
-  if (!site) throw new TRPCError({ code: "BAD_REQUEST", message: "الموقع المحدد غير موجود" });
+  if (!site) throw new TRPCError({ code: "BAD_REQUEST", message: "المنطقة المحددة غير موجودة" });
 
   const siteSections = await db.getSections(siteId);
   const section = siteSections.find((row: any) => Number(row.id) === Number(sectionId));
   if (!section) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "القسم المحدد غير مرتبط بالموقع المختار" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: "الفرع المحدد غير مرتبط بالمنطقة المختارة" });
   }
 
   if (assetId) {
     const asset = await db.getAssetById(assetId);
     if (!asset) throw new TRPCError({ code: "BAD_REQUEST", message: "الأصل المحدد غير موجود" });
     if (Number(asset.sectionId || 0) !== Number(sectionId)) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "الأصل المحدد غير مرتبط بالقسم المختار" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "الأصل المحدد غير مرتبط بالفرع المختار" });
     }
     if (asset.siteId && Number(asset.siteId) !== Number(siteId)) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "الأصل المحدد غير مرتبط بالموقع المختار" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "الأصل المحدد غير مرتبط بالمنطقة المختارة" });
     }
   }
 

@@ -1,3 +1,4 @@
+import {branchWhere} from "../_core/authz/branch-scope";
 import { sql } from "drizzle-orm";
 import { readScopeChunks } from "../_core/authz/read-batch";
 import { isDelegateRole } from "../../shared/roles";
@@ -74,7 +75,8 @@ function supplierReturnReadQuery(actor: Actor, status: "active" | "completed" | 
     LEFT JOIN supplier_return_settlements refund ON refund.caseId=c.id AND refund.type='cash_refund' AND refund.status='completed' AND refund.operationKey=CONCAT('cash-refund:',c.id)
     LEFT JOIN purchase_orders p ON p.id=c.purchaseOrderId
     LEFT JOIN purchase_order_items i ON i.id=c.purchaseOrderItemId`;
-  return { creatorId, scope, joins };
+  const branch=branchWhere("supplier_return_cases","c");
+  return { creatorId, scope:branch ? sql`(${scope}) AND ${branch} AND (replacementOrder.id IS NULL OR ${branchWhere("purchase_orders","replacementOrder")})` : scope, joins };
 }
 
 

@@ -110,7 +110,7 @@ export default function Sections() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t.nav.sectionsPage}</h1>
-          <p className="text-sm text-muted-foreground mt-1">{t.sections?.subtitle || "تفريع المواقع إلى أقسام"}</p>
+          <p className="text-sm text-muted-foreground mt-1">{t.sections?.subtitle || "تنظيم الفروع حسب المناطق"}</p>
         </div>
         <div className="flex items-center gap-2">
           {/* Filter by site */}
@@ -129,16 +129,16 @@ export default function Sections() {
           {/* Add Section */}
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-              <Button className="gap-2"><Plus className="w-4 h-4" /> {t.sections?.addSection || "إضافة قسم"}</Button>
+              <Button className="gap-2"><Plus className="w-4 h-4" /> {t.sections?.addSection || "إضافة فرع"}</Button>
             </DialogTrigger>
             <DialogContent>
-              <DialogHeader><DialogTitle>{t.sections?.addNewSection || "إضافة قسم جديد"}</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>{t.sections?.addNewSection || "إضافة فرع جديد"}</DialogTitle></DialogHeader>
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>{t.common.location} *</Label>
                   <Select value={form.siteId} onValueChange={v => setForm(f => ({ ...f, siteId: v }))}>
                     <SelectTrigger>
-                      <SelectValue placeholder={t.common.selectSite || "اختر الموقع"} />
+                      <SelectValue placeholder={t.common.selectSite || "اختر المنطقة"} />
                     </SelectTrigger>
                     <SelectContent>
                       {(sites || []).map(s => (
@@ -148,7 +148,7 @@ export default function Sections() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>{t.sections?.sectionName || "اسم القسم"} *</Label>
+                  <Label>{t.sections?.sectionName || "اسم الفرع"} *</Label>
                   <Input
                     placeholder="مثال: محل كون زون"
                     value={form.name}
@@ -165,8 +165,8 @@ export default function Sections() {
                 </div>
                 <Button
                   onClick={() => {
-                    if (!form.name.trim()) { toast.error("اسم القسم مطلوب"); return; }
-                    if (!form.siteId) { toast.error("يجب اختيار الموقع"); return; }
+                    if (!form.name.trim()) { toast.error("اسم الفرع مطلوب"); return; }
+                    if (!form.siteId) { toast.error("يجب اختيار المنطقة"); return; }
                     createMut.mutate({ name: form.name.trim(), siteId: Number(form.siteId), description: form.description || undefined });
                   }}
                   disabled={createMut.isPending}
@@ -199,7 +199,7 @@ export default function Sections() {
               <Building2 className="w-4 h-4 text-emerald-500" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">{t.sections?.totalSections || "إجمالي الأقسام"}</p>
+              <p className="text-xs text-muted-foreground">{t.sections?.totalSections || "إجمالي الفروع"}</p>
               <p className="text-xl font-bold">{sections?.length || 0}</p>
             </div>
           </CardContent>
@@ -210,7 +210,7 @@ export default function Sections() {
               <Building2 className="w-4 h-4 text-green-500" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">{t.sections?.activeSections || "أقسام نشطة"}</p>
+              <p className="text-xs text-muted-foreground">{t.sections?.activeSections || "فروع نشطة"}</p>
               <p className="text-xl font-bold">{sections?.filter(s => s.isActive).length || 0}</p>
             </div>
           </CardContent>
@@ -221,7 +221,7 @@ export default function Sections() {
               <Building2 className="w-4 h-4 text-amber-500" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">{t.sections?.avgPerSite || "متوسط أقسام/موقع"}</p>
+              <p className="text-xs text-muted-foreground">{t.sections?.avgPerSite || "متوسط الفروع لكل منطقة"}</p>
               <p className="text-xl font-bold">
                 {sites?.length ? Math.round((sections?.length || 0) / sites.length * 10) / 10 : 0}
               </p>
@@ -242,7 +242,7 @@ export default function Sections() {
           <CardContent className="p-12 text-center">
             <MapPin className="w-12 h-12 mx-auto text-muted-foreground/40 mb-4" />
             <h3 className="font-semibold text-lg mb-1">{t.common.noData}</h3>
-            <p className="text-sm text-muted-foreground">{t.sections?.noSites || "لا توجد مواقع. أضف مواقع أولاً."}</p>
+            <p className="text-sm text-muted-foreground">{t.sections?.noSites || "لا توجد مناطق. أضف مناطق أولاً."}</p>
           </CardContent>
         </Card>
       ) : (
@@ -278,7 +278,7 @@ export default function Sections() {
                         setOpen(true);
                       }}
                     >
-                      <Plus className="w-3 h-3" /> {t.sections?.addSection || "قسم"}
+                      <Plus className="w-3 h-3" /> {t.sections?.addSection || "فرع"}
                     </Button>
                     {isExpanded ? (
                       <ChevronDown className="w-4 h-4 text-muted-foreground" />
@@ -293,7 +293,7 @@ export default function Sections() {
                   <div className="border-t divide-y">
                     {siteSections.length === 0 ? (
                       <div className="px-6 py-4 text-sm text-muted-foreground text-center">
-                        {t.sections?.noSectionsYet || "لا توجد أقسام لهذا الموقع بعد"}
+                        {t.sections?.noSectionsYet || "لا توجد فروع لهذه المنطقة بعد"}
                       </div>
                     ) : (
                       siteSections.map(section => (
@@ -337,7 +337,7 @@ export default function Sections() {
           <DialogHeader><DialogTitle>{t.common.edit} {t.nav.sectionsPage} - {getLocalizedName(selectedSection, language)}</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>{t.sections?.sectionName || "اسم القسم"} *</Label>
+              <Label>{t.sections?.sectionName || "اسم الفرع"} *</Label>
               <Input value={editForm.name} onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} />
             </div>
             <div className="space-y-2">
@@ -359,7 +359,7 @@ export default function Sections() {
             <Button variant="outline" onClick={() => setEditOpen(false)}>{t.common.cancel}</Button>
             <Button
               onClick={() => {
-                if (!editForm.name.trim()) { toast.error("اسم القسم مطلوب"); return; }
+                if (!editForm.name.trim()) { toast.error("اسم الفرع مطلوب"); return; }
                 const name = editForm.name.trim();
                 const originalName = String(selectedSection.sourceName || selectedSection.name).trim();
                 updateMut.mutate({
