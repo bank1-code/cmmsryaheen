@@ -149,14 +149,19 @@ function operationMemory() {
   }
   // These independently deployed tables intentionally live in reviewed manual DDL instead of Drizzle.
   for (const [file, wanted] of [
-    ["docs/maintenance-team-tickets/sql/03_create_ticket_material_executions.sql", "ticket_material_executions"],
-    ["docs/maintenance-team-tickets/sql/04_create_ticket_material_actions.sql", "ticket_material_actions"],
+    ["docs/maintenance-team-tickets/sql/03_create_ticket_team_assignments.sql", "ticket_material_executions"],
+    ["docs/maintenance-team-tickets/sql/04_create_ticket_team_actions.sql", "ticket_material_actions"],
     ["drizzle/2026_10_17_operational_issues_manual.sql", "operational_issue_orders"],
     ["drizzle/2026_10_17_operational_issues_manual.sql", "operational_issue_items"],
     ["drizzle/2026_10_17_operational_issues_manual.sql", "operational_issue_deliveries"],
     ["drizzle/2026_10_18_operational_purchase_links_manual.sql", "operational_issue_purchase_links"],
   ]) {
-    const ddl = readFileSync(file, "utf8"), matcher = /CREATE TABLE\s+(?:(?:`[^`]+`|\w+)\.)?`?(\w+)`?\s*\(([\s\S]*?)\)\s*ENGINE=/g;
+    // Apply the retirement migration to the original manual DDL before loading SQLite.
+    const ddl = readFileSync(file, "utf8")
+      .replace("CREATE TABLE ticket_team_assignments", "CREATE TABLE ticket_material_executions")
+      .replace("CREATE TABLE ticket_team_actions", "CREATE TABLE ticket_material_actions")
+      .replace(/^\s*teamId INT NOT NULL,\s*$/m, "");
+    const matcher = /CREATE TABLE\s+(?:(?:`[^`]+`|\w+)\.)?`?(\w+)`?\s*\(([\s\S]*?)\)\s*ENGINE=/g;
     let body: string | null = null, found: RegExpExecArray | null;
     while ((found = matcher.exec(ddl))) if (found[1] === wanted) body = found[2];
     if (!body) throw Error(`Missing actual DDL: ${wanted}`);

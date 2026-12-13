@@ -3,6 +3,10 @@ import { APP_ROLE, canRoleAccessPath } from "../../shared/roles";
 import { businessPageAllowed, businessRpcAllowed, isBusinessGuardedRole } from "../../shared/business-role-policy";
 import { YOUR_WORK_ROLES, canAccessYourWork, canReadYourWork, splitYourWork, yourWorkOverdueAt, yourWorkOverdueMillis, yourWorkMillis, yourWorkRpcAllowed, type YourWorkItem } from "../../shared/your-work";
 const f = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock("../_core/authz/branch-scope",async original=>({
+  ...await original<typeof import("../_core/authz/branch-scope")>(),
+  loadBranches:async (actorId:number)=>({actorId, branches:[{id:1,siteId:10}]}),
+}));
 vi.mock("../_core/db", () => ({}));
 vi.mock("../services/your-work", () => ({ readYourWork: f.read }));
 import { router } from "../_core/trpc";
@@ -32,16 +36,20 @@ describe("Your Work capability boundary", () => {
       expect(businessRpcAllowed(actor(role), "mutation", "yourWork.list")).toBe(false);
     }
   });
-  it.each([null, undefined, "unknown", "", "delegate_manager", "purchase_manager", "observer"])("never projects an excluded or unknown role into the page: %s", role => {
+  it.each([null, undefined, "unknown", "", "delegate_manager", "observer"])("never projects an excluded or unknown role into the page: %s", role => {
     expect(canAccessYourWork(role)).toBe(false);
     expect(canRoleAccessPath(role, "/your-work")).toBe(false);
+  });
+  it("preserves the real branch actor when given an admin display projection",async()=>{
+    await call("purchase_manager",1,true).list();
+    expect(f.read.mock.calls[0][0].user).toMatchObject(actor("purchase_manager"));
   });
   it.each(YOUR_WORK_ROLES)("admits an active actual %s identity to its read endpoint", async role => {
     await expect(call(role).list()).resolves.toHaveProperty("counts");
     expect(f.read).toHaveBeenCalledTimes(1);
     expect(f.read.mock.calls[0][0].authenticatedUser).toMatchObject(actor(role));
   });
-  it.each(["delegate", "delegate_manager", "technician", "gate_security", "purchase_manager", "observer", "unknown"])("rejects the actual excluded %s before the source even with an admin display projection", async role => {
+  it.each(["delegate", "delegate_manager", "technician", "gate_security", "observer", "unknown"])("rejects the actual excluded %s before the source even with an admin display projection", async role => {
     await expect(call(role, 1, true).list()).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(f.read).not.toHaveBeenCalled();
   });

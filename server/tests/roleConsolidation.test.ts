@@ -1,7 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 vi.mock('../_core/db',()=>({}));
 vi.mock('../_core/db/client',()=>({getDb:()=>{throw Error('Live DB forbidden')}}));
-import {Pmv2SlaService,PMV2_SLA_ROLE_CATALOG} from '../pmv2/monitoring/sla-service';
 import {isTicketVisible,canManageTicketWorkflow,canManageTicketItemWorkflow,isRoleDeniedFromTickets} from '../routers/tickets/tickets.access';
 import {assertCanReviewPurchaseOrderItems} from '../_core/authz/guard';
 import {MAINTENANCE_RESPONSIBLE_DEPARTMENT as DEPT} from '../../shared/roles';
@@ -13,13 +12,9 @@ import {canPerformAction,isPOVisible} from '../_core/authz/engine';
 import {delegateManagerAssignmentRpcAllowed} from '../../shared/delegate-role';
 
 describe('Consolidated customer roles',()=>{
- it('uses one scheduled-maintenance SLA rule for historical aliases',()=>{
-  const service=new Pmv2SlaService();
-  expect(PMV2_SLA_ROLE_CATALOG.filter(r=>r.roleKey==='purchase_manager')).toHaveLength(1);
-  for(const role of ['purchase_requester','operator','supervisor','purchase_manager']) {
-   const rules=new Map([['purchase_manager',{roleKey:'purchase_manager',label:'مدير فرع',slaMinutes:10,reminderMinutes:null,isActive:true,configured:true}]]);
-   expect(service.evaluate(role,'2026-12-07T00:00:00Z',rules,new Date('2026-12-07T00:11:00Z')).status).toBe('overdue');
-  }
+ it('maps all historical branch roles to the current directory without allowing new legacy assignments',()=>{
+  expect(directoryRoleCodes('purchase_manager').sort()).toEqual(['operator','purchase_manager','purchase_requester','supervisor']);
+  for(const code of ['operator','supervisor','purchase_requester']) expect(isAssignableRole(code)).toBe(false);
  });
  it('gives the branch manager supervisor ticket scope while keeping IT and retired construction protected',()=>{
   const actor={id:50,role:'purchase_manager'};
