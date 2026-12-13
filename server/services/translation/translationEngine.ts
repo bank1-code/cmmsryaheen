@@ -1,3 +1,4 @@
+import {workerData} from "node:worker_threads";
 /**
  * ============================================================
  * CMMS Central Translation Engine
@@ -424,6 +425,7 @@ export async function ensureStoredNameTranslations(
  * Creates pending jobs and translation records
  */
 export async function queueTranslation(request: TranslationRequest, maintenanceOptions?: { deferProcessing: boolean }): Promise<number[]> {
+  if (workerData?.guided) return [];
   if (isObserverReadScope()) return [];
   const db = await getDb();
   if (!db) {

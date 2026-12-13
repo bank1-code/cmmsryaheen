@@ -9,7 +9,10 @@ import { systemUsageRequestHeaders } from "./system-usage-tracker";
 export const independentReadOptions = { trpc: { context: { independentRead: true } } } as const;
 
 export function createReadTransport(url = "/api/trpc", fetcher: typeof fetch = globalThis.fetch) {
-  const options = { url, transformer: superjson, headers: systemUsageRequestHeaders,
+  const training = typeof document !== "undefined" && /(?:^|; *)cmms_training=1(?:;|$)/.test(document.cookie);
+  const options = { url, transformer: superjson, headers: () => ({
+    ...systemUsageRequestHeaders(), ...(training ? {"x-cmms-training":"1"} : {}),
+  }),
     fetch: (input: RequestInfo | URL, init?: RequestInit) =>
     fetcher(input, { ...init, credentials: "include" }) };
   return splitLink({

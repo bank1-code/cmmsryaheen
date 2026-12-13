@@ -62,7 +62,7 @@ export default function AssetCategories() {
         </CardHeader>
         <CardContent>
           <div className="flex gap-2">
-            <Input
+            <Input data-training="add"
               className="flex-1"
               placeholder="اسم الفئة الجديدة"
               value={newCategoryName}

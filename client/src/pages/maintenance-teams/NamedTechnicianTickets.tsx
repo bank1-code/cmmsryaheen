@@ -75,6 +75,7 @@ export function NamedTechnicianTickets({
             (ticket: { id: number; ticketNumber: string; title: string }) => (
               <button
                 key={ticket.id}
+                data-training={"assigned-"+ticket.id}
                 type="button"
                 onClick={() => setSelected(ticket.id)}
                 className="block w-full rounded-xl border p-4 text-start hover:bg-muted/50"

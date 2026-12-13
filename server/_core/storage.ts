@@ -1,3 +1,5 @@
+import {workerData} from "node:worker_threads";
+function objectKey(key:string) { return workerData?.guided ? "guided-v1/" + key : key; }
 // Storage helpers using iDrive e2 (S3-compatible)
 import {
   S3Client,
@@ -129,7 +131,7 @@ export async function storagePut(
     await s3.send(
     new PutObjectCommand({
       Bucket: S3_BUCKET,
-      Key: key,
+      Key: objectKey(key),
       Body: body as Buffer,
       ContentType: contentType,
       ACL: "private",
@@ -155,7 +157,7 @@ export async function storageGet(relKey: string): Promise<{ key: string; url: st
   try {
     const signedUrl = await getSignedUrl(
       s3,
-      new GetObjectCommand({ Bucket: S3_BUCKET, Key: key }),
+      new GetObjectCommand({ Bucket: S3_BUCKET, Key: objectKey(key) }),
       { expiresIn: 3600 }
     );
     return { key, url: signedUrl };
@@ -185,7 +187,7 @@ export async function storageGetStream(relKey: string, options: { signal?: Abort
   try {
     lease = await storageReadPool.acquire(scope.signal);
     scope.signal.throwIfAborted();
-    const response = await readS3.send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: key }), { abortSignal: scope.signal });
+    const response = await readS3.send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: objectKey(key) }), { abortSignal: scope.signal });
     body = response.Body as Readable | undefined;
     if (!body || typeof body.destroy !== "function") throw new Error("Storage response has no readable body");
     // A GetObject promise resolves at HEADERS, not at the end of its body. Keep
@@ -219,7 +221,7 @@ export async function storageRename(
   if (oldKey === newKey) return { key: newKey, url: `/api/media?key=${encodeURIComponent(newKey)}` };
   // Do not let a rename overwrite a different document's existing object.
   try {
-    await s3.send(new HeadObjectCommand({ Bucket: S3_BUCKET, Key: newKey }));
+    await s3.send(new HeadObjectCommand({ Bucket: S3_BUCKET, Key: objectKey(newKey) }));
     throw new Error("مفتاح الملف الجديد مستخدم بالفعل");
   } catch (error: any) {
     if (error?.$metadata?.httpStatusCode !== 404 && !["NotFound", "NoSuchKey"].includes(error?.name)) throw error;
@@ -229,8 +231,8 @@ export async function storageRename(
   await s3.send(
     new CopyObjectCommand({
       Bucket: S3_BUCKET,
-      CopySource: `${S3_BUCKET}/${oldKey}`,
-      Key: newKey,
+      CopySource: `${S3_BUCKET}/${objectKey(oldKey)}`,
+      Key: objectKey(newKey),
       ACL: "private",
     })
   );
@@ -239,7 +241,7 @@ export async function storageRename(
   await s3.send(
     new DeleteObjectCommand({
       Bucket: S3_BUCKET,
-      Key: oldKey,
+      Key: objectKey(oldKey),
     })
   );
 
@@ -255,7 +257,7 @@ export async function storageDelete(relKey: string): Promise<void> {
   await s3.send(
     new DeleteObjectCommand({
       Bucket: S3_BUCKET,
-      Key: key,
+      Key: objectKey(key),
     })
   );
 }
@@ -274,7 +276,7 @@ export async function storagePresignedPut(
     s3,
     new PutObjectCommand({
       Bucket: S3_BUCKET,
-      Key: key,
+      Key: objectKey(key),
       ContentType: contentType,
       ACL: "private",
     }),
@@ -295,7 +297,7 @@ export async function storagePresignedGet(
   const key = normalizeKey(relKey);
   return getSignedUrl(
     s3,
-    new GetObjectCommand({ Bucket: S3_BUCKET, Key: key }),
+    new GetObjectCommand({ Bucket: S3_BUCKET, Key: objectKey(key) }),
     { expiresIn }
   );
 }

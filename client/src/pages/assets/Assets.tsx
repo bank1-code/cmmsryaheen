@@ -207,7 +207,7 @@ export default function Assets() {
           <h1 className="text-2xl font-bold">{t.assets.title}</h1>
           <p className="text-muted-foreground text-sm">{t.assets.description}</p>
         </div>
-        <Button onClick={() => { setEditId(null); setForm(defaultForm); setShowForm(true); }}>
+        <Button data-training="add" onClick={() => { setEditId(null); setForm(defaultForm); setShowForm(true); }}>
           <Plus className="h-4 w-4 ml-2" />
           {t.assets.addAsset}
         </Button>

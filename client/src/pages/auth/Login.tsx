@@ -1,3 +1,4 @@
+import {TrainingEntry} from "@/components/GuidedDemo";
 import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,7 @@ export default function Login() {
       //   لذلك window.location.pathname هو أصلاً الوجهة الصحيحة.
       // الحالة 2: المستخدم انتقل صراحة لصفحة /login (مثلاً بعد انتهاء الجلسة)،
       //   وفيها معامل ?returnUrl=... يحدد الوجهة الأصلية.
-      const destination = data.user.role === "technician" ? "/scheduled-maintenance/my-tasks"
+      const destination = data.user.role === "technician" ? "/maintenance-team-tickets"
         : data.user.role === "gate_security" ? "/gate-security" : getSafeReturnUrl(
         window.location.pathname !== "/login" ? window.location.pathname + window.location.search : "/"
       );
@@ -110,6 +111,7 @@ export default function Login() {
             </div>
           </div>
 
+          <TrainingEntry login/>
           {!twoFactorRequired && (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">

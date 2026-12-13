@@ -1,3 +1,4 @@
+import {TicketHint,useTrainingTicket} from "@/components/GuidedDemo";
 import { trpc } from "@/lib/trpc";
 import { goBackOrFallback } from "@/lib/backStack";
 import { getLocalizedName } from "@/hooks/useTranslatedField";
@@ -264,7 +265,9 @@ if (f.size > maxSize) {
     uploadFile(entry);
   };
 
+  const trainingInstruction=useTrainingTicket(form);
   const handleSubmit = () => {
+    if(trainingInstruction){toast.error(trainingInstruction);return;}
     if (!form.title.trim()) { toast.error(t.tickets.ticketTitle); return; }
     if (!form.categoryId) { toast.error(t.tickets.category); return; }
     if (!form.siteId || !form.sectionId) { toast.error(t.workflow.ticket.locationSectionRequired); return; }
@@ -316,15 +319,18 @@ if (f.size > maxSize) {
 
       <Card>
         <CardContent className="p-6 space-y-5">
+          {trainingInstruction&&<p className="text-sm font-medium border-s-4 border-teal-500 ps-3" aria-live="polite">{trainingInstruction}</p>}
           {/* Title */}
           <div className="space-y-2">
-            <Label>{t.tickets.ticketTitle} *</Label>
+            <Label data-training="title">{t.tickets.ticketTitle} *</Label>
+            <TicketHint field="title" apply={title=>setForm(f=>({...f,title}))} />
             <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} />
           </div>
 
           {/* Description */}
           <div className="space-y-2">
             <Label>{t.tickets.description}</Label>
+            <TicketHint field="description" />
             <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={4} />
           </div>
 
@@ -332,6 +338,7 @@ if (f.size > maxSize) {
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>{t.tickets.priority}</Label>
+            <TicketHint field="priority" />
               <Select value={form.priority} onValueChange={v => setForm(f => ({ ...f, priority: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -341,6 +348,7 @@ if (f.size > maxSize) {
             </div>
             <div className="space-y-2">
               <Label>{t.tickets.category} *</Label>
+            <TicketHint field="categoryId" />
               <Select value={form.categoryId} onValueChange={v => setForm(f => ({ ...f, categoryId: v }))}>
                 <SelectTrigger><SelectValue placeholder={t.tickets.category} /></SelectTrigger>
                 <SelectContent>
@@ -355,6 +363,7 @@ if (f.size > maxSize) {
           {/* Site + Asset */}
           <div className="space-y-2">
             <Label>{t.tickets.site} *</Label>
+            <TicketHint field="siteId" />
             <ReferenceSearchSelect options={referenceOptions(sites)} value={form.siteId}
 
               onValueChange={v => setForm(f => ({ ...f, siteId: v, sectionId: "", assetId: "" }))}
@@ -366,6 +375,7 @@ if (f.size > maxSize) {
           {form.siteId && (
             <div className="space-y-2">
               <Label>{t.tickets.section} *</Label>
+            <TicketHint field="sectionId" />
               <ReferenceSearchSelect options={referenceOptions(sections)} value={form.sectionId}
 
                 onValueChange={v => setForm(f => ({ ...f, sectionId: v, assetId: "" }))}
@@ -378,6 +388,7 @@ if (f.size > maxSize) {
 
           <div className="space-y-2">
             <Label>{t.assets.title}</Label>
+            <TicketHint field="assetId" />
             <ReferenceSearchSelect options={referenceOptions(assets)} value={form.assetId}
               disabled={!form.sectionId}
               onValueChange={v => setForm(f => ({ ...f, assetId: v }))}
@@ -388,6 +399,7 @@ if (f.size > maxSize) {
           {/* Location Detail */}
           <div className="space-y-2">
             <Label>{t.tickets.reason}</Label>
+            <TicketHint field="locationDetail" />
             <Input value={form.locationDetail} onChange={e => setForm(f => ({ ...f, locationDetail: e.target.value }))} />
           </div>
 
@@ -405,6 +417,7 @@ if (f.size > maxSize) {
               )}
             </div>
 
+            <TicketHint field="photo" />
             {/* زر تصوير فيديو مضغوط مباشرة من الكاميرا */}
             <Button
               type="button"

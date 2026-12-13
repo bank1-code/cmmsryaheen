@@ -1,3 +1,4 @@
+import {TrainingEntry} from "@/components/GuidedDemo";
 import { isDelegateRole } from "@shared/roles";
 import { CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "@shared/construction-retirement";
 import { YOUR_WORK_PATH } from "@shared/your-work";
@@ -812,6 +813,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
 
           {/* ── Content ── */}
           <SidebarContent className="gap-0 overflow-y-auto pt-1 pb-2">
+            {["admin","owner"].includes(authenticatedUser?.role ?? "") && <TrainingEntry collapsed={isCollapsed} />}
             <YourWorkSidebarLink actor={authenticatedUser ?? user} collapsed={isCollapsed}
               active={location.split(/[?#]/, 1)[0] === YOUR_WORK_PATH} language={language} onNavigate={navigateFromSidebar} />
 

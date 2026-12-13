@@ -129,7 +129,7 @@ export default function Sections() {
           {/* Add Section */}
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-              <Button className="gap-2"><Plus className="w-4 h-4" /> {t.sections?.addSection || "إضافة فرع"}</Button>
+              <Button data-training="add" className="gap-2"><Plus className="w-4 h-4" /> {t.sections?.addSection || "إضافة فرع"}</Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader><DialogTitle>{t.sections?.addNewSection || "إضافة فرع جديد"}</DialogTitle></DialogHeader>

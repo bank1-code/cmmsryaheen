@@ -1,3 +1,4 @@
+import {workerData} from "node:worker_threads";
 import { invokeLLM } from "../../_core/llm";
 
 export type SupportedLanguage = "ar" | "en" | "ur";
@@ -13,7 +14,7 @@ export interface TranslationResult {
  * Detect the language of a given text
  */
 export async function detectLanguage(text: string): Promise<SupportedLanguage> {
-  if (!text || text.trim().length === 0) return "ar";
+  if (workerData?.guided || !text || text.trim().length === 0) return "ar";
 
   // Quick heuristic detection before calling LLM
   const arabicPattern = /[\u0600-\u06FF]/;
@@ -112,6 +113,7 @@ export async function translateFields(
   originalLanguage?: SupportedLanguage
 ): Promise<Record<string, TranslationResult>> {
   const results: Record<string, TranslationResult> = {};
+  if (workerData?.guided) return results;
 
   // Filter out empty fields
   const nonEmptyFields = Object.entries(fields).filter(([, v]) => v && v.trim().length > 0);

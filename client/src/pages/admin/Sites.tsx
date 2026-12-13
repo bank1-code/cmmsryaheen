@@ -58,7 +58,7 @@ export default function Sites() {
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button className="gap-2"><Plus className="w-4 h-4" /> {t.sites.addSite}</Button>
+            <Button data-training="add" className="gap-2"><Plus className="w-4 h-4" /> {t.sites.addSite}</Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>{t.sites.addSite}</DialogTitle></DialogHeader>

@@ -98,7 +98,7 @@ export default function PurchaseCategories() {
         <CardHeader><CardTitle className="text-base">{copy.addTitle}</CardTitle></CardHeader>
         <CardContent>
           <div className="flex gap-2">
-            <Input
+            <Input data-training="add"
               className="flex-1"
               placeholder={copy.placeholder}
               value={newName}

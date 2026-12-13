@@ -110,11 +110,18 @@ describe("Private storage commands, without a storage connection", () => {
   function handler(name: string, scope: any) {
     const node = source.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === name)!;
     return vm.runInNewContext(ts.transpileModule(`(${node.getText(source).replace(/^export\s+/, "")})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
+      objectKey: name === "objectKey" ? undefined : handler("objectKey", {workerData:scope.workerData}),
       Buffer, encodeURIComponent, normalizeKey: (key: string) => key, S3_BUCKET: "fixture", PutObjectCommand: command,
       createTransferScope, storageWritePool, storageTransferConfig, storageTransferLog,
       HeadObjectCommand: command, CopyObjectCommand: command, DeleteObjectCommand: command, ...scope,
     });
   }
+  it("keeps guided uploads under an isolated physical prefix without changing media authorization keys", async () => {
+    const send = vi.fn(async (_cmd:any)=>({}));
+    const result = await handler("storagePut", {workerData:{guided:true}, s3:{send}})("cmms/uploads/u-3/a.png",Buffer.from("training"),"image/png");
+    expect(send.mock.calls[0][0].input.Key).toBe("guided-v1/cmms/uploads/u-3/a.png");
+    expect(result.url).toBe("/api/media?key=cmms%2Fuploads%2Fu-3%2Fa.png");
+  });
   it("uses private ACLs and an authenticated proxy for ordinary and presigned uploads", async () => {
     const send = vi.fn(async (_command: any) => {}), sign = vi.fn(async (_client: any, _command: any, _options: any) => "fixture-signed-PUT");
     const file = await handler("storagePut", { s3: { send } })("cmms/uploads/u-3/a.png", Buffer.from("fixture"), "image/png");

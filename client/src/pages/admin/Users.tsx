@@ -253,7 +253,7 @@ export default function UsersPage() {
           </p>
         </div>
         {canCreate && (
-          <Button onClick={() => { setCreateForm(EMPTY_CREATE); setCreateOpen(true); }} className="gap-2">
+          <Button data-training="add" onClick={() => { setCreateForm(EMPTY_CREATE); setCreateOpen(true); }} className="gap-2">
             <UserPlus className="w-4 h-4" />
             إضافة مستخدم جديد
           </Button>

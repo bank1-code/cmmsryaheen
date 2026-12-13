@@ -1,3 +1,4 @@
+import {workerData} from "node:worker_threads";
 import {
   AUTH_TEMPORARILY_UNAVAILABLE_ERR_MSG,
   NOT_ADMIN_ERR_MSG,
@@ -159,7 +160,15 @@ const systemUsageOperation = t.middleware(async opts => {
   }
   return result;
 });
-const baseProcedure = t.procedure.use(retiredRoleGuard).use(responseGuard).use(restrictedModuleGuard).use(roleScopeGuard).use(businessGuard).use(technicianGuard).use(observerGuard).use(mediaInputGuard).use(systemUsageOperation);
+const trainingGuard = t.middleware(async opts => {
+  if (workerData?.guided && /^(backups|catalogIntegrationTokens|ai|image|push|pscmFulfillment)\./.test(opts.path))
+    throw new TRPCError({code:"FORBIDDEN",message:"هذه الخدمة الخارجية غير متاحة في التدريب"});
+  const result = await opts.next();
+  if (workerData?.guided && result.ok && opts.ctx.user?.role==="warehouse" && opts.path==="inventoryReports.stockBalance")
+    await (await import("../guided/progress")).reportLoaded(opts.ctx.user.id).catch(()=>console.warn("[Guided] Could not save report progress"));
+  return result;
+});
+const baseProcedure = t.procedure.use(trainingGuard).use(retiredRoleGuard).use(responseGuard).use(restrictedModuleGuard).use(roleScopeGuard).use(businessGuard).use(technicianGuard).use(observerGuard).use(mediaInputGuard).use(systemUsageOperation);
 export const publicProcedure = baseProcedure;
 
 const requireUser = t.middleware(async opts => {

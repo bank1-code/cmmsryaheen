@@ -1,4 +1,7 @@
 import "dotenv/config";
+import { parentPort } from "node:worker_threads";
+import { installGateway, trainingWorker } from "../guided/gateway";
+import { assertTrainingDatabase } from "../guided/progress";
 import { env } from "./config";
 import { isCatalogEnabled } from "./catalog-mode";
 import { assertOptionalCatalogSchema } from "./catalog-mode-readiness";
@@ -210,6 +213,7 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 async function startServer() {
+  if (trainingWorker) await assertTrainingDatabase();
   if (!isCatalogEnabled()) await assertOptionalCatalogSchema(await getDb());
   const app = express();
   app.set('trust proxy', 1);
@@ -359,6 +363,7 @@ async function startServer() {
   app.use(sessionCheckLimiter);
   app.use("/api/", apiLimiter);
   app.use("/api/oauth/", authLimiter);
+  installGateway(app);
   registerPscmPurchaseRequestRoutes(app, {
     token: env.PSCM_PURCHASE_WRITE_TOKEN,
     requesterId: env.PSCM_PURCHASE_REQUESTER_ID,
@@ -1216,6 +1221,13 @@ async function startServer() {
     })
   );
 
+  if (trainingWorker) {
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (address && typeof address === "object") parentPort!.postMessage(address.port);
+    });
+    return;
+  }
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);
   } else {
@@ -1340,4 +1352,10 @@ process.on("unhandledRejection", (reason: unknown) => {
   process.exit(1);
 });
 
-startServer().catch(console.error);
+startServer().catch(error => {
+  if (trainingWorker) {
+    console.error("[Guided] Could not start training", error?.code ?? error?.name);
+    process.exit(1);
+  }
+  console.error(error);
+});

@@ -1,3 +1,4 @@
+import {workerData} from "node:worker_threads";
 // ============================================================
 // server/services/ocr/invoiceOcr.service.ts
 // خدمة تحليل الفواتير بالذكاء الاصطناعي
@@ -112,7 +113,7 @@ async function downloadImageFromS3(s3Key: string): Promise<{ base64: string; mim
 
   const command = new GetObjectCommand({
     Bucket: S3_BUCKET,
-    Key:    normalizedKey,
+    Key:    workerData?.guided ? "guided-v1/" + normalizedKey : normalizedKey,
   });
 
   const response = await s3.send(command);
