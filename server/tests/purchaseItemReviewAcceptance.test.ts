@@ -15,10 +15,10 @@ const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
 const close: Array<() => void> = [];
 afterEach(() => close.splice(0).forEach(fn => fn()));
 const people = [
-  { id: 31, role: "general_maintenance_manager", isActive: 1, name: "Maintenance reviewer", signatureUrl: "old-maintenance.png" },
-  { id: 32, role: "construction_procurement_manager", isActive: 1, name: "Construction reviewer", signatureUrl: "old-construction.png" },
+  { id: 31, role: "maintenance_manager", isActive: 1, name: "Maintenance reviewer", signatureUrl: "old-maintenance.png" },
+  { id: 32, role: "maintenance_manager", isActive: 1, name: "Second maintenance reviewer", signatureUrl: "old-construction.png" },
   { id: 33, role: "senior_management", isActive: 1, name: "Senior reviewer", signatureUrl: "old-senior.png" },
-  { id: 41, role: "delegate", isActive: 1, name: "Delegate", signatureUrl: null },
+  { id: 41, role: "delegate_manager", isActive: 1, name: "Delegate", signatureUrl: null },
 ];
 const op = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 
@@ -52,7 +52,9 @@ function fixture(source?: "ticket" | "pmv2" | "return") {
   for (const person of people) memory.prepare("INSERT INTO users VALUES(?,?,?,?,?)").run(person.id, person.role, person.isActive, person.name, person.signatureUrl);
   const get = (table: string, id = 10) => memory.prepare(`SELECT * FROM ${table} WHERE ${table === "delegate_pricing_bundle_approvals" ? "bundleId" : "id"}=?`).get(id) as any;
   const all = () => memory.prepare("SELECT * FROM purchase_order_items ORDER BY id").all() as any[];
-  const specs = source ? [{ id: 101, role: people[0].role }] : [...people.slice(0, 3).map((person, i) => ({ id: 101 + i, role: person.role })), { id: 104, role: people[1].role }];
+  // Historical route keys survive consolidation. Only active, current accounts may review them.
+  const routes = ["general_maintenance_manager", "construction_procurement_manager", "senior_management", "construction_procurement_manager"];
+  const specs = routes.slice(0, source ? 1 : routes.length).map((role, i) => ({id:101+i,role}));
   for (const spec of specs) memory.prepare("INSERT INTO purchase_order_items(id,purchaseOrderId,itemName,quantity,unit,status,reviewRole,catalogItemId) VALUES(?,10,?,2,'قطعة','pending_review',?,?)").run(spec.id, `Material ${spec.id}`, spec.role, spec.id + 1000);
   if (source === "ticket" || source === "return") memory.exec("INSERT INTO tickets VALUES(500,'MT-500');INSERT INTO ticket_items VALUES(501,500)");
   if (source === "pmv2") memory.exec("INSERT INTO pmv2_material_purchase_links VALUES(700,701,10,101,2)");
@@ -116,7 +118,8 @@ describe("Independent SQL acceptance: routed review and existing DPB approvals",
   it("lets three actual reviewers send subsets, preserves an unreviewed item, then approves finance separately and allows late review without resetting the batch", async () => {
     const f = fixture(), stock = f.stock();
     const other = f.get("purchase_order_items", 104);
-    await expect(f.review(people[0], [101, 102])).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(f.review({...people[1], role:"construction_procurement_manager"}, [102])).rejects.toMatchObject({code:"FORBIDDEN"});
+    await expect(f.review(people[0], [101, 103])).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(f.get("purchase_order_items", 101).status).toBe("pending_review");
     for (let i = 0; i < 3; i++) await f.review(people[i], [101 + i]);
     expect(f.get("purchase_order_items", 104)).toEqual(other);
