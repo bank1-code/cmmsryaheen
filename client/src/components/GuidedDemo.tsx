@@ -117,6 +117,7 @@ export function TrainingEntry({
       </section>
     );
   }
+  if (login) return null;
   return (
     <>
       <button
@@ -124,14 +125,10 @@ export function TrainingEntry({
         onClick={() => set(true)}
         title="بدء تجربة النظام"
         aria-label="بدء تجربة النظام"
-        className={
-          login
-            ? "mb-4 flex items-center justify-center gap-2 text-xs text-primary mx-auto hover:underline"
-            : "flex shrink-0 mx-2 mb-2 gap-2 items-center justify-center rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-300 py-2 text-xs font-bold hover:bg-teal-500/20"
-        }
+        className="flex shrink-0 mx-2 mb-2 gap-2 items-center justify-center rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-300 py-2 text-xs font-bold hover:bg-teal-500/20"
       >
         <GraduationCap size={18} />
-        {!collapsed && (login ? "دخول التدريب" : "بدء تجربة النظام")}
+        {!collapsed && "بدء تجربة النظام"}
       </button>
       <Dialog
         open={open}
@@ -156,43 +153,30 @@ export function TrainingEntry({
             <li>الورشة الخارجية وتقنية المعلومات</li>
             <li>الجرد والتسوية ومراجعة الرصيد</li>
           </ol>
-          {login ? (
-            <p className="text-sm">
-              يلزم حساب تدريب سبق إنشاؤه. للتهيئة الأولى، سجّل الدخول في النظام
-              الفعلي كمدير واختر «بدء تجربة النظام».
-            </p>
-          ) : (
-            <>
-              <p className="text-sm">
-                للمرة الأولى فقط، اختر كلمة مرور جديدة لحساب{" "}
-                <bdi>demo-admin</bdi>. إذا سبق إعداد التدريب، اترك الحقل فارغًا
-                للمتابعة بكلمتك السابقة.
-              </p>
-              <Input
-                aria-label="كلمة مرور مدير التدريب"
-                autoComplete="new-password"
-                type="password"
-                value={password}
-                onChange={e => setPass(e.target.value)}
-                placeholder="١٠ أحرف على الأقل عند التهيئة"
-              />
-              <p className="text-xs text-muted-foreground">
-                سيتم تسجيل خروجك من التشغيل في جميع تبويبات هذا المتصفح. احفظ
-                عملك أولًا.
-              </p>
-            </>
-          )}
+
+          <p className="text-sm">
+            للمرة الأولى فقط، اختر كلمة مرور جديدة لحساب <bdi>demo-admin</bdi>.
+            إذا سبق إعداد التدريب، اترك الحقل فارغًا للمتابعة بكلمتك السابقة.
+          </p>
+          <Input
+            aria-label="كلمة مرور مدير التدريب"
+            autoComplete="new-password"
+            type="password"
+            value={password}
+            onChange={e => setPass(e.target.value)}
+            placeholder="١٠ أحرف على الأقل عند التهيئة"
+          />
+          <p className="text-xs text-muted-foreground">
+            سيتم تسجيل خروجك من التشغيل في جميع تبويبات هذا المتصفح. احفظ عملك
+            أولًا.
+          </p>
           {error && (
             <p className="text-sm text-destructive" role="alert">
               {error}
             </p>
           )}
-          <Button disabled={busy} onClick={() => go(login ? "enter" : "init")}>
-            {busy
-              ? "جارٍ الاتصال…"
-              : login
-                ? "الانتقال لدخول التدريب"
-                : "بدء التجربة أو استئنافها"}
+          <Button disabled={busy} onClick={() => go("init")}>
+            {busy ? "جارٍ الاتصال…" : "بدء التجربة أو استئنافها"}
           </Button>
         </DialogContent>
       </Dialog>

@@ -7,10 +7,18 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { sdk } from "../_core/sdk";
 import { ENV } from "../_core/env";
+import { dailySessionLifetimeMs } from "@shared/daily-session";
+import { getUserByOpenId } from "../_core/db/users";
+import {
+  canStartTraining,
+  checkTrainingGrant,
+  issueTrainingGrant,
+} from "./access";
 import { registerCourse } from "./progress";
 
 export const trainingWorker = !isMainThread && workerData?.guided === true;
 const mode = "cmms_training";
+const grantName = "cmms_training_access";
 const active = (req: Request) => parse(req.headers.cookie || "")[mode] === "1";
 const failure = (res: Response) =>
   res.status(503).json({
@@ -84,7 +92,7 @@ function startBackend() {
   backend = ready;
   return ready;
 }
-async function forward(req: Request, res: Response, initialize = false) {
+async function forward(req: Request, res: Response, grant?: string) {
   try {
     const { port, key } = await startBackend();
     const headers = {
@@ -92,7 +100,7 @@ async function forward(req: Request, res: Response, initialize = false) {
       connection: "close",
       "x-forwarded-for": req.ip,
       "x-guided-key": key,
-      "x-guided-init": initialize ? key : "",
+      "x-guided-init": grant ? key : "",
     };
     const upstream = request(
       {
@@ -111,6 +119,12 @@ async function forward(req: Request, res: Response, initialize = false) {
             !["connection", "transfer-encoding"].includes(k)
           )
             res.setHeader(k, v);
+        if (grant && response.statusCode === 200)
+          res.cookie(grantName, grant, {
+            ...getSessionCookieOptions(req),
+            httpOnly: true,
+            maxAge: dailySessionLifetimeMs(),
+          });
         response.on("error", () => res.destroy());
         response.pipe(res);
       }
@@ -129,11 +143,12 @@ async function forward(req: Request, res: Response, initialize = false) {
 export function switchMode(req: Request, res: Response, on: boolean) {
   const options = getSessionCookieOptions(req);
   res.clearCookie(COOKIE_NAME, options);
+  if (!on) res.clearCookie(grantName, options);
   res.cookie(mode, on ? "1" : "0", {
     path: "/",
     sameSite: "strict",
     secure: options.secure,
-    maxAge: on ? 86400000 * 30 : 0,
+    maxAge: on ? dailySessionLifetimeMs() : 0,
   });
   res.setHeader("Cache-Control", "no-store");
   res.json({ ok: true });
@@ -164,16 +179,20 @@ export function installGateway(app: Express) {
       if (req.method !== "POST" || req.get("x-cmms-guide") !== "1")
         return res.sendStatus(403);
       if (req.path === "/guide/exit") return switchMode(req, res, false);
-      if (req.path === "/guide/enter") return switchMode(req, res, true);
+      if (req.path === "/guide/enter") return res.sendStatus(403);
       if (req.path === "/guide/init" && !guided) {
         void sdk
           .authenticateRequest(req)
           .then(async user => {
-            if (!user?.isActive || !["owner", "admin"].includes(user.role)) {
+            if (!canStartTraining(user)) {
               res.sendStatus(403);
               return;
             }
-            await forward(req, res, true);
+            await forward(
+              req,
+              res,
+              await issueTrainingGrant(user, ENV.cookieSecret)
+            );
           })
           .catch(() => {
             if (!res.headersSent) res.sendStatus(403);
@@ -190,6 +209,20 @@ export function installGateway(app: Express) {
       )
     )
       return res.sendStatus(403);
-    return forward(req, res);
+    const token = parse(req.headers.cookie || "")[grantName];
+    void checkTrainingGrant(token, ENV.cookieSecret, getUserByOpenId)
+      .then(allowed => {
+        if (!allowed) {
+          res.clearCookie(mode, { path: "/" });
+          res.clearCookie(grantName, getSessionCookieOptions(req));
+          res.setHeader("x-cmms-training-expired", "1");
+          res.sendStatus(403);
+          return;
+        }
+        return forward(req, res);
+      })
+      .catch(() => {
+        if (!res.headersSent) failure(res);
+      });
   });
 }
