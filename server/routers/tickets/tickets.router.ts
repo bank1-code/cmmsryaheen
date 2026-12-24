@@ -1,3 +1,4 @@
+import { TICKET_CREATED } from "@shared/ticket-notifications";
 import { notifyItTeamArrival } from "./it-team.service";
 import { isItTeamRole, isTicketReporterRole } from "@shared/roles";
 import { TRPCError } from "@trpc/server";
@@ -495,6 +496,7 @@ export const ticketsRouter = router({
     }).catch(e => console.error("[Ticket] Queue translation failed:", e));
 
     await db.createAuditLog({ userId: ctx.user.id, action: "create_ticket", entityType: "ticket", entityId: id });
+    await db.notifyManagementTicketEvent(id, ctx.user.id, TICKET_CREATED);
 
     if (itManager) {
       await recordDirectItRouting({
@@ -531,10 +533,6 @@ export const ticketsRouter = router({
     const supervisors = await db.getUsersByRole("supervisor");
     for (const sup of supervisors) {
       await db.createNotification({ userId: sup.id, title: "بلاغ جديد بانتظار الفرز", message: `البلاغ ${ticketNumber} - ${input.title} بانتظار الفرز والتصنيف`, type: "info", relatedTicketId: id });
-    }
-    const managers = await db.getTicketManagerUsers();
-    for (const mgr of managers) {
-      await db.createNotification({ userId: mgr.id, title: "بلاغ جديد", message: `تم إنشاء بلاغ جديد: ${ticketNumber} - ${input.title}`, type: "info", relatedTicketId: id });
     }
     return { id, ticketNumber };
   }),

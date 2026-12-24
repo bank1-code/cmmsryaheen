@@ -1,3 +1,4 @@
+import { addedAssignees, TASK_ASSIGNED } from "@shared/ticket-notifications";
 import { assertLegacyTeamExecutionAllowed } from "../maintenance-teams/execution.guard";
 import { notifyItTeamArrival, assertActiveItUser } from "./it-team.service";
 import { isItTeamRole } from "@shared/roles";
@@ -647,7 +648,7 @@ export const ticketsWorkflowRouter = router({
     }
     const technicianIds = Array.from(new Set(input.technicianIds));
     if (department.department !== MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) for (const id of technicianIds) await assertActiveInternalTechnician(id);
-    await db.withTransaction(async (tx: any) => {
+    const added = await db.withTransaction(async (tx: any) => {
       await db.lockTicketForSubTicketSequence(input.ticketId, tx);
       await db.lockTicketDepartmentForTaskSequence(department.id, tx);
       assertDepartmentPlanEditable(await db.getTicketById(input.ticketId, tx));
@@ -658,15 +659,17 @@ export const ticketsWorkflowRouter = router({
       const fresh = await db.getTicketTaskById(task.id, tx);
       if (!fresh) throw new TRPCError({ code: "NOT_FOUND", message: "المهمة لم تعد موجودة" });
       if (fresh.convertedTicketId) throw new TRPCError({ code: "CONFLICT", message: "تم تحويل المهمة أثناء تحديث التوزيع" });
+      const previous = await db.getTaskAssigneesForTasks([task.id], tx);
       await db.replaceTicketTaskAssignees(task.id, technicianIds, ctx.user.id, tx);
       await db.updateTicketTask(task.id, { status: "assigned" }, tx);
       await db.updateTicketDepartment(department.id, { status: "active" }, tx);
+      return addedAssignees(previous.map((row: {userId: number}) => row.userId), technicianIds);
     });
     const ticket = await db.getTicketById(input.ticketId);
     // فريق IT يتلقى إشعارًا واحدًا فقط عند دخول البلاغ إلى طابور الفريق.
     // عرض المهمة داخل البرنامج يكفي بعد ذلك ولا تُرسل إشعارات إسناد إضافية.
     if (department.department !== MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) {
-      for (const id of technicianIds) await db.createNotification({ userId: id, title: "تم إسناد مهمة جديدة إليك", message: `تم إسناد مهمة ضمن البلاغ ${ticket?.ticketNumber ?? input.ticketId}: ${task.title || task.description}`, type: "info", relatedTicketId: input.ticketId });
+      for (const id of added) await db.createNotification({ userId: id, eventKey: TASK_ASSIGNED + task.id, title: "تم إسناد مهمة جديدة إليك", message: `تم إسناد مهمة ضمن البلاغ ${ticket?.ticketNumber ?? input.ticketId}: ${task.title || task.description}`, type: "info", relatedTicketId: input.ticketId });
     }
     return { success: true };
   }),

@@ -42,10 +42,12 @@ export default function Login() {
       //   لذلك window.location.pathname هو أصلاً الوجهة الصحيحة.
       // الحالة 2: المستخدم انتقل صراحة لصفحة /login (مثلاً بعد انتهاء الجلسة)،
       //   وفيها معامل ?returnUrl=... يحدد الوجهة الأصلية.
-      const destination = data.user.role === "technician" ? "/maintenance-team-tickets"
-        : data.user.role === "gate_security" ? "/gate-security" : getSafeReturnUrl(
+      const target = getSafeReturnUrl(
         window.location.pathname !== "/login" ? window.location.pathname + window.location.search : "/"
       );
+      const destination = data.user.role === "technician"
+        ? (/^\/maintenance-team-tickets\?(ticketId=[1-9]\d*|notifications=1)$/.test(target) ? target : "/maintenance-team-tickets")
+        : data.user.role === "gate_security" ? "/gate-security" : target;
 
       // Redirect after 2 seconds to show warning
       setTimeout(() => {

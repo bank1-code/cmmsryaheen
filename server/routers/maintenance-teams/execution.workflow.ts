@@ -1,3 +1,4 @@
+import {ticketRecipient,technicianAssignment,rememberNotice} from "../../services/notifications/ticket-policy";
 import { buildMaterialUsageSnapshot } from "../../../shared/maintenance-team-tickets/material-usage-snapshot";
 import { sql } from "drizzle-orm";
 import {
@@ -14,7 +15,8 @@ export async function bridgeTicketExecution(
   tx: TeamDatabaseTransaction,
   before: Snapshot,
   state: Snapshot,
-  actor: TeamManagementActor
+  actor: TeamManagementActor,
+  noticeIds: number[] = []
 ) {
   const a = state.assignments[0],
     old = before.assignments[0],
@@ -42,9 +44,9 @@ export async function bridgeTicketExecution(
       sql`INSERT INTO ticket_status_history (ticketId,toStatus,changedById,notes) VALUES (${a.ticketId},'closed',${actor.id},'أنهى منفذ تقنية المعلومات الإصلاح بعد استلام المواد')`
     );
     if (sourceTicket.reportedById && Number(sourceTicket.reportedById) !== actor.id)
-      await tx.execute(
-        sql`INSERT INTO notifications (userId,title,message,type,relatedTicketId) VALUES (${Number(sourceTicket.reportedById)},'🔒 تم إغلاق بلاغك',${`أنهى فريق تقنية المعلومات البلاغ ${a.ticketNumber}. يرجى تأكيد إتمام العمل.`},'success',${a.ticketId})`
-      );
+      rememberNotice(noticeIds, await tx.execute(
+        sql`INSERT INTO notifications (userId,title,message,type,relatedTicketId) SELECT nr.id,'🔒 تم إغلاق بلاغك',${`أنهى فريق تقنية المعلومات البلاغ ${a.ticketNumber}. يرجى تأكيد إتمام العمل.`},'success',${a.ticketId} ${ticketRecipient(Number(sourceTicket.reportedById),a.ticketId)}`
+      ));
   } else if (action.kind === "approve_result") {
     const [item] = await selectRows(
       tx,
@@ -101,9 +103,9 @@ export async function bridgeTicketExecution(
       sql`SELECT supervisorId FROM tickets WHERE id=${a.ticketId}`
     );
     if (ticket?.supervisorId && Number(ticket.supervisorId) !== actor.id)
-      await tx.execute(
-        sql`INSERT INTO notifications (userId,title,message,type,relatedTicketId) VALUES (${Number(ticket.supervisorId)},'بلاغ جاهز للإغلاق',${`${a.ticketNumber}: تم اعتماد تنفيذ فريق الصيانة`},'ticket_updated',${a.ticketId})`
-      );
+      rememberNotice(noticeIds, await tx.execute(
+        sql`INSERT INTO notifications (userId,title,message,type,relatedTicketId) SELECT nr.id,'بلاغ جاهز للإغلاق',${`${a.ticketNumber}: تم اعتماد تنفيذ فريق الصيانة`},'ticket_updated',${a.ticketId} ${ticketRecipient(Number(ticket.supervisorId),a.ticketId)}`
+      ));
   } else if (action.kind === "approve_external") {
     if (old.stage !== "external_requested")
       throw new TeamTicketError("CONFLICT", "لا يوجد طلب صيانة خارجية");
@@ -184,33 +186,13 @@ export async function bridgeTicketExecution(
               "external_handover",
               "approve_result",
             ].includes(action.kind)
-          ? state.memberships
-              .filter(
-                m =>
-                  m.active &&
-                  state.users.some(
-                    u => {
-                      const ticket = state.tickets.find(
-                        t => t.ticketId === a.ticketId
-                      );
-                      return (
-                        u.id === m.userId &&
-                        u.active &&
-                        (u.role === "technician" ||
-                          (["it_manager", "it_member"].includes(u.role) &&
-                            ticket?.responsibleDepartment ===
-                              "maintenance_report_department_it" &&
-                            ticket.assignedToId === u.id))
-                      );
-                    }
-                  )
-              )
-              .map(m => m.userId)
+          ? (await selectRows(tx, sql`SELECT u.id FROM users u WHERE u.isActive=1 AND u.role='technician'
+                AND ${technicianAssignment(sql`u.id`,a.ticketId,null)}`)).map(row => Number(row.id))
           : [];
   for (const id of Array.from(new Set(recipients)).filter(
     id => id !== actor.id
   ))
-    await tx.execute(
-      sql`INSERT INTO notifications (userId,title,message,type,eventKey,relatedTicketId) VALUES (${id},'تذاكر الصيانة — إجراء الفريق',${`${a.ticketNumber}: ${materialActionMessage(action.note)}`},'ticket_updated',${action.kind === "needs_material" ? TICKET_MATERIAL_REQUEST_EVENT : "ticket_team_action"},${a.ticketId})`
-    );
+    rememberNotice(noticeIds, await tx.execute(
+      sql`INSERT INTO notifications (userId,title,message,type,eventKey,relatedTicketId) SELECT nr.id,'تذاكر الصيانة — إجراء الفريق',${`${a.ticketNumber}: ${materialActionMessage(action.note)}`},'ticket_updated',${action.kind === "needs_material" ? TICKET_MATERIAL_REQUEST_EVENT : "ticket_team_action"},${a.ticketId} ${ticketRecipient(id,a.ticketId)}`
+    ));
 }

@@ -1,16 +1,15 @@
-import {branchWhere, currentBranches} from "../authz/branch-scope";
+import {isNotificationManager,ticketAlertPath} from "@shared/ticket-notifications";
+import {technicianAssignment,currentTechnician,ticketInbox,recordManagementEvent,type AlertEvent} from "../../services/notifications/ticket-policy";
+import {readScopeChunks} from "../authz/read-batch";
+import {branchWhere} from "../authz/branch-scope";
 import { IT_TICKET_ARRIVAL_EVENT } from "@shared/itTeamWorkflow";
 import { pricingBundleApprovalNotificationPath } from "@shared/delegate-pricing-bundles";
 // ============================================================
 // db/notifications.ts — الإشعارات واشتراكات Push
 // (مُقسَّم من db.ts الأصلي حسب المجال الوظيفي)
 // ============================================================
-import { eq, desc, asc, and, sql, count, sum, inArray, notInArray, like, or, gte, lte, lt, isNull, isNotNull, ne } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
-import { alias } from "drizzle-orm/mysql-core";
-import mysql from "mysql2/promise";
-import { InsertUser, users, tickets, purchaseOrders, purchaseOrderItems, inventory, inventoryTransactions, notifications, auditLogs, ticketStatusHistory, attachments, sites, backups, assets, assetSpareParts, assetMetrics, twoFactorSecrets, twoFactorAuditLogs, pushSubscriptions, sections, technicians, inspectionResults, type InsertAsset, type InsertSection, type InsertInspectionResult, assetCategories, procurementComments, type InsertProcurementComment, warehouseReceipts, warehouseReturns, warehouseReceiptItems, ocrJobs, type InsertWarehouseReceipt, type InsertWarehouseReturn, ticketConfirmations, type InsertTicketConfirmation, deliveryDocuments, returnDocuments, deliveryNumberCounter, itemBarcodeCounter, disposalOperations, disposalItems, disposalNumberCounter, poPricingBatches, type InsertPOPricingBatch, inventoryCountOperations, inventoryCountItems, inventorySettlements, inventorySettlementItems, inventoryCountNumberCounter, inventorySettlementNumberCounter } from "../../../drizzle/schema";
-import { ENV } from '../env';
+import { eq, desc, and, sql, count, inArray } from "drizzle-orm";
+import { users, purchaseOrders, purchaseOrderItems, notifications, pushSubscriptions } from "../../../drizzle/schema";
 import { APP_ROLE, isItTeamRole } from '../../../shared/roles';
 
 
@@ -65,24 +64,28 @@ export async function createNotification(data: { userId: number; title: string; 
   // مدير IT وأعضاء الفريق يتلقون فقط إشعار وصول تذكرة صيانة إلى تقنية المعلومات.
   // Default-deny here prevents purchase/SLA/closure/warehouse/general broadcasts
   // from leaking to either IT role when future notification call sites are added.
-  if (!data.allowSeniorManagement || !data.allowItManager || data.eventKey !== IT_TICKET_ARRIVAL_EVENT) {
-    const recipient = await getUserById(data.userId);
-    if (recipient?.role === "purchase_manager") {
-      const {allowBranchNotification}=await import("../authz/branch-scope");
-      if (!await allowBranchNotification(data.userId,data)) return;
-    }
-    if (recipient?.role === APP_ROLE.SENIOR_MANAGEMENT && !data.allowSeniorManagement) {
-      console.warn(
-        `[Notifications] Blocked notification to senior_management (userId=${data.userId}): "${data.title}" — not in the allowed exception list.`
-      );
-      return;
-    }
-    if (isItTeamRole(recipient?.role) && (!data.allowItManager || data.eventKey !== IT_TICKET_ARRIVAL_EVENT)) {
-      console.warn(
-        `[Notifications] Blocked notification to IT team (userId=${data.userId}): "${data.title}" — only IT ticket arrival notifications are allowed.`
-      );
-      return;
-    }
+  const recipient = await getUserById(data.userId);
+  if (!recipient?.isActive) return;
+  if (data.relatedTicketId) {
+    // Only the verified lifecycle writer below can issue management alerts.
+    if (!data.relatedPoId && isNotificationManager(recipient.role)) return;
+    if (recipient.role === "technician" && !await currentTechnician(db, data.userId, data.relatedTicketId, data.eventKey)) return;
+  }
+  if (recipient?.role === "purchase_manager") {
+    const {allowBranchNotification}=await import("../authz/branch-scope");
+    if (!await allowBranchNotification(data.userId,data)) return;
+  }
+  if (recipient?.role === APP_ROLE.SENIOR_MANAGEMENT && !data.allowSeniorManagement) {
+    console.warn(
+      `[Notifications] Blocked notification to senior_management (userId=${data.userId}): "${data.title}" — not in the allowed exception list.`
+    );
+    return;
+  }
+  if (isItTeamRole(recipient?.role) && (!data.allowItManager || data.eventKey !== IT_TICKET_ARRIVAL_EVENT)) {
+    console.warn(
+      `[Notifications] Blocked notification to IT team (userId=${data.userId}): "${data.title}" — only IT ticket arrival notifications are allowed.`
+    );
+    return;
   }
 
   const [notifInsertResult] = await db.insert(notifications).values({
@@ -134,16 +137,42 @@ export async function createNotification(data: { userId: number; title: string; 
 
   // Send Web Push notification asynchronously (fire-and-forget)
   getWebPush().then(wp => {
-    const url = pricingBundleApprovalNotificationPath(data.eventKey) ?? (data.relatedTicketId ? `/tickets/${data.relatedTicketId}` :
+    const url = pricingBundleApprovalNotificationPath(data.eventKey) ?? (data.relatedTicketId ? ticketAlertPath(recipient.role, data.relatedTicketId) :
                 data.relatedPoId ? `/purchase-orders/${data.relatedPoId}` : "/notifications");
     wp.sendPushToUser(data.userId, {
       title: data.title,
       body: data.message,
       type: data.type || "info",
-      tag: `notif-${data.userId}-${Date.now()}`,
+      tag: `notif-${data.userId}-${notifInsertResult?.insertId || Date.now()}`,
       url,
     }).catch(() => {}); // Ignore push errors
   }).catch(() => {});
+}
+
+// Commit inbox entries before attempting external delivery. A push failure must
+// never make the user retry a successfully saved ticket.
+export async function notifyManagementTicketEvent(ticketId: number, actorId: number, event: AlertEvent) {
+  try {
+    const db = await getDb();
+    if (!db) return;
+    const rows = await db.transaction(tx => recordManagementEvent(tx, ticketId, actorId, event));
+    if (!rows.length) return;
+    for (const row of rows) queueNotificationTranslation(row.id, row.title, row.message, row.userId);
+    const first = rows[0];
+    const subscriptions = await readScopeChunks<typeof pushSubscriptions.$inferSelect>(
+      rows.map(row => row.userId),
+      ids => db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, ids))
+    );
+    if (subscriptions.length) {
+      const wp = await getWebPush();
+      void wp.sendPushToRoles(subscriptions, {
+        title: first.title, body: first.message, type: first.type,
+        tag: `ticket-${ticketId}-${event}`, url: ticketAlertPath(first.role, ticketId),
+      }).catch(error => console.error("[Notifications] Ticket push failed", error));
+    }
+  } catch (error) {
+    console.error("[Notifications] Ticket milestone failed", ticketId, event, error);
+  }
 }
 
 export async function getUserNotifications(userId: number, eventKey?: string) {
@@ -152,13 +181,13 @@ export async function getUserNotifications(userId: number, eventKey?: string) {
   const predicate = eventKey
     ? and(eq(notifications.userId, userId), eq(notifications.eventKey, eventKey))
     : eq(notifications.userId, userId);
-  return db.select().from(notifications).where(and(branchWhere("notifications"),predicate)).orderBy(desc(notifications.createdAt)).limit(50);
+  return db.select().from(notifications).where(and(branchWhere("notifications"),ticketInbox(userId),predicate)).orderBy(desc(notifications.createdAt),desc(notifications.id)).limit(50);
 }
 
 export async function markNotificationRead(id: number, userId: number) {
   const db = await getDb();
   if (!db) return;
-  await db.update(notifications).set({ isRead: true }).where(and(branchWhere("notifications"),eq(notifications.id, id), eq(notifications.userId, userId)));
+  await db.update(notifications).set({ isRead: 1 }).where(and(branchWhere("notifications"),ticketInbox(userId),eq(notifications.id, id), eq(notifications.userId, userId)));
 }
 
 export async function markAllNotificationsRead(userId: number, eventKey?: string) {
@@ -167,16 +196,16 @@ export async function markAllNotificationsRead(userId: number, eventKey?: string
   const predicate = eventKey
     ? and(eq(notifications.userId, userId), eq(notifications.eventKey, eventKey))
     : eq(notifications.userId, userId);
-  await db.update(notifications).set({ isRead: true }).where(and(branchWhere("notifications"),predicate));
+  await db.update(notifications).set({ isRead: 1 }).where(and(branchWhere("notifications"),ticketInbox(userId),predicate));
 }
 
 export async function getUnreadNotificationCount(userId: number, eventKey?: string) {
   const db = await getDb();
   if (!db) return 0;
   const predicate = eventKey
-    ? and(eq(notifications.userId, userId), eq(notifications.eventKey, eventKey), eq(notifications.isRead, false))
-    : and(eq(notifications.userId, userId), eq(notifications.isRead, false));
-  const result = await db.select({ cnt: count() }).from(notifications).where(and(branchWhere("notifications"),predicate));
+    ? and(eq(notifications.userId, userId), eq(notifications.eventKey, eventKey), eq(notifications.isRead, 0))
+    : and(eq(notifications.userId, userId), eq(notifications.isRead, 0));
+  const result = await db.select({ cnt: count() }).from(notifications).where(and(branchWhere("notifications"),ticketInbox(userId),predicate));
   return result[0]?.cnt || 0;
 }
 
@@ -236,3 +265,26 @@ export async function getAllPOItems() {
   }));
 }
 
+
+/** Recheck recipient and assignment after the workflow transaction commits. */
+export async function pushCommittedTechAlerts(ids: number[]) {
+  const db = await getDb();
+  if (!db || !ids.length) return;
+  const rows = await readScopeChunks<typeof notifications.$inferSelect>(ids, chunk =>
+    db.select({ notification: notifications }).from(notifications)
+      .innerJoin(users, eq(users.id, notifications.userId))
+      .where(and(inArray(notifications.id, chunk), eq(users.role, "technician"),
+        eq(users.isActive, 1), technicianAssignment(sql`notifications.userId`, sql`notifications.relatedTicketId`, sql`notifications.eventKey`)))
+      .then(result => result.map(r => r.notification))
+  );
+  if (!rows.length) return;
+  const wp = await getWebPush();
+  for (const row of rows) {
+    if (!row.relatedTicketId) continue;
+    queueNotificationTranslation(row.id, row.title, row.message, row.userId);
+    await wp.sendPushToUser(row.userId, {
+      title: row.title, body: row.message, type: row.type, tag: "ticket-alert-" + row.id,
+      url: ticketAlertPath("technician", row.relatedTicketId),
+    });
+  }
+}

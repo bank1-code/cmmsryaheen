@@ -1,3 +1,4 @@
+import { REPAIR_CONFIRMED } from "@shared/ticket-notifications";
 import { assertLegacyTeamExecutionAllowed } from "../maintenance-teams/execution.guard";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -402,10 +403,8 @@ export const ticketsClosureRouter = router({
     await db.addTicketStatusHistory({ ticketId: input.id, fromStatus: "closed", toStatus: "requester_confirmed", changedById: ctx.user.id });
     await db.createAuditLog({ userId: ctx.user.id, action: "confirm_ticket_completion", entityType: "ticket", entityId: input.id });
 
-    // إشعار للمدير المسؤول والفني المكلّف بأن صاحب البلاغ أكّد إتمام العمل
-    const managers = await db.getTicketWorkflowManagerUsers(ticket);
-    for (const mgr of managers) {
-      await db.createNotification({ userId: mgr.id, title: "✅ تأكيد إتمام العمل", message: `أكّد صاحب البلاغ ${ticket.ticketNumber} إتمام العمل فعلياً`, type: "success", relatedTicketId: input.id });
+    if (ctx.user.role === "purchase_manager" && !ticket.parentTicketId) {
+      await db.notifyManagementTicketEvent(input.id, ctx.user.id, REPAIR_CONFIRMED);
     }
     if (ticket.assignedToId) {
       await db.createNotification({ userId: ticket.assignedToId, title: "✅ تأكيد إتمام العمل", message: `أكّد صاحب البلاغ ${ticket.ticketNumber} إتمام العمل الذي قمت به`, type: "success", relatedTicketId: input.id });

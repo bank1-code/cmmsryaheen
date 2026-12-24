@@ -47,6 +47,7 @@ function trainingEnvironment() {
   return {
     ...env,
     NODE_ENV: "production",
+    WEB_PUSH_ENABLED: "false",
     DOTENV_CONFIG_PATH: "__no_training_dotenv__",
     DATABASE_URL: database.toString(),
     JWT_SECRET: createHmac("sha256", ENV.cookieSecret)

@@ -78,7 +78,7 @@ async function sendToSubscriptions(
   console.log(`[WebPush] Attempting to send to ${subscriptions.length} subscriptions. Payload: ${payload.title}`);
 
   await Promise.allSettled(
-    subscriptions.map(async (sub) => {
+    Array.from(new Map(subscriptions.map(sub => [sub.endpoint, sub])).values()).map(async (sub) => {
       try {
         const response = await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },

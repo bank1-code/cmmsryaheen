@@ -17,7 +17,10 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 
 export type PushPermission = "default" | "granted" | "denied" | "unsupported";
 
-export function usePushNotifications(enabled = true) {
+const pendingSync = new Map<string, Promise<unknown>>();
+const pushStateEvent = "cmms-push-state";
+
+export function usePushNotifications(enabled = true, accountId?: number) {
   const [permission, setPermission] = useState<PushPermission>("default");
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -32,7 +35,8 @@ export function usePushNotifications(enabled = true) {
   const unsubscribeMut = trpc.push.unsubscribe.useMutation();
 
   const isSupported =
-    enabled &&
+    enabled && !/(?:^|; *)cmms_training=1(?:;|$)/.test(document.cookie) &&
+    "Notification" in window &&
     "serviceWorker" in navigator &&
     "PushManager" in window &&
     !!VAPID_PUBLIC_KEY;
@@ -44,18 +48,38 @@ export function usePushNotifications(enabled = true) {
     }
     setPermission(Notification.permission as PushPermission);
 
-    // Check if already subscribed
-    navigator.serviceWorker.ready.then((reg) => {
-      reg.pushManager.getSubscription().then((sub) => {
-        setIsSubscribed(!!sub);
-      });
-    });
+    // Only the authenticated layout rebinds an existing opt-in on sign-in.
+    // Other instances of the hook just reflect that device's state.
+    let active = true;
+    const onState = (event: Event) => {
+      setIsSubscribed((event as CustomEvent<boolean>).detail);
+      setPermission(Notification.permission);
+    };
+    window.addEventListener(pushStateEvent, onState);
+    navigator.serviceWorker.ready.then(async reg => {
+      const sub = await reg.pushManager.getSubscription();
+      if (!active || !sub || Notification.permission !== "granted") return;
+      if (accountId) {
+        const keys = sub.toJSON().keys;
+        if (!keys?.p256dh || !keys.auth) return;
+        const key = accountId + ":" + sub.endpoint;
+        let pending = pendingSync.get(key);
+        if (!pending) {
+          pending = subscribeMut.mutateAsync({
+            endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, userAgent: navigator.userAgent,
+          }).finally(() => pendingSync.delete(key));
+          pendingSync.set(key, pending);
+        }
+        await pending;
+      }
+      if (active) setIsSubscribed(true);
+    }).catch(() => { if (active) setIsSubscribed(false); });
 
     // Listen for subscription change messages from service worker
     const handleMessage = (event: MessageEvent) => {
       if (event.data?.type === "PUSH_SUBSCRIPTION_CHANGED") {
         const sub = event.data.subscription;
-        if (sub?.endpoint) {
+        if (accountId && sub?.endpoint) {
           subscribeMut.mutate({
             endpoint: sub.endpoint,
             p256dh: sub.keys?.p256dh || "",
@@ -68,10 +92,12 @@ export function usePushNotifications(enabled = true) {
 
     navigator.serviceWorker.addEventListener("message", handleMessage);
     return () => {
+      active = false;
+      window.removeEventListener(pushStateEvent, onState);
       navigator.serviceWorker.removeEventListener("message", handleMessage);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSupported]);
+  }, [isSupported, accountId]);
 
   const subscribe = useCallback(async () => {
     if (!isSupported) return false;
@@ -93,14 +119,12 @@ export function usePushNotifications(enabled = true) {
       }
 
       // Subscribe to push
-      console.log("[Push] Subscribing with key:", VAPID_PUBLIC_KEY);
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
       });
 
       const subJson = sub.toJSON();
-      console.log("[Push] Subscription successful:", subJson.endpoint);
       await subscribeMut.mutateAsync({
         endpoint: subJson.endpoint!,
         p256dh: (subJson.keys as any)?.p256dh || "",
@@ -108,7 +132,7 @@ export function usePushNotifications(enabled = true) {
         userAgent: navigator.userAgent,
       });
 
-      setIsSubscribed(true);
+      window.dispatchEvent(new CustomEvent(pushStateEvent, { detail: true }));
       return true;
     } catch (err) {
       console.error("[Push] Subscribe failed:", err);
@@ -127,7 +151,7 @@ export function usePushNotifications(enabled = true) {
       if (sub) {
         await unsubscribeMut.mutateAsync({ endpoint: sub.endpoint });
         await sub.unsubscribe();
-        setIsSubscribed(false);
+        window.dispatchEvent(new CustomEvent(pushStateEvent, { detail: false }));
       }
     } catch (err) {
       console.error("[Push] Unsubscribe failed:", err);

@@ -1,3 +1,4 @@
+import {ticketRecipient,rememberNotice} from "./notifications/ticket-policy";
 import { sql, type SQL } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { isExternalRouteReviewer, ownsExternalRouteReview, type ExternalRoute, type ExternalRouteReview } from "../../shared/external-route-review";
@@ -80,7 +81,7 @@ export async function returnExternalRoute(actor: Actor, input: { ticketId: numbe
     await teamAction(tx, team, actor, "external_route_returned", reason, "blocked", null, `external-return:${item.id}:${Number(team?.revision ?? 0) + 1}`);
     await audit(tx, actor, item.id, "external_route_returned", { reason, reviewerId, ticketId: input.ticketId });
     await tx.execute(sql`INSERT INTO ticket_status_history (ticketId,fromStatus,toStatus,changedById,notes) VALUES (${input.ticketId},'work_approved','under_inspection',${actor.id},${`إعادة بند ${item.itemNumber} من المستودع لمراجعة المسار: ${reason}`})`);
-    await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,relatedTicketId) VALUES (${reviewerId},'طلب مراجعة مسار الصيانة',${`أعاد المستودع بند ${item.itemNumber}: ${reason}`},'ticket_updated',${input.ticketId})`);
+    await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,relatedTicketId) SELECT nr.id,'طلب مراجعة مسار الصيانة',${`أعاد المستودع بند ${item.itemNumber}: ${reason}`},'ticket_updated',${input.ticketId} ${ticketRecipient(reviewerId,input.ticketId)}`);
     return { success: true };
   });
 }
@@ -109,7 +110,8 @@ export async function decideExternalRoute(actor: Actor, input: { ticketId: numbe
   if (!isExternalRouteReviewer(actor.role)) fail("المراجعة للمسؤول فقط", "FORBIDDEN");
   const reason = input.reason.trim();
   if (!reason || reason.length > 4000 || !["A", "B", "C"].includes(input.path)) fail("حدد المسار واكتب سبب القرار", "BAD_REQUEST");
-  return (port ?? await database()).transaction(async tx => {
+  const noticeIds: number[] = [];
+  const outcome = await (port ?? await database()).transaction(async tx => {
     await identity(tx, actor);
     const { item, team, ticket } = await lockItem(tx, input.ticketId, input.ticketItemId);
     const [last] = await latestReview(tx, item.id);
@@ -133,7 +135,11 @@ export async function decideExternalRoute(actor: Actor, input: { ticketId: numbe
       ? await rows(tx, sql`SELECT id FROM users WHERE role='warehouse' AND isActive=1`)
       : team ? await rows(tx, sql`SELECT u.id FROM users u WHERE u.isActive=1 AND (u.id=${ticket.assignedToId ?? 0} OR EXISTS (SELECT 1 FROM ticket_task_assignees participant INNER JOIN ticket_tasks task ON task.id=participant.taskId WHERE participant.userId=u.id AND task.id=${ticket.sourceTaskId ?? 0} AND task.convertedTicketId=${ticket.id} AND task.ticketId=${ticket.parentTicketId ?? 0}))`)
       : await rows(tx, sql`SELECT id FROM users WHERE id=${Number(item.assignedToId || 0)} AND isActive=1`);
-    for (const recipient of recipients) await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,relatedTicketId) VALUES (${Number(recipient.id)},'تمت مراجعة مسار الصيانة',${note},'ticket_updated',${input.ticketId})`);
+    for (const recipient of recipients) rememberNotice(noticeIds, await tx.execute(sql`INSERT INTO notifications (userId,title,message,type,relatedTicketId) SELECT nr.id,'تمت مراجعة مسار الصيانة',${note},'ticket_updated',${input.ticketId} ${ticketRecipient(Number(recipient.id),input.ticketId)}`));
     return { success: true };
   });
+  if (noticeIds.length) void import("../_core/db/notifications")
+    .then(db => db.pushCommittedTechAlerts(noticeIds))
+    .catch(error => console.error("[Notifications] Route push failed", error));
+  return outcome;
 }

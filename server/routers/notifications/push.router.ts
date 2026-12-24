@@ -26,7 +26,7 @@ export const pushRouter = router({
   unsubscribe: protectedProcedure.input(z.object({
     endpoint: z.string(),
   })).mutation(async ({ input, ctx }) => {
-    await db.deletePushSubscription(input.endpoint, ctx.user.role === "technician" ? ctx.user.id : undefined);
+    await db.deletePushSubscription(input.endpoint, ctx.user.id);
     return { success: true };
   }),
 

@@ -18,7 +18,11 @@ export function NamedTechnicianTickets({
   rows,
   bucket,
   onChanged,
+  initialTicketId = null,
+  onCloseLinked,
 }: {
+  initialTicketId?: number | null;
+  onCloseLinked?: () => void;
   rows?: Array<{
     id: number;
     ticketNumber: string;
@@ -31,7 +35,7 @@ export function NamedTechnicianTickets({
 } = {}) {
   const { t, language, dir } = useTranslation();
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(initialTicketId);
   const query = trpc.tickets.listPaginated.useQuery(
     { page, pageSize: 20, groupSubTickets: false },
     { retry: false, enabled: rows == null }
@@ -40,6 +44,7 @@ export function NamedTechnicianTickets({
     language === "ar" ? a : language === "ur" ? u : e;
   const close = () => {
     setSelected(null);
+    if (initialTicketId) onCloseLinked?.();
     if (rows == null) void query.refetch();
     else onChanged?.();
   };

@@ -35,11 +35,21 @@ export function useAuth(options?: UseAuthOptions) {
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
       utils.auth.me.setData(undefined, null);
+      utils.notifications.summary.setData(undefined, { items: [], unreadCount: 0 });
+      utils.notifications.list.setData(undefined, []);
     },
   });
 
   const logout = useCallback(async () => {
     try {
+      // Unlink only this browser. Preserve its local opt-in for the next login.
+      if ("serviceWorker" in navigator && !/(?:^|; *)cmms_training=1(?:;|$)/.test(document.cookie)) {
+        try {
+          const registration = await navigator.serviceWorker.getRegistration();
+          const sub = await registration?.pushManager?.getSubscription();
+          if (sub) await utils.client.push.unsubscribe.mutate({ endpoint: sub.endpoint });
+        } catch { /* Push availability must never prevent logout. */ }
+      }
       await logoutMutation.mutateAsync();
     } catch (error: unknown) {
       if (

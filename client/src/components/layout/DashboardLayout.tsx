@@ -1,3 +1,4 @@
+import { ticketAlertPath } from "@shared/ticket-notifications";
 import {TrainingEntry} from "@/components/GuidedDemo";
 import { isDelegateRole } from "@shared/roles";
 import { CONSTRUCTION_ROLE_RETIRED_MESSAGE } from "@shared/construction-retirement";
@@ -517,14 +518,14 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
     },
     onError: (err) => toast.error(err.message),
   });
-  const prevNotifIdsRef = useRef<Set<number>>(new Set());
+  const prevNotifIdsRef = useRef<{ userId: number; ids: Set<number> } | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     const saved = localStorage.getItem("notif-sound-enabled");
     return saved === null ? true : saved === "true";
   });
 
   // ── Push Notifications (mobile/desktop OS-level) ──
-  const { isSupported: pushSupported, isSubscribed: pushSubscribed, subscribe: pushSubscribe, unsubscribe: pushUnsubscribe } = usePushNotifications(!isReadOnly);
+  const { isSupported: pushSupported, permission: pushPermission, isSubscribed: pushSubscribed, subscribe: pushSubscribe, unsubscribe: pushUnsubscribe } = usePushNotifications(!isReadOnly, authenticatedUser?.id);
 
   // ── Play notification sound ──
   const playNotifSound = useCallback(() => {
@@ -545,10 +546,14 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
   }, []);
 
   useEffect(() => {
-    if (!latestNotifications) return;
+    if (!latestNotifications || !user?.id) return;
     const unread = latestNotifications.filter(n => !n.isRead);
     const currentIds = new Set(unread.map(n => n.id));
-    const newNotifs = unread.filter(n => !prevNotifIdsRef.current.has(n.id) && prevNotifIdsRef.current.size > 0);
+    const previous = prevNotifIdsRef.current;
+    const newNotifs = previous && previous.userId === user.id
+      ? unread.filter(n => !previous.ids.has(n.id))
+      : [];
+    setPopupNotifs(prev => prev.filter(p => previous?.userId === user.id && currentIds.has(p.id)));
     if (newNotifs.length > 0) {
       setPopupNotifs(prev => [
         ...prev,
@@ -561,8 +566,8 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
       });
       if (soundEnabled) playNotifSound();
     }
-    prevNotifIdsRef.current = currentIds;
-  }, [latestNotifications, soundEnabled, playNotifSound]);
+    prevNotifIdsRef.current = { userId: user.id, ids: currentIds };
+  }, [user?.id, latestNotifications, soundEnabled, playNotifSound]);
 
   const dismissPopup = useCallback((id: number) => {
     setPopupNotifs(prev => prev.filter(p => p.id !== id));
@@ -1018,7 +1023,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
                 {visibleSections.flatMap(s => s.items).find(i => isItemActive(i.path))?.label ?? t.nav.menu}
               </span>
             </div>
-            <div className="relative cursor-pointer" onClick={() => setLocation("/notifications")}>
+            <div className="relative cursor-pointer" onClick={() => setLocation(role === "technician" ? "/maintenance-team-tickets?notifications=1" : "/notifications")}>
               <Bell className="h-5 w-5 text-muted-foreground" />
               {(unreadCount || 0) > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-destructive text-destructive-foreground text-[10px] rounded-full flex items-center justify-center font-bold animate-pulse">
@@ -1175,7 +1180,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
         {popupNotifs.length === 0 && (
           <button
             onClick={async () => {
-              const next = !soundEnabled;
+              const next = !soundEnabled || (pushSupported && !pushSubscribed && pushPermission !== "denied");
               setSoundEnabled(next);
               localStorage.setItem("notif-sound-enabled", String(next));
               // عند التفعيل: اطلب إذن إشعارات الهاتف أيضاً
@@ -1206,9 +1211,9 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
               }
             }}
             className="self-end text-[10px] text-muted-foreground hover:text-foreground bg-background/80 border border-border rounded-full px-2 py-0.5 backdrop-blur transition-colors"
-            title={soundEnabled ? "إيقاف صوت التنبيه وإشعارات الجوال" : "تفعيل صوت التنبيه وإشعارات الجوال"}
+            title={soundEnabled && (!pushSupported || pushSubscribed || pushPermission === "denied") ? "إيقاف صوت التنبيه وإشعارات الجوال" : "تفعيل صوت التنبيه وإشعارات الجوال"}
           >
-            {soundEnabled ? "🔔" : "🔕"}
+            {soundEnabled ? "🔔" : "🔕"}{pushSupported && !pushSubscribed && pushPermission === "default" && " تفعيل إشعارات الجوال"}
           </button>
         )}
         {popupNotifs.map((notif) => {
@@ -1228,7 +1233,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
                 <div className="flex gap-2 mt-2">
                   {notif.relatedTicketId && (
                     <button
-                      onClick={() => { setLocation(ticketTeamNotificationPath(notif.eventKey, notif.relatedTicketId) ?? `/tickets/${notif.relatedTicketId}`); dismissPopup(notif.id); }}
+                      onClick={() => { setLocation(role === "technician" ? ticketAlertPath(role, notif.relatedTicketId!) : ticketTeamNotificationPath(notif.eventKey, notif.relatedTicketId) ?? `/tickets/${notif.relatedTicketId}`); dismissPopup(notif.id); }}
                       className={`text-xs font-medium hover:underline ${style.iconColor}`}
                     >
                       عرض البلاغ

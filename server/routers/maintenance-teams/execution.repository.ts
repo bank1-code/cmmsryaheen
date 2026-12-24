@@ -616,6 +616,7 @@ export class SqlExecutionStore implements Store {
   ): Promise<T> {
     const deps = await this.load();
     const committedActions: Action[] = [];
+    const noticeIds: number[] = [];
     const outcome = await deps.db.transaction(async tx => {
       const state = await loadExecution(
           tx,
@@ -631,11 +632,14 @@ export class SqlExecutionStore implements Store {
       );
       if (state.assignments[0].revision !== before.assignments[0].revision) {
         const { bridgeTicketExecution } = await import("./execution.workflow");
-        await bridgeTicketExecution(tx, before, state, this.actor);
+        await bridgeTicketExecution(tx, before, state, this.actor, noticeIds);
         await persistExecution(tx, before, state, this.actor, committedActions);
       }
       return result;
     });
+    if (noticeIds.length) void import("../../_core/db/notifications")
+      .then(db => db.pushCommittedTechAlerts(noticeIds))
+      .catch(error => console.error("[Notifications] Execution push failed", error));
     // Translation is best effort after commit: neither latency nor failure changes execution.
     if (committedActions.length && deps.queueActionTranslations) {
       void Promise.resolve().then(() => deps.queueActionTranslations!(committedActions))
