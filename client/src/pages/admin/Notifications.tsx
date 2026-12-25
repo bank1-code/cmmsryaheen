@@ -7,7 +7,7 @@ import { useTranslation } from "@/contexts/LanguageContext";
 import { useLocation } from "wouter";
 import { ticketTeamNotificationPath } from "@shared/maintenance-team-tickets/warehouse-navigation";
 import { pricingBundleApprovalNotificationPath } from "@shared/delegate-pricing-bundles";
-import { usePushNotifications } from "@/hooks/usePushNotifications";
+import { useDevicePush } from "@/hooks/usePushNotifications";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -141,7 +141,7 @@ export default function Notifications() {
     onSuccess: () => { toast.success(t.notifications.allMarkedRead); refetch(); }
   });
 
-  const { isSupported, permission, isSubscribed, isLoading: pushLoading, subscribe, unsubscribe } = usePushNotifications();
+  const { isSupported, issue, isSubscribed, isLoading: pushLoading, toggle } = useDevicePush();
 
   // ─── Dynamic content translation ────────────────────────────────────────
   // كل الإشعارات تُنشأ بنصوص عربية في الخادم (originalLanguage = "ar" دائماً)،
@@ -181,15 +181,9 @@ export default function Notifications() {
   }, [notifications, activeFilter]);
 
   const handlePushToggle = async () => {
-    if (isSubscribed) {
-      await unsubscribe();
-      toast.success(t.notifications.pushDisabled);
-    } else {
-      const ok = await subscribe();
-      if (ok) toast.success(t.notifications.pushEnabled);
-      else if (permission === "denied") toast.error(t.notifications.pushDenied);
-      else toast.error(t.notifications.pushFailed);
-    }
+    const error = await toggle();
+    if (error) toast.error(t.notifications.pushIssues[error]);
+    else toast.success(isSubscribed ? t.notifications.pushDisabled : t.notifications.pushEnabled);
   };
 
   const [mainTab, setMainTab] = useState<"notifications" | "kpi">("notifications");
@@ -250,9 +244,9 @@ export default function Notifications() {
               variant={isSubscribed ? "default" : "outline"}
               size="sm"
               onClick={handlePushToggle}
-              disabled={pushLoading || permission === "denied"}
+              disabled={pushLoading || issue === "denied"}
               className="gap-2"
-              title={permission === "denied" ? t.notifications.pushBlockedTitle : undefined}
+              title={issue === "denied" ? t.notifications.pushBlockedTitle : undefined}
             >
               {isSubscribed
                 ? <><BellOff className="w-4 h-4" /> {t.notifications.pushToggleOff}</>
@@ -280,7 +274,7 @@ export default function Notifications() {
       </div>
 
       {/* ── Push banners ── */}
-      {isSupported && !isSubscribed && permission !== "denied" && (
+      {isSupported && !isSubscribed && !issue && (
         <div className="flex items-center gap-3 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-sm text-blue-700 dark:text-blue-300">
           <Smartphone className="w-4 h-4 shrink-0" />
           <span>{t.notifications.pushHint}</span>
@@ -289,10 +283,10 @@ export default function Notifications() {
           </Button>
         </div>
       )}
-      {permission === "denied" && (
+      {issue && (
         <div className="flex items-center gap-3 p-3 rounded-lg bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800 text-sm text-orange-700 dark:text-orange-300">
           <BellOff className="w-4 h-4 shrink-0" />
-          <span>{t.notifications.pushBlockedBanner}</span>
+          <span>{t.notifications.pushIssues[issue]}</span>
         </div>
       )}
 

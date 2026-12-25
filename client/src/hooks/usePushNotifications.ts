@@ -1,8 +1,18 @@
-import { useState, useEffect, useCallback } from "react";
+import {
+  browserPushIssue,
+  enableDevicePush,
+  preparePushWorker,
+  subscriptionData,
+  supportsWorkerPush,
+  type PushIssue,
+} from "@/lib/devicePush";
+
+import { useState, useEffect, useRef, createContext, useContext } from "react";
 import { trpc } from "@/lib/trpc";
 
 // Hardcoded VAPID public key to ensure push notifications work even if env vars are missing during build
-const VAPID_PUBLIC_KEY = "BIcXGPuv5r98Hmy94JZb44fjm4wL1sOIh6rpywqJUbblRmnDOTQ63A98JRpeacbedMr3cTq0J1iqBWaE7_1uVr8";
+const VAPID_PUBLIC_KEY =
+  "BIcXGPuv5r98Hmy94JZb44fjm4wL1sOIh6rpywqJUbblRmnDOTQ63A98JRpeacbedMr3cTq0J1iqBWaE7_1uVr8";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -15,150 +25,130 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
-export type PushPermission = "default" | "granted" | "denied" | "unsupported";
+export const DevicePushContext = createContext<ReturnType<
+  typeof usePushNotifications
+> | null>(null);
+export function useDevicePush() {
+  const state = useContext(DevicePushContext);
+  if (!state) throw new Error("Missing device push provider");
+  return state;
+}
 
-const pendingSync = new Map<string, Promise<unknown>>();
-const pushStateEvent = "cmms-push-state";
-
-export function usePushNotifications(enabled = true, accountId?: number) {
-  const [permission, setPermission] = useState<PushPermission>("default");
+export function usePushNotifications(enabled: boolean, accountId?: number) {
+  const available =
+    enabled &&
+    !!accountId &&
+    !/(?:^|; *)cmms_training=1(?:;|$)/.test(document.cookie);
+  const [registration, setRegistration] =
+    useState<ServiceWorkerRegistration | null>(null);
+  const [issue, setIssue] = useState<PushIssue | null>(null);
   const [isSubscribed, setIsSubscribed] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setLoading] = useState(available);
+  const [attempt, retry] = useState(0);
+  const { mutateAsync: save } = trpc.push.subscribe.useMutation();
+  const { mutateAsync: remove } = trpc.push.unsubscribe.useMutation();
+  const busy = useRef(false);
 
   useEffect(() => {
-    if (!VAPID_PUBLIC_KEY) {
-      console.error("[Push] VAPID Public Key is missing from environment variables!");
-    }
-  }, []);
-
-  const subscribeMut = trpc.push.subscribe.useMutation();
-  const unsubscribeMut = trpc.push.unsubscribe.useMutation();
-
-  const isSupported =
-    enabled && !/(?:^|; *)cmms_training=1(?:;|$)/.test(document.cookie) &&
-    "Notification" in window &&
-    "serviceWorker" in navigator &&
-    "PushManager" in window &&
-    !!VAPID_PUBLIC_KEY;
-
-  useEffect(() => {
-    if (!isSupported) {
-      setPermission("unsupported");
+    let active = true;
+    setRegistration(null);
+    setIsSubscribed(false);
+    setIssue(null);
+    if (!available) {
+      setLoading(false);
       return;
     }
-    setPermission(Notification.permission as PushPermission);
-
-    // Only the authenticated layout rebinds an existing opt-in on sign-in.
-    // Other instances of the hook just reflect that device's state.
-    let active = true;
-    const onState = (event: Event) => {
-      setIsSubscribed((event as CustomEvent<boolean>).detail);
-      setPermission(Notification.permission);
-    };
-    window.addEventListener(pushStateEvent, onState);
-    navigator.serviceWorker.ready.then(async reg => {
-      const sub = await reg.pushManager.getSubscription();
-      if (!active || !sub || Notification.permission !== "granted") return;
-      if (accountId) {
-        const keys = sub.toJSON().keys;
-        if (!keys?.p256dh || !keys.auth) return;
-        const key = accountId + ":" + sub.endpoint;
-        let pending = pendingSync.get(key);
-        if (!pending) {
-          pending = subscribeMut.mutateAsync({
-            endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, userAgent: navigator.userAgent,
-          }).finally(() => pendingSync.delete(key));
-          pendingSync.set(key, pending);
+    const problem = browserPushIssue();
+    if (problem) {
+      setIssue(problem);
+      setLoading(false);
+      return;
+    }
+    async function sync() {
+      setLoading(true);
+      let step: PushIssue = "worker";
+      try {
+        const reg = await preparePushWorker();
+        if (!active) return;
+        if (!supportsWorkerPush(reg)) {
+          setIssue(
+            /iPhone|iPad|iPod/i.test(navigator.userAgent)
+              ? "ios"
+              : "unsupported"
+          );
+          return;
         }
-        await pending;
-      }
-      if (active) setIsSubscribed(true);
-    }).catch(() => { if (active) setIsSubscribed(false); });
-
-    // Listen for subscription change messages from service worker
-    const handleMessage = (event: MessageEvent) => {
-      if (event.data?.type === "PUSH_SUBSCRIPTION_CHANGED") {
-        const sub = event.data.subscription;
-        if (accountId && sub?.endpoint) {
-          subscribeMut.mutate({
-            endpoint: sub.endpoint,
-            p256dh: sub.keys?.p256dh || "",
-            auth: sub.keys?.auth || "",
-            userAgent: navigator.userAgent,
-          });
+        setRegistration(reg);
+        if (Notification.permission === "denied") {
+          setIssue("denied");
+          return;
         }
+        if (Notification.permission !== "granted") return;
+        step = "subscription";
+        const sub = await reg.pushManager.getSubscription();
+        if (!active || !sub) return;
+        const data = subscriptionData(sub);
+        step = "save";
+        await save(data);
+        if (active) setIsSubscribed(true);
+      } catch {
+        if (active) setIssue(step);
+      } finally {
+        if (active) setLoading(false);
       }
+    }
+    const updated = (event: MessageEvent) => {
+      if (event.data?.type === "PUSH_SUBSCRIPTION_CHANGED" && !busy.current)
+        retry(n => n + 1);
     };
-
-    navigator.serviceWorker.addEventListener("message", handleMessage);
+    navigator.serviceWorker.addEventListener("message", updated);
+    void sync();
     return () => {
       active = false;
-      window.removeEventListener(pushStateEvent, onState);
-      navigator.serviceWorker.removeEventListener("message", handleMessage);
+      navigator.serviceWorker.removeEventListener("message", updated);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSupported, accountId]);
+  }, [available, accountId, attempt, save]);
 
-  const subscribe = useCallback(async () => {
-    if (!isSupported) return false;
-    setIsLoading(true);
-    try {
-      // Register service worker
-      const reg = await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
-
-      // Request permission
-      const perm = await Notification.requestPermission();
-      setPermission(perm as PushPermission);
-      if (perm !== "granted") return false;
-
-      // Unsubscribe from any existing subscription first to avoid conflicts
-      const existingSub = await reg.pushManager.getSubscription();
-      if (existingSub) {
-        await existingSub.unsubscribe();
-      }
-
-      // Subscribe to push
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-      });
-
-      const subJson = sub.toJSON();
-      await subscribeMut.mutateAsync({
-        endpoint: subJson.endpoint!,
-        p256dh: (subJson.keys as any)?.p256dh || "",
-        auth: (subJson.keys as any)?.auth || "",
-        userAgent: navigator.userAgent,
-      });
-
-      window.dispatchEvent(new CustomEvent(pushStateEvent, { detail: true }));
-      return true;
-    } catch (err) {
-      console.error("[Push] Subscribe failed:", err);
-      return false;
-    } finally {
-      setIsLoading(false);
+  async function toggle(): Promise<PushIssue | null> {
+    if (!registration || !available || busy.current || isLoading) {
+      if (issue === "worker") retry(n => n + 1);
+      return issue ?? "worker";
     }
-  }, [isSupported, subscribeMut]);
-
-  const unsubscribe = useCallback(async () => {
-    if (!isSupported) return;
-    setIsLoading(true);
+    setLoading(true);
+    busy.current = true;
     try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      if (sub) {
-        await unsubscribeMut.mutateAsync({ endpoint: sub.endpoint });
-        await sub.unsubscribe();
-        window.dispatchEvent(new CustomEvent(pushStateEvent, { detail: false }));
+      if (isSubscribed) {
+        const sub = await registration.pushManager.getSubscription();
+        if (sub) {
+          await remove({ endpoint: sub.endpoint });
+          await sub.unsubscribe();
+        }
+        setIsSubscribed(false);
+        setIssue(null);
+        return null;
       }
-    } catch (err) {
-      console.error("[Push] Unsubscribe failed:", err);
+      const error = await enableDevicePush(
+        registration,
+        urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        save
+      );
+      setIssue(error);
+      setIsSubscribed(!error);
+      return error;
+    } catch {
+      setIssue("subscription");
+      return "subscription";
     } finally {
-      setIsLoading(false);
+      busy.current = false;
+      setLoading(false);
     }
-  }, [isSupported, unsubscribeMut]);
-
-  return { isSupported, permission, isSubscribed, isLoading, subscribe, unsubscribe };
+  }
+  return {
+    isSupported: !!registration && available,
+    available,
+    isLoading,
+    isSubscribed,
+    issue,
+    toggle,
+  };
 }

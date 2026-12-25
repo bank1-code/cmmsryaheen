@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure } from "../_shared/procedures";
 import * as db from "../../_core/db";
@@ -9,17 +10,21 @@ export const pushRouter = router({
 
   subscribe: protectedProcedure.input(z.object({
     endpoint: z.string().url(),
-    p256dh: z.string(),
-    auth: z.string(),
+    p256dh: z.string().min(1),
+    auth: z.string().min(1),
     userAgent: z.string().optional(),
   })).mutation(async ({ input, ctx }) => {
-    await db.savePushSubscription({
+    if (process.env.WEB_PUSH_ENABLED === "false") {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "إشعارات الجوال معطلة على الخادم" });
+    }
+    const id = await db.savePushSubscription({
       userId: ctx.user.id,
       endpoint: input.endpoint,
       p256dh: input.p256dh,
       auth: input.auth,
       userAgent: input.userAgent,
     });
+    if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر حفظ اشتراك الجهاز" });
     return { success: true };
   }),
 

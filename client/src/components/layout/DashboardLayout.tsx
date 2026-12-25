@@ -54,7 +54,7 @@ import { trpc } from "@/lib/trpc";
 import { useCatalogMode } from "@/hooks/useCatalogMode";
 import { useTranslation } from "@/contexts/LanguageContext";
 import LanguageSwitcher from "@/components/common/LanguageSwitcher";
-import { usePushNotifications } from "@/hooks/usePushNotifications";
+import { DevicePushContext, usePushNotifications } from "@/hooks/usePushNotifications";
 import { canRoleAccessPath } from "@shared/roles";
 import { canReadApprovedPricingDocuments, approvedPricingDocumentPageAllowed } from "@shared/approved-pricing-documents";
 import { isObserver } from "@shared/observer-policy";
@@ -525,7 +525,8 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
   });
 
   // ── Push Notifications (mobile/desktop OS-level) ──
-  const { isSupported: pushSupported, permission: pushPermission, isSubscribed: pushSubscribed, subscribe: pushSubscribe, unsubscribe: pushUnsubscribe } = usePushNotifications(!isReadOnly, authenticatedUser?.id);
+  const push = usePushNotifications(!isReadOnly, authenticatedUser?.id);
+  const pushLabel = push.isSubscribed ? t.notifications.pushToggleOff : t.notifications.pushToggleOn;
 
   // ── Play notification sound ──
   const playNotifSound = useCallback(() => {
@@ -1059,7 +1060,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
         <main className="flex-1 p-4 md:p-6"><ObserverReadOnlyBoundary active={!!isReadOnly}>{noBranch ? <div className="mx-auto max-w-md rounded-xl border p-6 text-center" role="status">
           <h2 className="font-bold">لم يُحدّد لك فرع نشط</h2>
           <p className="mt-2 text-muted-foreground">تواصل مع مدير النظام لتحديد الفروع المسموح لك بإدارتها.</p>
-        </div> : canAccessCurrentPath ? children : null}</ObserverReadOnlyBoundary></main>
+        </div> : canAccessCurrentPath ? <DevicePushContext.Provider value={push}>{children}</DevicePushContext.Provider> : null}</ObserverReadOnlyBoundary></main>
       </SidebarInset>
 
       {/* ── iOS Install Guide ── */}
@@ -1072,7 +1073,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
                 <span className="text-2xl">📱</span>
                 <div>
                   <p className="font-bold text-sm text-foreground">ثبّت التطبيق على iPhone</p>
-                  <p className="text-xs text-muted-foreground">للوصول السريع بدون فتح المتصفح</p>
+                  <p className="text-xs text-muted-foreground">لتفعيل إشعارات الجوال، افتح رياحين بدون شريط عنوان Safari</p>
                 </div>
               </div>
               <button onClick={dismissIOSGuide} className="text-muted-foreground hover:text-foreground transition-colors p-1">
@@ -1087,7 +1088,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
               </div>
               <div className="flex items-center gap-3 bg-muted/50 rounded-xl p-3">
                 <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center shrink-0">2</div>
-                <p className="text-sm text-foreground">اضغط على أيقونة المشاركة <span className="font-bold">⬆️</span> في أسفل الشاشة</p>
+                <p className="text-sm text-foreground">اضغط <span className="font-bold text-primary">مشاركة</span>. إذا لم يظهر الزر، اضغط على النقاط الثلاث (⋯) ثم اختر مشاركة.</p>
               </div>
               <div className="flex items-center gap-3 bg-muted/50 rounded-xl p-3">
                 <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center shrink-0">3</div>
@@ -1095,7 +1096,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
               </div>
               <div className="flex items-center gap-3 bg-muted/50 rounded-xl p-3">
                 <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center shrink-0">4</div>
-                <p className="text-sm text-foreground">اضغط <span className="font-bold text-primary">"إضافة"</span> — يظهر التطبيق فوراً على شاشتك</p>
+                <p className="text-sm text-foreground">فعّل <span className="font-bold text-primary">«فتح كتطبيق ويب»</span> إن ظهر الخيار، ثم اضغط «إضافة». افتح رياحين من الأيقونة وفعّل إشعارات الجوال.</p>
               </div>
             </div>
             {/* Dismiss */}
@@ -1176,45 +1177,37 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
 
       {/* ── Live Notification Popups ── */}
       <div className="fixed bottom-4 left-4 z-[9999] flex flex-col gap-2 max-w-sm" dir="rtl">
-        {/* Sound toggle button */}
         {popupNotifs.length === 0 && (
-          <button
-            onClick={async () => {
-              const next = !soundEnabled || (pushSupported && !pushSubscribed && pushPermission !== "denied");
-              setSoundEnabled(next);
-              localStorage.setItem("notif-sound-enabled", String(next));
-              // عند التفعيل: اطلب إذن إشعارات الهاتف أيضاً
-              if (next) {
-                if (!pushSupported) {
-                  // تشخيص سبب عدم الدعم
-                  const reason = !("serviceWorker" in navigator) ? "المتصفح لا يدعم Service Worker" :
-                                 !("PushManager" in window) ? "المتصفح لا يدعم Push Manager" :
-                                 "مفاتيح التشفير VAPID مفقودة من الإعدادات";
-                  toast.error(`إشعارات الجوال غير مدعومة: ${reason}`);
-                } else {
-                  try {
-                    const ok = await pushSubscribe();
-                    if (ok) {
-                      toast.success("تم تفعيل إشعارات الجوال بنجاح! ستصلك التنبيهات حتى عند إغلاق التطبيق.");
-                    } else {
-                      toast.error("لم يتم تفعيل إشعارات الجوال. يرجى التأكد من السماح بالإشعارات في إعدادات المتصفح.");
-                    }
-                  } catch (err: any) {
-                    console.error("[Push] Error during bell toggle subscribe:", err);
-                    toast.error(`فشل تفعيل إشعارات الجوال: ${err.message || "خطأ غير معروف"}`);
-                  }
-                }
-              }
-              // عند الإيقاف: ألغِ اشتراك إشعارات الهاتف أيضاً
-              if (!next && pushSupported && pushSubscribed) {
-                await pushUnsubscribe();
-              }
-            }}
-            className="self-end text-[10px] text-muted-foreground hover:text-foreground bg-background/80 border border-border rounded-full px-2 py-0.5 backdrop-blur transition-colors"
-            title={soundEnabled && (!pushSupported || pushSubscribed || pushPermission === "denied") ? "إيقاف صوت التنبيه وإشعارات الجوال" : "تفعيل صوت التنبيه وإشعارات الجوال"}
-          >
-            {soundEnabled ? "🔔" : "🔕"}{pushSupported && !pushSubscribed && pushPermission === "default" && " تفعيل إشعارات الجوال"}
-          </button>
+          <div className="self-end flex items-center gap-1 rounded-full border bg-background/95 shadow-sm">
+            <button
+              type="button"
+              className="p-2 text-sm"
+              aria-pressed={soundEnabled}
+              title={soundEnabled ? "إيقاف صوت التنبيه داخل البرنامج" : "تفعيل صوت التنبيه داخل البرنامج"}
+              onClick={() => {
+                setSoundEnabled(!soundEnabled);
+                localStorage.setItem("notif-sound-enabled", String(!soundEnabled));
+              }}
+            >
+              {soundEnabled ? "🔊" : "🔇"}
+            </button>
+            {push.available && <button
+              type="button"
+              aria-label={pushLabel}
+              title={pushLabel}
+              aria-pressed={push.isSubscribed}
+              disabled={push.isLoading}
+              className="px-2 py-2 text-xs disabled:opacity-60"
+              onClick={async () => {
+                if (push.issue === "install") setShowIOSGuide(true);
+                const error = await push.toggle();
+                if (error) toast.error(t.notifications.pushIssues[error], { duration: 8000 });
+                else toast.success(push.isSubscribed ? t.notifications.pushDisabled : t.notifications.pushEnabled);
+              }}
+            >
+              {push.isLoading ? "…" : push.isSubscribed ? "🔔" : "🔕 " + pushLabel}
+            </button>}
+          </div>
         )}
         {popupNotifs.map((notif) => {
           const style = getNotifStyle(notif.type);
