@@ -11,7 +11,9 @@ function ensureInit() {
   // Hardcoded VAPID keys to ensure reliability across all environments
   const publicKey = "BIcXGPuv5r98Hmy94JZb44fjm4wL1sOIh6rpywqJUbblRmnDOTQ63A98JRpeacbedMr3cTq0J1iqBWaE7_1uVr8";
   const privateKey = "WAJwNwUcuqH7Nsdg2HouM2LCdwAKiX6ibIJURKUCTEs";
-  const subject = "mailto:admin@cmms.local";
+  // APNs rejected the previous local VAPID subject (403 BadJwtToken).
+  // Keep the verified public origin independent of request Host headers.
+  const subject = "https://cmmsryaheen-production.up.railway.app";
 
   try {
     webpush.setVapidDetails(subject, publicKey, privateKey);

@@ -100,3 +100,17 @@ test("Web Push sends once per device and training never delivers", async () => {
   await send([sub],payload);
   assert.deepEqual(calls,[[sub.endpoint,sub.p256dh,payload.url]]);
 });
+
+test("VAPID initialization uses the public origin accepted by Apple", () => {
+  let contact;
+  const initialize = vm.runInNewContext(
+    productionFunction("server/services/notifications/webPush.ts", "ensureInit"),
+    {
+      initialized: false,
+      console: { log() {}, error() {} },
+      webpush: { setVapidDetails(subject) { contact = subject; } },
+    }
+  );
+  initialize();
+  assert.equal(contact, "https://cmmsryaheen-production.up.railway.app");
+});
