@@ -1681,7 +1681,7 @@ const ur: TranslationKeys = {
 
   workflow: {
     ticket: {
-      videoUnsupported: "یہ براؤزر اس ویڈیو کو براہ راست نہیں چلا سکتا",
+      videoUnsupported: "ویڈیو نہیں چل سکی۔ اسے ڈاؤن لوڈ کر کے اپنے آلے پر کھولیں۔",
       downloadVideo: "ویڈیو ڈاؤن لوڈ کریں",
       browserNoVideo: "آپ کا براؤزر ویڈیو پلے بیک کو سپورٹ نہیں کرتا",
       taskCreated: "شعبے میں کام بنا دیا گیا",

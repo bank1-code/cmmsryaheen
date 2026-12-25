@@ -1701,7 +1701,7 @@ const en: TranslationKeys = {
 
   workflow: {
     ticket: {
-      videoUnsupported: "This browser cannot play this video directly",
+      videoUnsupported: "Unable to play the video. Try downloading it and opening it on your device.",
       downloadVideo: "Download video",
       browserNoVideo: "Your browser does not support video playback",
       taskCreated: "Task created in the department",

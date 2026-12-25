@@ -480,16 +480,40 @@ async function startServer() {
           `attachment; filename="${asciiFilename}"; filename*=UTF-8''${encodedFilename}`
         );
       }
-      const file = await storageGetStream(normalizedKey, { signal: transfer.signal });
+      // Safari probes with bytes=0-1, then seeks within the same private object.
+      // S3 supports one range per GET. Ignore multipart and conditional ranges
+      // when we cannot verify their validator, serving the full representation.
+      const requested = req.headers?.range;
+      const range = req.method !== "HEAD" && !req.headers?.["if-range"] &&
+        typeof requested === "string" && /^bytes=(?:\d{1,19}-\d{0,19}|-\d{1,19})$/i.test(requested)
+        ? requested.toLowerCase() : undefined;
+      const file = await storageGetStream(normalizedKey, { signal: transfer.signal, range });
       stream = file.stream;
       transfer.signal.throwIfAborted();
       res.setHeader("Content-Type", file.contentType || "application/octet-stream");
+      res.setHeader("Accept-Ranges", "bytes");
+      if (range && file.contentRange) {
+        res.status(206);
+        res.setHeader("Content-Range", file.contentRange);
+      }
+      if (file.contentLength != null) {
+        res.setHeader("Content-Length", String(file.contentLength));
+      }
+      if (req.method === "HEAD") return res.end();
       await pipeline(stream as any, res, { signal: transfer.signal });
     } catch (error: any) {
       const failure = transfer.signal.aborted ? transfer.signal.reason : error;
       if (res.destroyed || res.headersSent) {
         if (!res.destroyed) res.destroy();
         return;
+      }
+      if (failure?.name === "InvalidRange" || failure?.$metadata?.httpStatusCode === 416) {
+        res.setHeader("Accept-Ranges", "bytes");
+        const unsatisfied = failure.$response?.headers?.["content-range"];
+        if (typeof unsatisfied === "string" && /^bytes \*\/\d+$/.test(unsatisfied)) {
+          res.setHeader("Content-Range", unsatisfied);
+        }
+        return res.status(416).end();
       }
       const storageFailure = storageFailureResponse(failure);
       const status = isSessionAuthenticationError(failure) ? 401 : failure?.code === "FORBIDDEN" ? 403 : storageFailure?.status ?? (failure?.code === "INTERNAL_SERVER_ERROR" ? 503 : 404);

@@ -166,7 +166,15 @@ export async function storageGet(relKey: string): Promise<{ key: string; url: st
   }
 }
 
-export async function storageGetStream(relKey: string, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<{ stream: NodeJS.ReadableStream; contentType: string }> {
+export async function storageGetStream(
+  relKey: string,
+  options: { signal?: AbortSignal; timeoutMs?: number; range?: string } = {}
+): Promise<{
+  stream: NodeJS.ReadableStream;
+  contentType: string;
+  contentLength?: number;
+  contentRange?: string;
+}> {
   const key = normalizeKey(relKey);
   const scope = createTransferScope(options.timeoutMs ?? storageTransferConfig.readTimeoutMs, options.signal);
   const started = Date.now();
@@ -187,7 +195,11 @@ export async function storageGetStream(relKey: string, options: { signal?: Abort
   try {
     lease = await storageReadPool.acquire(scope.signal);
     scope.signal.throwIfAborted();
-    const response = await readS3.send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: objectKey(key) }), { abortSignal: scope.signal });
+    const response = await readS3.send(new GetObjectCommand({
+      Bucket: S3_BUCKET,
+      Key: objectKey(key),
+      Range: options.range,
+    }), { abortSignal: scope.signal });
     body = response.Body as Readable | undefined;
     if (!body || typeof body.destroy !== "function") throw new Error("Storage response has no readable body");
     // A GetObject promise resolves at HEADERS, not at the end of its body. Keep
@@ -199,7 +211,12 @@ export async function storageGetStream(relKey: string, options: { signal?: Abort
     if (scope.signal.aborted) onAbort();
     scope.signal.throwIfAborted();
     if (body.readableEnded || body.destroyed) finish();
-    return { stream: body, contentType: response.ContentType || "application/octet-stream" };
+    return {
+      stream: body,
+      contentType: response.ContentType || "application/octet-stream",
+      contentLength: response.ContentLength,
+      contentRange: response.ContentRange,
+    };
   } catch (error) {
     body?.destroy();
     finish(error);

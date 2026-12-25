@@ -79,6 +79,21 @@ describe("Actual storage commands without a network", () => {
     expect(sdk.options[0].requestHandler.httpsAgent).not.toBe(sdk.options[1].requestHandler.httpsAgent);
     expect(sdk.options[0].requestHandler.httpsAgent.maxSockets).toBe(storageTransferConfig.writeConcurrency);
   });
+  it("passes the Safari probe to S3 and returns the exact partial response metadata", async () => {
+    const body = Readable.from([Buffer.from("01")]);
+    sdk.read.mockResolvedValueOnce({
+      Body: body, ContentType: "video/mp4", ContentLength: 2, ContentRange: "bytes 0-1/8000",
+    });
+    const result = await storageGetStream("cmms/video.mp4", { range: "bytes=0-1" });
+    expect(sdk.read.mock.calls[0][0].input.Range).toBe("bytes=0-1");
+    expect(result.contentLength).toBe(2);
+    expect(result.contentRange).toBe("bytes 0-1/8000");
+    let bytes = "";
+    for await (const chunk of result.stream) bytes += chunk;
+    expect(bytes).toBe("01");
+    expect(storageReadPool.snapshot().active).toBe(0);
+  });
+
   it("holds a read slot until the BODY finishes and frees it after consumption", async () => {
     const body = new PassThrough(); sdk.read.mockResolvedValueOnce({ Body: body, ContentType: "image/png" });
     const file = await storageGetStream("cmms/fixture.png");

@@ -70,6 +70,9 @@ function AttachmentVideo({ url, fileName }: { url: string; fileName: string }) {
   const [playbackError, setPlaybackError] = useState(false);
 
   if (playbackError) {
+    const downloadUrl = url.startsWith("/api/media?")
+      ? `${url}&download=1&filename=${encodeURIComponent(fileName || "video.mp4")}`
+      : url;
     return (
       <div className="w-full h-28 flex flex-col items-center justify-center bg-muted/50 gap-1.5 p-2 text-center">
         <AlertCircle className="w-6 h-6 text-amber-500" />
@@ -77,8 +80,8 @@ function AttachmentVideo({ url, fileName }: { url: string; fileName: string }) {
           {t.workflow.ticket.videoUnsupported}
         </p>
         <a
-          href={url}
-          target="_blank"
+          href={downloadUrl}
+          download={fileName || true}
           rel="noopener noreferrer"
           className="text-[10px] text-primary underline flex items-center gap-1"
         >

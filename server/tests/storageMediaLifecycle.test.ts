@@ -67,6 +67,93 @@ describe("Actual media callback transfer lifecycle without HTTP/S3/DB", () => {
     expect(test.res.headers.Vary).toBe("Cookie");
   });
 
+  it.each([
+    ["bytes=0-1", "bytes 0-1/1000", "01"],
+    ["bytes=500-502", "bytes 500-502/1000", "012"],
+    ["bytes=997-", "bytes 997-999/1000", "789"],
+    ["bytes=-2", "bytes 998-999/1000", "89"],
+  ])("streams only the requested bytes for %s after authorization", async (range, contentRange, slice) => {
+    const storage = vi.fn(async () => ({
+      stream: Readable.from([Buffer.from(slice)]), contentType: "video/mp4",
+      contentRange, contentLength: slice.length,
+    }));
+    const test = fixture(storage);
+    await test.handler(Object.assign(test.req, { headers: { range } }), test.res);
+    expect(test.access).toHaveBeenCalledOnce();
+    expect(storage).toHaveBeenCalledWith(key, expect.objectContaining({ range }));
+    expect(test.res.statusCode).toBe(206);
+    expect(test.res.headers).toMatchObject({
+      "Accept-Ranges": "bytes", "Content-Range": contentRange, "Content-Length": String(slice.length),
+      "Content-Type": "video/mp4", "Vary": "Cookie",
+    });
+    expect(test.res.headers["Cache-Control"]).toContain("private, no-store");
+    expect(test.res.body).toBe(slice);
+  });
+
+  it("delivers a full download with a UTF-8 filename when playback fails", async () => {
+    const test = fixture(vi.fn(async () => ({
+      stream: Readable.from(["full"]), contentLength: 4, contentType: "video/mp4",
+    })));
+    const filename = "بلاغ.mp4";
+    await test.handler(mediaRequest({ key, download: "1", filename }), test.res);
+    expect(test.access).toHaveBeenCalledOnce();
+    expect(test.res.statusCode).toBe(200);
+    expect(test.res.headers["Content-Disposition"]).toMatch(/^attachment;/);
+    expect(test.res.headers["Content-Disposition"]).toContain(encodeURIComponent(filename));
+    expect(test.res.body).toBe("full");
+  });
+
+  it("denies unauthorized probes without returning the file size", async () => {
+    const storage = vi.fn();
+    const test = fixture(storage);
+    test.access.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "FORBIDDEN" }));
+    await test.handler(Object.assign(test.req, { headers: { range: "bytes=0-1" } }), test.res);
+    expect(storage).not.toHaveBeenCalled();
+    expect(test.res.statusCode).toBe(403);
+    expect(test.res.headers["Content-Range"]).toBeUndefined();
+  });
+
+  it("returns the storage range error without leaking internal details", async () => {
+    const test = fixture(vi.fn().mockRejectedValue({
+      name: "InvalidRange", $response: { headers: { "content-range": "bytes */1000" } },
+    }));
+    await test.handler(Object.assign(test.req, { headers: { range: "bytes=1000-" } }), test.res);
+    expect(test.res.statusCode).toBe(416);
+    expect(test.res.headers["Content-Range"]).toBe("bytes */1000");
+    expect(test.res.body).toBe("");
+  });
+
+  it.each(["bytes=1-2,7-12", "invalid", "bytes=-", "units=0-1"])("ignores unsupported range %s", async range => {
+    const storage = vi.fn(async () => ({
+      stream: Readable.from(["full"]), contentLength: 4, contentType: "video/mp4",
+    }));
+    const test = fixture(storage);
+    await test.handler(Object.assign(test.req, { headers: { range } }), test.res);
+    expect(storage).toHaveBeenCalledWith(key, expect.objectContaining({ range: undefined }));
+    expect(test.res.statusCode).toBe(200);
+    expect(test.res.headers["Content-Range"]).toBeUndefined();
+    expect(test.res.headers["Content-Length"]).toBe("4");
+    expect(test.res.body).toBe("full");
+  });
+
+  it("does not mislabel a full storage response as a partial response", async () => {
+    const test = fixture(vi.fn(async () => ({
+      stream: Readable.from(["full"]), contentType: "video/mp4", contentLength: 4,
+    })));
+    await test.handler(Object.assign(test.req, { headers: { range: "bytes=0-1" } }), test.res);
+    expect(test.res.statusCode).toBe(200);
+    expect(test.res.body).toBe("full");
+  });
+
+  it("returns headers without streaming the file for HEAD", async () => {
+    const stream = new PassThrough();
+    const test = fixture(vi.fn(async () => ({stream, contentType: "video/mp4", contentLength: 600})));
+    await test.handler(Object.assign(test.req, { method: "HEAD" }), test.res);
+    expect(test.res.headers["Content-Length"]).toBe("600");
+    expect(test.res.body).toBe("");
+    expect(stream.destroyed).toBe(true);
+  });
+
   it("retains private authenticated downloads with an Arabic attachment filename", async () => {
     const storage = vi.fn(async () => ({ stream: Readable.from([Buffer.from("download bytes")]), contentType: "application/pdf" }));
     const test = fixture(storage);

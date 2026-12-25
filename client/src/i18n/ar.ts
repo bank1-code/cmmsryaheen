@@ -1761,7 +1761,7 @@ const ar = {
 
   workflow: {
     ticket: {
-      videoUnsupported: "هذا المتصفح لا يدعم تشغيل هذا الفيديو مباشرة",
+      videoUnsupported: "تعذّر تشغيل الفيديو. جرّب تنزيله وفتحه من جهازك.",
       downloadVideo: "تحميل الفيديو",
       browserNoVideo: "متصفحك لا يدعم عرض الفيديو",
       taskCreated: "تم إنشاء المهمة داخل الجهة",
