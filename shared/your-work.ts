@@ -22,7 +22,7 @@ export type YourWorkAction =
   "purchase_accounting" | "purchase_management" | "purchase_receive" | "purchase_deliver" |
   "ticket_triage" | "ticket_plan" | "ticket_assign" | "ticket_inspection_review" | "ticket_work_review" |
   "ticket_blocker" | "ticket_external_review" | "ticket_close" | "ticket_confirm" |
-  "ticket_path_select" | "ticket_promote" | "it_ticket_claim" | "it_ticket_execute" |
+  "ticket_path_select" | "ticket_promote" | "it_ticket_execute" |
   "external_prepare" | "external_receive" | "external_handover" |
   "settlement_prepare" | "settlement_correct" | "settlement_review" |
   "pmv2_review" | "pmv2_blocker" | "material_provide" | "material_issue" | "material_resolve" | "material_link" | "material_return" |

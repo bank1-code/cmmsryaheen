@@ -1,6 +1,6 @@
 import { addedAssignees, TASK_ASSIGNED } from "@shared/ticket-notifications";
 import { assertLegacyTeamExecutionAllowed } from "../maintenance-teams/execution.guard";
-import { notifyItTeamArrival, assertActiveItUser } from "./it-team.service";
+import { notifyItArrival, assertActiveItUser } from "./it-team.service";
 import { isItTeamRole } from "@shared/roles";
 import { TRPCError } from "@trpc/server";
 import { isRetiredConstructionDepartment } from "@shared/construction-retirement";
@@ -312,6 +312,7 @@ async function routeTicketToDepartmentsForPlanning(args: {
   }
   const primary = resolved[0];
   const routedAt = new Date();
+  const organizerId = primary.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT ? primary.managerId : null;
   await db.withTransaction(async (tx: any) => {
     await db.lockTicketForSubTicketSequence(args.ticket.id, tx);
     const current = await db.getTicketById(args.ticket.id, tx);
@@ -321,12 +322,15 @@ async function routeTicketToDepartmentsForPlanning(args: {
       ticketType: args.ticketType, priority: args.priority, triageNotes: args.triageNotes,
       maintenanceResponsibleDepartment: primary.department, maintenanceResponsibleManagerId: primary.managerId,
       maintenanceRoutedById: args.actor.id, maintenanceRoutedAt: routedAt, maintenanceRoutingNote: args.triageNotes,
-      assignedToId: null, assignedTechnicianId: null, assignedAt: null, maintenancePath: null, inspectionWorkflowStatus: null,
+      assignedToId: organizerId, assignedTechnicianId: null, assignedAt: organizerId ? routedAt : null, maintenancePath: null, inspectionWorkflowStatus: null,
     };
     Object.keys(headerUpdate).forEach((key) => headerUpdate[key] === undefined && delete headerUpdate[key]);
     await db.updateTicket(args.ticket.id, headerUpdate, tx);
     await db.createTicketDepartments(resolved.map((r) => ({
       ticketId: args.ticket.id, department: r.department, responsibleManagerId: r.managerId,
+      ...(r.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT
+        ? { claimedById: r.managerId, claimedAt: routedAt.toISOString().slice(0, 19).replace("T", " ") }
+        : {}),
       routedById: args.actor.id, routedAt, routingNote: args.triageNotes ?? null, organizationalTitle: r.organizationalTitle, status: "planning",
     })), tx);
     const items = await db.getTicketItems(args.ticket.id, tx);
@@ -335,7 +339,7 @@ async function routeTicketToDepartmentsForPlanning(args: {
       await db.updateTicketItem(legacy.id, {
         status: "department_planning", responsibleDepartment: primary.department, responsibleManagerId: primary.managerId,
         routedById: args.actor.id, routedAt, routingNote: args.triageNotes ?? null,
-        assignedToId: null, assignedTechnicianId: null, maintenancePath: null,
+        assignedToId: organizerId, assignedTechnicianId: null, maintenancePath: null,
       }, tx);
     } else {
       // حماية بيانات قديمة/استيراد ناقص: الرأس الجديد يجب أن يحتفظ ببند توافق واحد
@@ -345,7 +349,7 @@ async function routeTicketToDepartmentsForPlanning(args: {
         descriptionAr: args.ticket.descriptionAr ?? args.ticket.description, assetId: args.ticket.assetId ?? null,
         responsibleDepartment: primary.department, responsibleManagerId: primary.managerId,
         routedById: args.actor.id, routedAt, routingNote: args.triageNotes ?? null, status: "department_planning",
-        assignedToId: null, assignedTechnicianId: null, isLegacySingleItem: 1, createdById: args.actor.id,
+        assignedToId: organizerId, assignedTechnicianId: null, isLegacySingleItem: 1, createdById: args.actor.id,
       }, tx);
     }
   });
@@ -383,7 +387,7 @@ async function routeTicketToDepartmentsForPlanning(args: {
 
   await db.addTicketStatusHistory({ ticketId: args.ticket.id, fromStatus: args.ticket.status, toStatus: "department_planning", changedById: args.actor.id, notes: `تم اعتماد ${resolved.length} جهة وبدء مرحلة تحليل المهام` });
   for (const r of resolved) {
-    if (r.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) { await notifyItTeamArrival(args.ticket.id, args.ticket.ticketNumber); continue; }
+    if (r.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) { await notifyItArrival(args.ticket.id, args.ticket.ticketNumber, r.managerId); continue; }
     await db.createNotification({
     userId: r.managerId, title: "بلاغ بانتظار تحليل المهام",
     message: r.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.CONSTRUCTION
@@ -674,11 +678,10 @@ export const ticketsWorkflowRouter = router({
       await db.updateTicketDepartment(department.id, { status: "active" }, tx);
       return addedAssignees(previous.map((row: {userId: number}) => row.userId), technicianIds);
     });
-    const ticket = await db.getTicketById(input.ticketId);
-    // فريق IT يتلقى إشعارًا واحدًا فقط عند دخول البلاغ إلى طابور الفريق.
-    // عرض المهمة داخل البرنامج يكفي بعد ذلك ولا تُرسل إشعارات إسناد إضافية.
-    if (department.department !== MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) {
-      for (const id of added) await db.createNotification({ userId: id, eventKey: TASK_ASSIGNED + task.id, title: "تم إسناد مهمة جديدة إليك", message: `تم إسناد مهمة ضمن البلاغ ${ticket?.ticketNumber ?? input.ticketId}: ${task.title || task.description}`, type: "info", relatedTicketId: input.ticketId });
+    if (department.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) {
+      for (const id of added) await notifyItArrival(input.ticketId, parentTicket.ticketNumber, id, task.id);
+    } else {
+      for (const id of added) await db.createNotification({ userId: id, eventKey: TASK_ASSIGNED + task.id, title: "تم إسناد مهمة جديدة إليك", message: `تم إسناد مهمة ضمن البلاغ ${parentTicket.ticketNumber ?? input.ticketId}: ${task.title || task.description}`, type: "info", relatedTicketId: input.ticketId });
     }
     return { success: true };
   }),

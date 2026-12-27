@@ -107,13 +107,13 @@ describe("Personal operation work uses current action and actor scope", () => {
     expect(await readTicketOperations(database({ "department-planning": [{ ...plan, actorNamedAssignee: 0 }] }), actor("it_manager"))).toEqual([]);
     expect(await readTicketOperations(database({ "department-planning": [plan] }), actor("it_member"))).toMatchObject([{ action: "ticket_promote" }]);
   });
-  it("lets the IT manager plan before pickup, preserving optional member pickup and existing handovers", async () => {
+  it("shows IT planning to the routed manager without offering a shared pickup", async () => {
     const plan = { departmentId: 1, ticketId: 2, ticketNumber: "MT-2", department: DEPT.IT, claimedById: 7, responsibleManagerId: 7,
       status: "department_planning", workflowModel: "department_tasks", routedAt: 1000, claimedAt: 8000 };
     expect(await readTicketOperations(database({ "department-planning": [plan] }), actor("it_member"))).toMatchObject([{ action: "ticket_plan", arrivedAt: 8000 }]);
     expect(await readTicketOperations(database({ "department-planning": [{ ...plan, claimedById: null }] }), actor())).toEqual([]);
     expect(await readTicketOperations(database({ "department-planning": [{ ...plan, claimedById: null }] }), actor("it_manager"))).toMatchObject([{ action: "ticket_plan", arrivedAt: 1000 }]);
-    expect(await readTicketOperations(database({ "department-planning": [{ ...plan, claimedById: null }] }), actor("it_member"))).toMatchObject([{ action: "it_ticket_claim", arrivedAt: 1000 }]);
+    expect(await readTicketOperations(database({ "department-planning": [{ ...plan, claimedById: null }] }), actor("it_member"))).toEqual([]);
     const task = { ...plan, taskId: 3, claimedById: null, taskCreatedAt: 2000, namedAssignees: 0 };
     expect(await readTicketOperations(database({ "department-planning": [task] }), actor("it_manager"))).toMatchObject([{ action: "ticket_assign", arrivedAt: 2000 }]);
     expect(await readTicketOperations(database({ "department-planning": [task] }), actor("it_member"))).toEqual([]);

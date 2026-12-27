@@ -187,7 +187,7 @@ const { getField } = useResolvedTranslation(
         : workAction === "ticket_close" && ticket.workflowModel === "department_tasks" ? "work-ticket-parent-close"
           : workAction === "it_purchase_submit" ? "work-it-purchase" : "work-ticket-actions";
       const element = workAction ? document.getElementById(actionTarget) : taskId ? document.getElementById(`work-task-${taskId}`) : needId ? document.getElementById(`work-it-need-${needId}`)
-        : departmentId ? document.getElementById(`work-it-department-${departmentId}`) || document.getElementById(`work-department-${departmentId}`)
+        : departmentId ? document.getElementById(`work-department-${departmentId}`) || document.getElementById(`work-it-department-${departmentId}`)
           : document.getElementById(`work-item-action-${itemId}`) || document.getElementById(`work-item-${itemId}`) || (ticketItems?.length === 1 ? document.getElementById("work-ticket-actions") : null);
       if (!element) return false;
       workFocusApplied.current = key; element.setAttribute("tabindex", "-1");

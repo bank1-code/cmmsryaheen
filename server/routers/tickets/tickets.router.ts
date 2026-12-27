@@ -1,5 +1,4 @@
 import { TICKET_CREATED } from "@shared/ticket-notifications";
-import { notifyItTeamArrival } from "./it-team.service";
 import { isItTeamRole, isTicketReporterRole } from "@shared/roles";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -30,24 +29,6 @@ function queueTicketHistoryTranslations(rows: any[], userId: number) {
       .catch((error) => console.error("[TICKET_STATUS_HISTORY] Queue translation failed:", error));
   }
 }
-
-async function resolveSingleActiveItManager() {
-  const managers = (await db.getUsersByRole(APP_ROLE.IT_MANAGER)).filter((u: any) => u.isActive !== 0);
-  if (managers.length === 0) {
-    throw new TRPCError({
-      code: "PRECONDITION_FAILED",
-      message: "لا يوجد مدير تقنية معلومات نشط. يجب تعيين مستخدم واحد بدور مدير تقنية المعلومات قبل إنشاء بلاغ IT.",
-    });
-  }
-  if (managers.length > 1) {
-    throw new TRPCError({
-      code: "PRECONDITION_FAILED",
-      message: "يوجد أكثر من مدير تقنية معلومات نشط. يجب الإبقاء على مدير IT نشط واحد للتوجيه التلقائي في المرحلة الحالية.",
-    });
-  }
-  return managers[0];
-}
-
 
 async function resolveCenterCategoryForTicket(categoryId?: number | null) {
   if (!categoryId) return null;
@@ -118,99 +99,6 @@ async function localizeTicketDetail(ticket: any, language: SupportedLanguage) {
     language,
   );
   return { ...ticket, centerCategoryName: category?.name || ticket.centerCategoryName };
-}
-
-/**
- * توجيه بلاغ IT إلى مرحلة تخطيط المهام فقط.
- *
- * لا ننشئ مهمة أو بلاغًا فرعيًا هنا: يصل البلاغ أولًا إلى طابور فريق IT.
- * أول عضو يستلمه يصبح المسؤول التشغيلي، ثم يقسمه إلى مهمة أو مهام يمكن
- * توزيعها على أعضاء الفريق وتحويلها إلى بلاغات فرعية تدخل A/B/C الحالي.
- */
-async function createDirectItPlanningTicket(args: {
-  tx: any;
-  ticketNumber: string;
-  ticketData: any;
-  actorUserId: number;
-  itManager: any;
-}) {
-  const { tx, ticketNumber, ticketData, actorUserId, itManager } = args;
-  const routedAt = new Date();
-  const routingNote = "توجيه آلي إلى تقنية المعلومات بناءً على تصنيف البلاغ";
-
-  const parentId = await db.createTicket({
-    ...ticketData,
-    ticketNumber,
-    status: "department_planning",
-    workflowModel: "department_tasks",
-    maintenanceResponsibleDepartment: MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT,
-    maintenanceResponsibleManagerId: itManager.id,
-    maintenanceRoutedById: actorUserId,
-    maintenanceRoutedAt: routedAt,
-    maintenanceRoutingNote: routingNote,
-    assignedToId: null,
-    assignedTechnicianId: null,
-    assignedAt: null,
-    inspectionWorkflowStatus: null,
-  }, tx);
-  if (!parentId) throw new Error("تعذر إنشاء بلاغ تقنية المعلومات");
-
-  // بند توافق واحد للرأس فقط. المهمة/المهام الحقيقية ينشئها الفريق بعد الاستلام.
-  await db.createTicketItem({
-    ticketId: Number(parentId),
-    itemNumber: 1,
-    title: ticketData.title,
-    description: ticketData.description ?? null,
-    descriptionAr: ticketData.description ?? null,
-    assetId: ticketData.assetId ?? null,
-    responsibleDepartment: MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT,
-    responsibleManagerId: itManager.id,
-    routedById: actorUserId,
-    routedAt,
-    routingNote,
-    status: "department_planning",
-    assignedToId: null,
-    assignedTechnicianId: null,
-    isLegacySingleItem: 1,
-    createdById: actorUserId,
-  }, tx);
-
-  await db.createTicketDepartments([{
-    ticketId: Number(parentId),
-    department: MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT,
-    responsibleManagerId: itManager.id,
-    routedById: actorUserId,
-    routedAt,
-    routingNote,
-    organizationalTitle: "تقنية المعلومات",
-    status: "planning",
-  }], tx);
-
-  return { id: Number(parentId), ticketNumber };
-}
-
-async function recordDirectItRouting(args: {
-  actorUserId: number;
-  parentId: number;
-  ticketNumber: string;
-  title: string;
-  itManagerId: number;
-}) {
-  await db.addTicketStatusHistory({
-    ticketId: args.parentId,
-    fromStatus: undefined,
-    toStatus: "department_planning",
-    changedById: args.actorUserId,
-    notes: "تم توجيه البلاغ آليًا إلى تقنية المعلومات لبدء تحليل وإنشاء المهام",
-  });
-  await db.createAuditLog({
-    userId: args.actorUserId,
-    action: "auto_route_it_ticket",
-    entityType: "ticket",
-    entityId: args.parentId,
-    newValues: { itManagerId: args.itManagerId, workflowModel: "department_tasks" },
-  });
-  await notifyItTeamArrival(args.parentId, args.ticketNumber);
 }
 
 export const ticketsRouter = router({
@@ -405,82 +293,35 @@ export const ticketsRouter = router({
     if (!centerCategory && !rawTicketInput.category) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار التصنيف" });
     }
-    const isItTicket = centerCategory ? centerCategory.systemKey === "it" : rawTicketInput.category === "it";
     const ticketInput = {
       ...rawTicketInput,
       categoryId: centerCategory?.id ?? null,
       // Never overwrite historical tickets here; this value is only written for the new row.
       category: centerCategory ? legacyCategoryForCenterCategory(centerCategory) : (rawTicketInput.category || "general"),
     };
-    const itManager = isItTicket ? await resolveSingleActiveItManager() : null;
 
     // كشف اللغة فقط — الترجمة تحدث في الخلفية
     const detectedLang: SupportedLanguage = await detectLanguage(ticketInput.title).catch(() => "ar" as SupportedLanguage);
 
-    let id: number | null = null;
-    let ticketNumber = "";
-
-    if (fromIdeaId) {
-      const created = await db.withTransaction(async tx => {
-        const idea = await prepareIdeaExecution(tx, fromIdeaId, ctx.user, ticketInput, "ticket");
-        const atomicTicketNumber = await db.getNextTicketNumber(tx);
-        let result: { id: number; ticketNumber: string };
-        if (itManager) {
-          result = await createDirectItPlanningTicket({ tx, ticketNumber: atomicTicketNumber, actorUserId: ctx.user.id, itManager,
-            ticketData: { ...ticketInput, originalLanguage: detectedLang, reportedById: ctx.user.id } });
-        } else {
-          const childId = await db.createTicket({ ...ticketInput, originalLanguage: detectedLang, ticketNumber: atomicTicketNumber,
-            reportedById: ctx.user.id, status: "pending_triage", workflowModel: "department_tasks" }, tx);
-          if (!childId) throw new Error("تعذر إنشاء تذكرة الفكرة");
-          await db.createTicketItem({ ticketId: childId, itemNumber: 1, title: ticketInput.title,
-            description: ticketInput.description ?? null, descriptionAr: ticketInput.description ?? null,
-            assetId: ticketInput.assetId ?? null, status: "pending_triage", isLegacySingleItem: 1, createdById: ctx.user.id }, tx);
-          result = { id: Number(childId), ticketNumber: atomicTicketNumber };
-        }
-        await linkCreatedExecution(tx, idea, "ticket", result.id, ctx.user.id);
-        await saveTicketCreationAttachments(tx, result.id, ctx.user.id, initialAttachments);
-        return result;
-      });
-      id = created.id; ticketNumber = created.ticketNumber;
-    } else if (itManager) {
-      const created = await db.withTransaction(async (tx) => {
-        const atomicTicketNumber = await db.getNextTicketNumber(tx);
-        const result = await createDirectItPlanningTicket({
-          tx,
-          ticketNumber: atomicTicketNumber,
-          actorUserId: ctx.user.id,
-          itManager,
-          ticketData: {
-            ...ticketInput,
-            originalLanguage: detectedLang,
-            reportedById: ctx.user.id,
-          },
-        });
-        await saveTicketCreationAttachments(tx, result.id, ctx.user.id, initialAttachments);
-        return result;
-      });
-      id = created.id;
-      ticketNumber = created.ticketNumber;
-    } else {
-      const created = await db.withTransaction(async tx => {
-        const atomicTicketNumber = await db.getNextTicketNumber(tx);
-        const ticketId = await db.createTicket({
-          ...ticketInput,
-          originalLanguage: detectedLang,
-          ticketNumber: atomicTicketNumber,
-          reportedById: ctx.user.id,
-          status: "pending_triage",
-          // كل بلاغ جديد يبدأ على نموذج الجهات/المهام؛ البلاغات السابقة للترحيل تبقى legacy.
-          workflowModel: "department_tasks",
-        }, tx);
-        if (!ticketId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر إنشاء البلاغ" });
-        await saveTicketCreationAttachments(tx, Number(ticketId), ctx.user.id, initialAttachments);
-        return { id: Number(ticketId), ticketNumber: atomicTicketNumber };
-      });
-      id = created.id;
-      ticketNumber = created.ticketNumber;
-    }
-    if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر إنشاء البلاغ" });
+    // Category describes the fault. Only triage selects a responsible department.
+    const created = await db.withTransaction(async tx => {
+      const idea = fromIdeaId ? await prepareIdeaExecution(tx, fromIdeaId, ctx.user, ticketInput, "ticket") : null;
+      const atomicTicketNumber = await db.getNextTicketNumber(tx);
+      const ticketId = await db.createTicket({
+        ...ticketInput, originalLanguage: detectedLang, ticketNumber: atomicTicketNumber,
+        reportedById: ctx.user.id, status: "pending_triage", workflowModel: "department_tasks",
+      }, tx);
+      if (!ticketId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر إنشاء البلاغ" });
+      await db.createTicketItem({
+        ticketId: Number(ticketId), itemNumber: 1, title: ticketInput.title,
+        description: ticketInput.description ?? null, descriptionAr: ticketInput.description ?? null,
+        assetId: ticketInput.assetId ?? null, status: "pending_triage", isLegacySingleItem: 1, createdById: ctx.user.id,
+      }, tx);
+      if (idea) await linkCreatedExecution(tx, idea, "ticket", Number(ticketId), ctx.user.id);
+      await saveTicketCreationAttachments(tx, Number(ticketId), ctx.user.id, initialAttachments);
+      return { id: Number(ticketId), ticketNumber: atomicTicketNumber };
+    });
+    const { id, ticketNumber } = created;
 
     // ترجمة في الخلفية — المستخدم لا ينتظر
     const fieldsToQueue = [
@@ -498,38 +339,8 @@ export const ticketsRouter = router({
     await db.createAuditLog({ userId: ctx.user.id, action: "create_ticket", entityType: "ticket", entityId: id });
     await db.notifyManagementTicketEvent(id, ctx.user.id, TICKET_CREATED);
 
-    if (itManager) {
-      await recordDirectItRouting({
-        actorUserId: ctx.user.id,
-        parentId: id,
-        ticketNumber,
-        title: input.title,
-        itManagerId: itManager.id,
-      });
-      return { id, ticketNumber };
-    }
-
     await db.addTicketStatusHistory({ ticketId: id, fromStatus: undefined, toStatus: "pending_triage", changedById: ctx.user.id });
 
-    // بند افتراضي للتوافق الرجعي مع ticket_items. في نموذج الجهات/المهام الجديد
-    // لا يمثل هذا البند جهة أو مهمة؛ يبقى بند توافق واحد يعكس حالة الرأس.
-    if (!fromIdeaId) try {
-      await db.createTicketItem({
-        ticketId: id,
-        itemNumber: 1,
-        title: input.title,
-        description: input.description ?? null,
-        descriptionAr: input.description ?? null,
-        assetId: input.assetId ?? null,
-        status: "pending_triage",
-        isLegacySingleItem: 1,
-        createdById: ctx.user.id,
-      });
-    } catch (e) {
-      console.error("[Ticket] Failed to create default ticket item:", e);
-    }
-
-    // البلاغات غير IT فقط تدخل طابور الفرز الحالي وتستخدم البث العام الحالي.
     const supervisors = await db.getUsersByRole("supervisor");
     for (const sup of supervisors) {
       await db.createNotification({ userId: sup.id, title: "بلاغ جديد بانتظار الفرز", message: `البلاغ ${ticketNumber} - ${input.title} بانتظار الفرز والتصنيف`, type: "info", relatedTicketId: id });
@@ -693,36 +504,11 @@ await db.createAuditLog({ userId: ctx.user.id, action: "update_ticket", entityTy
     if (!centerCategory && !input.category) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار التصنيف" });
     }
-    const isItTicket = centerCategory ? centerCategory.systemKey === "it" : input.category === "it";
     const normalizedInput = {
       ...input,
       categoryId: centerCategory?.id ?? null,
       category: centerCategory ? legacyCategoryForCenterCategory(centerCategory) : (input.category || "general"),
     };
-    if (isItTicket) {
-      const itManager = await resolveSingleActiveItManager();
-      const created = await db.withTransaction(async (tx) => createDirectItPlanningTicket({
-        tx,
-        ticketNumber,
-        actorUserId: ctx.user.id,
-        itManager,
-        ticketData: {
-          ...normalizedInput,
-          reportedById: ctx.user.id,
-          originalLanguage: "ar",
-        },
-      }));
-      await db.createAuditLog({ userId: ctx.user.id, action: "create_ticket", entityType: "ticket", entityId: created.id });
-      await recordDirectItRouting({
-        actorUserId: ctx.user.id,
-        parentId: created.id,
-        ticketNumber: created.ticketNumber,
-        title: normalizedInput.title,
-        itManagerId: itManager.id,
-      });
-      return created.id;
-    }
-
     const ticket = await db.createTicket({
       ticketNumber,
       title: normalizedInput.title,
@@ -745,6 +531,8 @@ await db.createAuditLog({ userId: ctx.user.id, action: "update_ticket", entityTy
       status: "pending_triage", isLegacySingleItem: 1, createdById: ctx.user.id,
     });
     await db.addTicketStatusHistory({ ticketId, fromStatus: "new", toStatus: "pending_triage", changedById: ctx.user.id });
+    await db.createAuditLog({ userId: ctx.user.id, action: "create_ticket", entityType: "ticket", entityId: ticketId });
+    await db.notifyManagementTicketEvent(ticketId, ctx.user.id, TICKET_CREATED);
     return ticket;
   }),
 

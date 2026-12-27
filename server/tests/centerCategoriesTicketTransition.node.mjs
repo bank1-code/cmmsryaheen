@@ -30,17 +30,15 @@ test("migration does not rewrite historical ticket rows", () => {
   assert.doesNotMatch(migration, /DELETE FROM `tickets`/i);
 });
 
-test("IT behavior is resolved by systemKey for new tickets with legacy fallback", () => {
-  assert.match(ticketRouter, /centerCategory\.systemKey === "it"/);
-  assert.match(ticketRouter, /rawTicketInput\.category === "it"/);
+test("IT remains a category with legacy fallback and follows normal triage", () => {
   assert.match(ticketRouter, /legacyCategoryForCenterCategory/);
   assert.match(ticketRouter, /return category\?\.systemKey === "it" \? "it" : "general"/);
-  assert.match(ticketRouter, /resolveSingleActiveItManager\(\)/);
-  assert.match(ticketRouter, /createDirectItPlanningTicket/);
+  assert.doesNotMatch(ticketRouter, /resolveSingleActiveItManager|createDirectItPlanningTicket/);
+  assert.match(ticketRouter, /status: "pending_triage"/);
 });
 
 test("new maintenance ticket UI uses Center Categories", () => {
-  assert.match(createTicket, /trpc\.centerCategories\.list\.useQuery\(\{ activeOnly: true \}\)/);
+  assert.match(createTicket, /trpc\.centerCategories\.list\.useQuery\(\{ activeOnly: true \}, \{ enabled: !!user && !restrictedTechnician \}\)/);
   assert.match(createTicket, /categoryId: ""/);
   assert.match(createTicket, /categoryId: form\.categoryId \? parseInt\(form\.categoryId\) : undefined/);
   assert.doesNotMatch(createTicket, /Object\.keys\(t\.category\)/);

@@ -96,7 +96,7 @@ export function ItTaskActions({ ticketId, taskId, assigneeIds, canAssign, onChan
       </select>
       <Button variant="outline" disabled={!selected || assign.isPending || promote.isPending} onClick={() => assign.mutate({ ticketId, taskId, technicianIds: [Number(selected)] })}>{t.workflow.ticket.saveAssignment}</Button>
     </div>}
-    {assigneeIds.includes(user?.id || 0) && <Button disabled={assign.isPending || promote.isPending} onClick={() => promote.mutate({ ticketId, taskId })}>{language === "ar" ? "بدء التنفيذ" : language === "ur" ? "کام شروع کریں" : "Start execution"}</Button>}
+    {assigneeIds.includes(user?.id || 0) && <Button disabled={assign.isPending || promote.isPending} onClick={() => promote.mutate({ ticketId, taskId })}>{t.workflow.ticket.startTaskCreateSubTicket}</Button>}
   </div>;
 }
 
@@ -200,14 +200,9 @@ export function ItTeamPanel({ ticket, departments, onChanged }: { ticket: any; d
   const { t, language } = useTranslation();
   const fail = (error: { message: string }) => toast.error(localizeApiError(error.message, language));
   const [reason, setReason] = useState("");
-  const [target, setTarget] = useState("");
   const team = isItTeamRole(user?.role);
   const { data: users } = trpc.users.list.useQuery(undefined, { enabled: team });
-  const members = users?.filter((u: any) => isItTeamRole(u.role) && u.isActive !== 0) || [];
-  const claim = trpc.tickets.claimItTicket.useMutation({ onSuccess: onChanged, onError: fail });
   const transfer = trpc.tickets.routeGeneralTicketToIt.useMutation({ onSuccess: onChanged, onError: fail });
-  const handover = trpc.tickets.handoverItTicket.useMutation({ onSuccess: () => { setReason(""); onChanged(); }, onError: fail });
-  const closed = ["closed", "requester_confirmed"].includes(ticket.status);
   const routeableDepartment = !ticket.maintenanceResponsibleDepartment ||
     [DEPT.GENERAL, DEPT.CONSTRUCTION].includes(ticket.maintenanceResponsibleDepartment);
   const roleCanRouteDepartment = user?.role === APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER
@@ -216,7 +211,7 @@ export function ItTeamPanel({ ticket, departments, onChanged }: { ticket: any; d
       ? (!ticket.maintenanceResponsibleDepartment || ticket.maintenanceResponsibleDepartment === DEPT.GENERAL)
       : [APP_ROLE.MAINTENANCE_MANAGER, APP_ROLE.ADMIN, APP_ROLE.OWNER].includes(user?.role as any);
   const canRoute = routeableDepartment && roleCanRouteDepartment &&
-    ["pending_triage", "department_planning", "under_inspection"].includes(ticket.status) && !ticket.maintenancePath && !ticket.sourceTaskId;
+    ["department_planning", "under_inspection"].includes(ticket.status) && !ticket.maintenancePath && !ticket.sourceTaskId;
   return <div className="space-y-3">
     {canRoute && <section className="rounded-lg border p-4 space-y-2">
       <p className="font-semibold">{t.workflow.ticket.routeToItTitle}</p>
@@ -225,18 +220,10 @@ export function ItTeamPanel({ ticket, departments, onChanged }: { ticket: any; d
       <p className="text-xs text-muted-foreground">{t.workflow.ticket.routeToItHint}</p>
     </section>}
     {team && departments.filter(d => d.department === DEPT.IT).map(d => {
-      const claimedBy = users?.find((u: any) => u.id === d.claimedById);
+      const organizerId = d.claimedById ?? d.responsibleManagerId;
+      const organizer = users?.find((u: any) => u.id === organizerId);
       return <section key={d.id} id={`work-it-department-${d.id}`} className="rounded-lg border p-4 space-y-3">
-        <p className="font-semibold">{t.workflow.ticket.itTeamLabel} — {d.claimedById ? format(t.workflow.ticket.claimedBy, { name: claimedBy?.name || claimedBy?.email || d.claimedById }) : t.workflow.ticket.waitingForClaim}</p>
-        {!closed && !d.claimedById && <Button disabled={claim.isPending} onClick={() => claim.mutate({ ticketId: ticket.id, departmentId: d.id })}>{t.workflow.ticket.claimTicket}</Button>}
-        {!closed && !!d.claimedById && (d.claimedById === user?.id || user?.role === APP_ROLE.IT_MANAGER) && <div className="space-y-2">
-          <select aria-label={t.workflow.ticket.handoverAria} className={selectClass} value={target} onChange={e => setTarget(e.target.value)}>
-            <option value="">{t.workflow.ticket.returnToTeamQueue}</option>{members.filter((u: any) => u.id !== d.claimedById).map((u: any) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
-          </select>
-          <Input placeholder={t.workflow.ticket.handoverReasonPlaceholder} value={reason} onChange={e => setReason(e.target.value)} />
-          <Button variant="outline" disabled={reason.trim().length < 3 || handover.isPending} onClick={() => handover.mutate({ ticketId: ticket.id, departmentId: d.id, userId: target ? Number(target) : null, reason })}>{t.workflow.ticket.handoverAction}</Button>
-          <p className="text-xs text-muted-foreground">{t.workflow.ticket.handoverHint}</p>
-        </div>}
+        <p className="font-semibold">{t.workflow.ticket.itTeamLabel} — {format(t.workflow.ticket.claimedBy, { name: organizer?.name || organizer?.email || organizerId })}</p>
       </section>;
     })}
     {team && ticket.maintenanceResponsibleDepartment === DEPT.IT && <ItExecutionPanel ticket={ticket} onChanged={onChanged} />}

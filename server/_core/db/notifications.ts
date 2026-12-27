@@ -61,7 +61,7 @@ export async function createNotification(data: { userId: number; title: string; 
 
   // ── Restricted-role notification policies ───────────────────────────────
   // Senior Management receives only its explicit purchase-approval exception.
-  // مدير IT وأعضاء الفريق يتلقون فقط إشعار وصول تذكرة صيانة إلى تقنية المعلومات.
+  // مدير التقنية يتلقى التوجيه، والمنفذ يتلقى إشعار المهمة عند إسنادها إليه.
   // Default-deny here prevents purchase/SLA/closure/warehouse/general broadcasts
   // from leaking to either IT role when future notification call sites are added.
   const recipient = await getUserById(data.userId);

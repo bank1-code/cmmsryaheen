@@ -17,29 +17,16 @@ export async function getItManager() {
   return managers[0];
 }
 
-/**
- * The only IT-team notification opt-in: a maintenance ticket routed to IT.
- * Both the active IT manager and all active IT members receive the same arrival
- * notification. Other IT notifications remain default-denied by the notification layer.
- */
-export async function notifyItTeamArrival(ticketId: number, ticketNumber: string) {
-  const groups = await Promise.all([
-    db.getUsersByRole(APP_ROLE.IT_MANAGER),
-    db.getUsersByRole(APP_ROLE.IT_MEMBER),
-  ]);
-  const recipients = new Map(
-    groups.flat().filter((user: any) => user.isActive !== 0).map((user: any) => [user.id, user])
-  );
-
-  for (const user of recipients.values()) {
-    await db.createNotification({
-      userId: user.id,
-      title: "تذكرة صيانة موجهة إلى تقنية المعلومات",
-      message: `تم توجيه تذكرة الصيانة ${ticketNumber} إلى تقنية المعلومات. راجع التذكرة وابدأ العمل عليها حسب التوزيع.`,
-      type: "info",
-      eventKey: IT_TICKET_ARRIVAL_EVENT,
-      relatedTicketId: ticketId,
-      allowItManager: true,
-    });
-  }
+// The IT inbox accepts only arrivals. An arrival is targeted at one person:
+// the routed manager on triage or the newly selected executor on assignment.
+export async function notifyItArrival(ticketId: number, ticketNumber: string, userId: number, taskId?: number) {
+  await db.createNotification({
+    userId,
+    title: taskId ? "مهمة تقنية معلومات جديدة" : "بلاغ بانتظار توزيع مهام تقنية المعلومات",
+    message: taskId
+      ? `أُسندت إليك مهمة في البلاغ ${ticketNumber}. افتح المهمة لبدء التنفيذ.`
+      : `وُجّه إليك البلاغ ${ticketNumber}. أنشئ المهام واختر منفّذ كل مهمة.`,
+    type: "info", eventKey: IT_TICKET_ARRIVAL_EVENT, relatedTicketId: ticketId,
+    allowItManager: true,
+  });
 }

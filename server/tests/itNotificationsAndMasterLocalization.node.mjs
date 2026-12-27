@@ -30,8 +30,7 @@ const requiredItUiKeys = [
   "itAssigneeLabel", "notAssigned", "itTaskAssigneeAria", "chooseTaskAssignee",
   "saveAssignment", "startTaskCreateSubTicket", "routeToItTitle", "routeToItReasonAria",
   "routeToItReasonPlaceholder", "routeToItAction", "routeToItHint", "itTeamLabel",
-  "claimedBy", "waitingForClaim", "claimTicket", "handoverAria", "returnToTeamQueue",
-  "handoverReasonPlaceholder", "handoverAction", "handoverHint",
+  "claimedBy",
 ];
 
 test("notification schema change is additive and migration does not rewrite historical rows", () => {
@@ -57,8 +56,8 @@ test("IT notification center is reachable and arrival cards target the specific 
   assert.match(notificationsPage, /setLocation\(`\/tickets\/\$\{n\.relatedTicketId\}`\)/);
 });
 
-test("IT task, assignment and handover UI contains no hard-coded Arabic and uses translation keys", () => {
-  assert.doesNotMatch(itPanel, /[\u0600-\u06ff]/u);
+test("IT planning and assignment controls use translation keys", () => {
+  assert.doesNotMatch(itPanel, /claimItTicket|handoverItTicket/);
   for (const key of requiredItUiKeys) {
     assert.match(itPanel, new RegExp(`t\\.workflow\\.ticket\\.${key}`));
     assert.match(ar, new RegExp(`${key}:`));

@@ -33,6 +33,11 @@ vi.mock("../_core/db/client", () => ({ getDb: vi.fn(async () => ({
 })) }));
 vi.mock("../_core/db", () => ({
   getTicketById: vi.fn(async () => state.parent),
+  getUsersByRole: vi.fn(async (role: string) => role === "it_manager" ? [{id:101, role, isActive:1}] : []),
+  getCenterCategoryById: vi.fn(async () => ({ id: 9, systemKey: "it", isActive: 1 })),
+  getNextTicketNumber: vi.fn(async () => "MT-1"),
+  createTicketDepartments: vi.fn(),
+  notifyManagementTicketEvent: vi.fn(),
   getUserById: vi.fn(async (id: number) => ({
     id, role: id === 101 ? "it_manager" : id === 104 ? "technician" : "it_member", isActive: id === 103 ? 0 : 1,
   })),
@@ -70,12 +75,18 @@ vi.mock("../routers/_shared/router-helpers", () => ({ notifyTicketSupervisor: vi
 vi.mock("../routers/purchase/ticket-purchase-workflow", () => ({ assertPathBMaterialsDeliveredToTechnician: vi.fn() }));
 vi.mock("../pmv2/tickets/closure-sync-service", () => ({ pmv2TicketClosureSyncService: { syncClosedTicketWithDb: vi.fn() } }));
 
+vi.mock("../services/improvement-ideas/execution", () => ({
+  prepareIdeaExecution: vi.fn(async () => ({id: 5})), linkCreatedExecution: vi.fn(), assertNotTrackedIdeaSource: vi.fn(),
+}));
+vi.mock("../services/translation/localizedMasterData", () => ({ localizeNamedRecords: vi.fn() }));
+import { ticketsRouter } from "../routers/tickets/tickets.router";
 import { ticketsWorkflowRouter } from "../routers/tickets/tickets.workflow";
 import { ticketsClosureRouter } from "../routers/tickets/tickets.closure";
 import { router } from "../routers/_shared/procedures";
 import { getTicketsPaginated } from "../_core/db/tickets";
 import * as db from "../_core/db";
 // Use the actual namespace so central capability guards see tickets.departmentPlan/closeParentTicket.
+const creationApi = router({ tickets: ticketsRouter });
 const workflowApi = router({ tickets: ticketsWorkflowRouter });
 const closureApi = router({ tickets: ticketsClosureRouter });
 
@@ -97,6 +108,68 @@ beforeEach(() => {
   state.assignees = [{ taskId: 10, userId: 101 }, { taskId: 11, userId: 102 }];
   state.queryRows = [];
   state.selections = [];
+});
+
+describe("Classification and IT routing through actual procedures", () => {
+  it.each(["category", "legacy", "idea", "quick"])("starts %s IT creation in triage without calling IT", async path => {
+    const api = creationApi.createCaller(context()).tickets;
+    const input = { title: "Printer", siteId: 1, sectionId: 2, priority: "medium" as const, beforePhotoUrl: "/before.jpg" };
+    if (path === "quick") await api.createTicket({ ...input, category: "it" });
+    else await api.create({ ...input, ...(path === "legacy" ? { category: "it" } : { categoryId: 9 }),
+      ...(path === "idea" ? { fromIdeaId: 5 } : {}) });
+    expect(vi.mocked(db.createTicket).mock.calls[0][0]).toMatchObject({
+      status: "pending_triage", workflowModel: "department_tasks", category: "it",
+    });
+    expect(vi.mocked(db.createTicketItem).mock.calls[0][0]).toMatchObject({ status: "pending_triage" });
+    expect(db.createTicketDepartments).not.toHaveBeenCalled();
+    expect(db.getUsersByRole).not.toHaveBeenCalledWith("it_manager");
+    expect(db.createNotification).not.toHaveBeenCalled();
+  });
+  it("uses the triage decision even for a ticket categorized as IT", async () => {
+    Object.assign(state.parent, { status: "pending_triage", category: "it", ticketNumber: "MT-2", assignedToId: null });
+    state.departments = [];
+    await workflowApi.createCaller(context("maintenance_manager")).tickets.triageMulti({
+      id: 1, assignments: [{ department: DEPT.GENERAL }],
+    });
+    expect(db.updateTicket).toHaveBeenCalledWith(1, expect.objectContaining({
+      status: "department_planning", maintenanceResponsibleDepartment: DEPT.GENERAL, assignedToId: null,
+    }), expect.anything());
+    expect(vi.mocked(db.createTicketDepartments).mock.calls[0][0][0]).not.toHaveProperty("claimedById");
+    expect(db.getUsersByRole).not.toHaveBeenCalledWith("it_manager");
+  });
+  it("does not leave a partially routed ticket when IT has no eligible manager", async () => {
+    Object.assign(state.parent, { status: "pending_triage" });
+    vi.mocked(db.getUsersByRole).mockResolvedValueOnce([]);
+    await expect(workflowApi.createCaller(context("admin")).tickets.triageMulti({
+      id: 1, assignments: [{ department: DEPT.IT }],
+    })).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
+    expect(db.createTicketDepartments).not.toHaveBeenCalled();
+    expect(db.updateTicket).not.toHaveBeenCalled();
+    expect(db.createNotification).not.toHaveBeenCalled();
+  });
+  it("only the responsible IT manager receives the routed ticket, then only the named member receives the task", async () => {
+    Object.assign(state.parent, { status: "pending_triage", ticketNumber: "MT-1", assignedToId: null });
+    state.departments = []; state.assignees = []; state.tasks = [];
+    const input = { id: 1, assignments: [{ department: DEPT.IT }] };
+    await expect(workflowApi.createCaller(context("it_member")).tickets.triageMulti(input)).rejects.toMatchObject({code:"FORBIDDEN"});
+    await workflowApi.createCaller(context("maintenance_manager")).tickets.triageMulti(input);
+    Object.assign(state.parent, vi.mocked(db.updateTicket).mock.calls[0][1]);
+    const [plan] = vi.mocked(db.createTicketDepartments).mock.calls[0][0];
+    expect(plan).toMatchObject({ department: DEPT.IT, responsibleManagerId: 101, claimedById: 101 });
+    expect(state.parent).toMatchObject({ assignedToId: 101, status: "department_planning" });
+    expect(db.createNotification).toHaveBeenCalledTimes(1);
+    expect(db.createNotification).toHaveBeenCalledWith(expect.objectContaining({ userId: 101, relatedTicketId: 1, eventKey: "it_ticket_arrival" }));
+    state.departments.push({ id: 1, ...plan });
+    const manager = workflowApi.createCaller(context("it_manager")).tickets;
+    const { taskId } = await manager.createDepartmentTask({ ticketId: 1, ticketDepartmentId: 1, description: "Printer" });
+    state.tasks.push({id: taskId, ...vi.mocked(db.createTicketTask).mock.calls[0][0]});
+    expect(db.replaceTicketTaskAssignees).not.toHaveBeenCalled();
+    await manager.assignDepartmentTask({ ticketId: 1, taskId, technicianIds: [102] });
+    expect(db.createNotification).toHaveBeenLastCalledWith(expect.objectContaining({ userId: 102, relatedTicketId: 1, eventKey: "it_ticket_arrival" }));
+    state.assignees.push({taskId, userId: 102});
+    await manager.assignDepartmentTask({ ticketId: 1, taskId, technicianIds: [102] });
+    expect(db.createNotification).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("IT task planning through the protected ticket procedures", () => {

@@ -21,37 +21,25 @@ function block(source, start, end) {
   return source.slice(from, to);
 }
 
-test("direct IT creation enters an unclaimed shared department queue", () => {
-  const helper = block(router, "async function createDirectItPlanningTicket", "async function recordDirectItRouting");
-  assert.match(helper, /status:\s*"department_planning"/);
-  assert.match(helper, /department:\s*MAINTENANCE_RESPONSIBLE_DEPARTMENT\.IT/);
-  assert.match(helper, /assignedToId:\s*null/);
-  assert.doesNotMatch(helper, /claimedById:/);
-  assert.doesNotMatch(helper, /createTicketTask/);
+test("classification never skips triage and a manager owns the IT plan at routing", () => {
+  assert.doesNotMatch(router, /createDirectItPlanningTicket|notifyItArrival/);
+  assert.match(workflow, /claimedById: r.managerId/);
+  assert.match(workflow, /assignedToId: organizerId/);
 });
 
-test("ticket arrival notifies the active IT manager and active IT members through the single explicit opt-in", () => {
-  assert.match(teamService, /getUsersByRole\(APP_ROLE\.IT_MANAGER\)/);
-  assert.match(teamService, /getUsersByRole\(APP_ROLE\.IT_MEMBER\)/);
-  assert.match(teamService, /user\.isActive !== 0/);
-  assert.match(teamService, /for \(const user of recipients\.values\(\)\)/);
-  assert.match(teamService, /userId:\s*user\.id/);
-  assert.match(teamService, /allowItManager:\s*true/);
-  const recorder = block(router, "async function recordDirectItRouting", "export const ticketsRouter");
-  assert.match(recorder, /notifyItTeamArrival\(args\.parentId, args\.ticketNumber\)/);
+test("IT routing and assignment have one explicit recipient each", () => {
+  assert.doesNotMatch(teamService, /getUsersByRole\(APP_ROLE.IT_MEMBER/);
+  assert.match(teamService, /eventKey: IT_TICKET_ARRIVAL_EVENT/);
+  assert.match(workflow, /notifyItArrival\(args.ticket.id, args.ticket.ticketNumber, r.managerId\)/);
+  assert.match(workflow, /for \(const id of added\) await notifyItArrival/);
 });
 
-test("first claim wins atomically and becomes the operational assignee", () => {
-  const claim = block(teamRouter, "claimItTicket:", "handoverItTicket:");
-  assert.match(claim, /lockTicketForSubTicketSequence/);
-  assert.match(claim, /lockTicketDepartmentForTaskSequence/);
-  assert.match(claim, /isNull\(ticketDepartments\.claimedById\)/);
-  assert.match(claim, /affectedRows !== 1/);
-  assert.match(claim, /assignedToId:\s*ctx\.user\.id/);
-  assert.match(claim, /syncSingleTicketItem/);
+test("the old team queue cannot override the manager", () => {
+  assert.doesNotMatch(teamRouter, /claimItTicket:|handoverItTicket:/);
+  assert.doesNotMatch(teamPanel, /claimItTicket|handoverItTicket/);
 });
 
-test("IT tasks can be assigned to exactly one active team member without assignment notification", () => {
+test("IT tasks wait for assignment to one active executor", () => {
   const createTask = block(workflow, "createDepartmentTask:", "assignDepartmentTask:");
   assert.match(createTask, /freshDepartment\.claimedById/);
   assert.match(createTask, /status: "pending_assignment"/);
@@ -88,15 +76,15 @@ test("member raises a purchase need while only the responsible manager creates t
   assert.match(teamPanel, /t\.workflow\.ticket\.createOfficialPo/);
 });
 
-test("maintenance and construction managers can reroute an untouched maintenance ticket to the IT queue", () => {
+test("transfer after triage routes only to the IT manager", () => {
   const transfer = block(teamRouter, "routeGeneralTicketToIt:", "itPurchaseNeeds:");
   assert.match(transfer, /GENERAL_MAINTENANCE_MANAGER/);
   assert.match(transfer, /CONSTRUCTION_PROCUREMENT_MANAGER/);
   assert.match(transfer, /DEPT\.GENERAL, DEPT\.CONSTRUCTION/);
-  assert.match(transfer, /!\["pending_triage", "department_planning", "under_inspection"\]\.includes/);
+  assert.match(transfer, /!\["department_planning", "under_inspection"\]\.includes/);
   assert.match(transfer, /purchase_orders/);
   assert.match(transfer, /department:\s*DEPT\.IT/);
-  assert.match(transfer, /claimedById:\s*null/);
-  assert.match(transfer, /notifyItTeamArrival/);
+  assert.match(transfer, /claimedById:\s*manager.id/);
+  assert.match(transfer, /notifyItArrival/);
   assert.match(teamPanel, /APP_ROLE\.CONSTRUCTION_PROCUREMENT_MANAGER/);
 });

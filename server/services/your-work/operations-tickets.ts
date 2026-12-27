@@ -2,7 +2,6 @@ import {branchWhere, currentBranches} from "../../_core/authz/branch-scope";
 import { TICKET_CLOSED_STATUSES } from "../../../shared/ticketUiRules";
 import { sql } from "drizzle-orm";
 import { APP_ROLE, MAINTENANCE_RESPONSIBLE_DEPARTMENT as DEPT, isItTeamRole } from "../../../shared/roles";
-import { canClaimItDepartment } from "../../../shared/itTeamWorkflow";
 import { canRecordItExecutionOutcome, canStartItSubTicket } from "../../../shared/it-execution-workflow";
 import { canApproveTicketTeamResult, canReviewTicketTeamExecution } from "../../../shared/maintenance-team-tickets/execution-permissions";
 import { canManageTicketWorkflow, canReviewTicketInspection, canSelectTicketItemMaintenancePath, isRoleDeniedFromTickets } from "../../routers/tickets/tickets.access";
@@ -147,15 +146,9 @@ export async function readTicketOperations(db: OperationsDatabase, actor: Operat
   const result = classifyLegacyTicketOperations(actor, legacy.filter(row => candidateStatuses.has(row.status)
     || row.routeReturnId && row.itemStatus === "under_inspection" && row.itemPath === "C"));
   for (const row of planning) {
-    // Once a task exists, show its actual next action even if the organizer
-    // has returned the parent to the queue. A manager can plan immediately.
-    const itManager = actor.role === APP_ROLE.IT_MANAGER && Number(row.responsibleManagerId) === actor.id;
-    if (!row.taskId && !itManager && canClaimItDepartment(actor, row, row) && operationCapability(actor, "tickets.claimItTicket")) {
-      result.push(operationItem({ key: `it-claim:${row.departmentId}`, kind: "ticket", reference: row.ticketNumber, title: row.title,
-        action: "it_ticket_claim", href: `/tickets/${row.ticketId}?workDepartment=${row.departmentId}`, arrivedAt: row.routedAt }));
-      continue;
-    }
-    if (row.department === DEPT.IT && !row.claimedById && !row.taskId && !itManager) continue;
+    // Existing unclaimed plans go straight to their routed IT manager.
+    if (row.department === DEPT.IT && !row.claimedById && !row.taskId &&
+        !(actor.role === APP_ROLE.IT_MANAGER && Number(row.responsibleManagerId) === actor.id)) continue;
     if (row.department === DEPT.IT && row.taskId && Number(row.namedAssignees) > 0) {
       if (isItTeamRole(actor.role) && Number(row.actorNamedAssignee) && operationCapability(actor, "tickets.promoteDepartmentTask"))
         result.push(operationItem({ key: `department:${row.departmentId}:${row.taskId}`, kind: "team_task", reference: row.ticketNumber,
