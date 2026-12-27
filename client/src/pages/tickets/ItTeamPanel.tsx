@@ -78,18 +78,25 @@ export function ItTaskActions({ ticketId, taskId, assigneeIds, canAssign, onChan
   const fail = (error: { message: string }) => toast.error(localizeApiError(error.message, language));
   const { data: users } = trpc.users.list.useQuery();
   const members = users?.filter((u: any) => isItTeamRole(u.role) && u.isActive !== 0) || [];
-  const assign = trpc.tickets.assignDepartmentTask.useMutation({ onSuccess: onChanged, onError: fail });
+  const assign = trpc.tickets.assignDepartmentTask.useMutation({
+    onSuccess: async () => {
+      setSelected("");
+      toast.success(t.workflow.ticket.taskAssigned);
+      await onChanged();
+    },
+    onError: fail,
+  });
   const promote = trpc.tickets.promoteDepartmentTask.useMutation({ onSuccess: (result) => { onChanged(); navigate(`/tickets/${result.ticketId}`); }, onError: fail });
   const assignee = members.find((u: any) => assigneeIds.includes(u.id));
   return <div className="space-y-2 rounded border p-3">
     <p className="text-sm">{t.workflow.ticket.itAssigneeLabel}: {assignee?.name || assignee?.email || t.workflow.ticket.notAssigned}</p>
     {canAssign && <div className="flex flex-wrap gap-2">
-      <select aria-label={t.workflow.ticket.itTaskAssigneeAria} className={selectClass} value={selected} onChange={e => setSelected(e.target.value)}>
+      <select id={`it-task-assignee-${taskId}`} disabled={assign.isPending || promote.isPending} aria-label={t.workflow.ticket.itTaskAssigneeAria} className={selectClass} value={selected} onChange={e => setSelected(e.target.value)}>
         <option value="">{t.workflow.ticket.chooseTaskAssignee}</option>{members.map((u: any) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
       </select>
-      <Button variant="outline" disabled={!selected || assign.isPending} onClick={() => assign.mutate({ ticketId, taskId, technicianIds: [Number(selected)] })}>{t.workflow.ticket.saveAssignment}</Button>
+      <Button variant="outline" disabled={!selected || assign.isPending || promote.isPending} onClick={() => assign.mutate({ ticketId, taskId, technicianIds: [Number(selected)] })}>{t.workflow.ticket.saveAssignment}</Button>
     </div>}
-    {assigneeIds.includes(user?.id || 0) && <Button disabled={!assigneeIds.length || promote.isPending} onClick={() => promote.mutate({ ticketId, taskId })}>{language === "ar" ? "بدء التنفيذ" : language === "ur" ? "کام شروع کریں" : "Start execution"}</Button>}
+    {assigneeIds.includes(user?.id || 0) && <Button disabled={assign.isPending || promote.isPending} onClick={() => promote.mutate({ ticketId, taskId })}>{language === "ar" ? "بدء التنفيذ" : language === "ur" ? "کام شروع کریں" : "Start execution"}</Button>}
   </div>;
 }
 

@@ -33,6 +33,22 @@ vi.mock("../_core/db/client", () => ({ getDb: vi.fn(async () => ({
 })) }));
 vi.mock("../_core/db", () => ({
   getTicketById: vi.fn(async () => state.parent),
+  getUserById: vi.fn(async (id: number) => ({
+    id, role: id === 101 ? "it_manager" : id === 104 ? "technician" : "it_member", isActive: id === 103 ? 0 : 1,
+  })),
+  getTicketDepartmentById: vi.fn(async (id: number) => state.departments.find(d => d.id === id)),
+  getTicketTaskById: vi.fn(async (id: number) => state.tasks.find(t => t.id === id)),
+  getTaskAssignees: vi.fn(async (id: number) => state.assignees.filter(a => a.taskId === id)),
+  lockTicketForSubTicketSequence: vi.fn(),
+  lockTicketDepartmentForTaskSequence: vi.fn(),
+  lockTicketTaskForPromotion: vi.fn(),
+  getNextDepartmentTaskNumber: vi.fn(async () => 1),
+  createTicketTask: vi.fn(async () => 12),
+  replaceTicketTaskAssignees: vi.fn(),
+  syncSingleTicketItem: vi.fn(async () => true),
+  allocateNextSubTicketSequence: vi.fn(async () => 1),
+  createTicket: vi.fn(async () => 3),
+  createTicketItem: vi.fn(),
   getTicketDepartments: vi.fn(async () => state.departments),
   getTicketTasks: vi.fn(async () => state.tasks),
   getTaskAssigneesForTasks: vi.fn(async () => state.assignees),
@@ -49,7 +65,7 @@ vi.mock("../_core/db", () => ({
   getTicketWorkflowManagerUsers: vi.fn(async () => []),
 }));
 vi.mock("../services/translation/translation", () => ({ detectLanguage: vi.fn(async () => "ar") }));
-vi.mock("../services/translation/translationEngine", () => ({ queueTranslation: vi.fn() }));
+vi.mock("../services/translation/translationEngine", () => ({ queueTranslation: vi.fn(async () => undefined) }));
 vi.mock("../routers/_shared/router-helpers", () => ({ notifyTicketSupervisor: vi.fn(async () => undefined) }));
 vi.mock("../routers/purchase/ticket-purchase-workflow", () => ({ assertPathBMaterialsDeliveredToTechnician: vi.fn() }));
 vi.mock("../pmv2/tickets/closure-sync-service", () => ({ pmv2TicketClosureSyncService: { syncClosedTicketWithDb: vi.fn() } }));
@@ -81,6 +97,93 @@ beforeEach(() => {
   state.assignees = [{ taskId: 10, userId: 101 }, { taskId: 11, userId: 102 }];
   state.queryRows = [];
   state.selections = [];
+});
+
+describe("IT task planning through the protected ticket procedures", () => {
+  const input = { ticketId: 1, ticketDepartmentId: 1, description: "Printer" };
+  const taskRef = { ticketId: 1, taskId: 12 };
+  const caller = (role: string, id = 101) => {
+    const ctx = context(role);
+    ctx.user.id = id;
+    return workflowApi.createCaller(ctx).tickets;
+  };
+  beforeEach(() => {
+    Object.assign(state.parent, { ticketNumber: "MT-1", assignedToId: null,
+      maintenanceResponsibleDepartment: DEPT.IT, maintenanceResponsibleManagerId: 101 });
+    state.departments = [{ id: 1, ticketId: 1, department: DEPT.IT, responsibleManagerId: 101, claimedById: null }];
+    state.tasks = [];
+    state.assignees = [];
+    state.children = [];
+  });
+  it("creates without pickup, assigns explicitly, starts only as the assignee and closes through the manager", async () => {
+    const manager = caller("it_manager");
+    const member = caller("it_member", 102);
+    await expect(manager.createDepartmentTask(input)).resolves.toEqual({ success: true, taskId: 12, autoAssignedToId: null });
+    expect(db.replaceTicketTaskAssignees).not.toHaveBeenCalled();
+    expect(db.createTicketTask).toHaveBeenCalledWith(expect.objectContaining({ status: "pending_assignment" }), expect.anything());
+    expect(db.updateTicketDepartment).toHaveBeenCalledWith(1, expect.objectContaining({ claimedById: 101 }), expect.anything());
+    expect(db.updateTicket).toHaveBeenCalledWith(1, expect.objectContaining({ assignedToId: 101 }), expect.anything());
+    // Feed the actual writes back into our isolated read model.
+    Object.assign(state.parent, vi.mocked(db.updateTicket).mock.calls[0][1]);
+    Object.assign(state.departments[0], vi.mocked(db.updateTicketDepartment).mock.calls[0][1]);
+    state.tasks.push({ id: 12, ...vi.mocked(db.createTicketTask).mock.calls[0][0] });
+    const close = () => closureApi.createCaller(context("it_manager")).tickets.closeParentTicket({ id: 1 });
+    await expect(close()).rejects.toThrow("لم تتحول");
+    await expect(member.promoteDepartmentTask(taskRef)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    for (const technicianIds of [[102, 101], [103], [104]]) {
+      await expect(manager.assignDepartmentTask({ ...taskRef, technicianIds })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    }
+    await expect(member.assignDepartmentTask({ ...taskRef, technicianIds: [102] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(db.replaceTicketTaskAssignees).not.toHaveBeenCalled();
+    await manager.assignDepartmentTask({ ...taskRef, technicianIds: [102] });
+    expect(db.replaceTicketTaskAssignees).toHaveBeenCalledWith(12, [102], 101, expect.anything());
+    state.assignees.push({ taskId: 12, userId: 102 });
+    state.tasks[0].status = "assigned";
+    await expect(manager.promoteDepartmentTask(taskRef)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(member.promoteDepartmentTask(taskRef)).resolves.toMatchObject({ ticketId: 3 });
+    expect(db.createTicket).toHaveBeenCalledWith(expect.objectContaining({ assignedToId: 102, status: "in_progress", parentTicketId: 1 }), expect.anything());
+    Object.assign(state.tasks[0], { status: "promoted", convertedTicketId: 3 });
+    state.children.push({ id: 3, ticketNumber: "MT-1-01", status: "in_progress" });
+    await expect(close()).rejects.toThrow("MT-1-01");
+    state.children[0].status = "closed";
+    await expect(close()).resolves.toMatchObject({ success: true });
+  });
+  it("preserves the current organizer and never auto-assigns the new task", async () => {
+    state.departments[0].claimedById = state.parent.assignedToId = 102;
+    await caller("it_member", 102).createDepartmentTask(input);
+    expect(db.updateTicketDepartment).not.toHaveBeenCalled();
+    expect(db.updateTicket).not.toHaveBeenCalled();
+    expect(db.replaceTicketTaskAssignees).not.toHaveBeenCalled();
+  });
+  it("does not replace the lead department when IT is secondary", async () => {
+    state.parent.maintenanceResponsibleDepartment = DEPT.GENERAL;
+    await caller("admin", 501).createDepartmentTask(input);
+    expect(db.updateTicketDepartment).toHaveBeenCalledWith(1, expect.objectContaining({ claimedById: 101 }), expect.anything());
+    expect(db.updateTicket).not.toHaveBeenCalled();
+    expect(db.syncSingleTicketItem).not.toHaveBeenCalled();
+  });
+  it("rejects foreign actors, closed parents, inactive managers and changed routing", async () => {
+    for (const role of ["it_member", "it_manager", "maintenance_manager"]) {
+      await expect(caller(role, 105).createDepartmentTask(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    state.parent.status = "closed";
+    await expect(caller("it_manager").createDepartmentTask(input)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    state.parent.status = "department_planning";
+    vi.mocked(db.getUserById).mockResolvedValueOnce({ id: 101, role: "it_manager", isActive: 0 } as any);
+    await expect(caller("it_manager").createDepartmentTask(input)).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    vi.mocked(db.getTicketDepartmentById).mockResolvedValueOnce(state.departments[0])
+      .mockResolvedValueOnce({ ...state.departments[0], responsibleManagerId: 105 });
+    await expect(caller("it_manager").createDepartmentTask(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(db.createTicketTask).not.toHaveBeenCalled();
+    expect(db.updateTicketDepartment).not.toHaveBeenCalled();
+  });
+  it("keeps general maintenance pending without creating an IT organizer", async () => {
+    state.parent.maintenanceResponsibleDepartment = state.departments[0].department = DEPT.GENERAL;
+    await caller("maintenance_manager").createDepartmentTask(input);
+    expect(db.createTicketTask).toHaveBeenCalledWith(expect.objectContaining({ status: "pending_assignment" }), expect.anything());
+    expect(db.updateTicketDepartment).not.toHaveBeenCalled();
+    expect(db.getUserById).not.toHaveBeenCalled();
+  });
 });
 
 describe("Parent completion includes work not yet promoted", () => {

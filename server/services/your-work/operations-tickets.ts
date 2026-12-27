@@ -147,12 +147,15 @@ export async function readTicketOperations(db: OperationsDatabase, actor: Operat
   const result = classifyLegacyTicketOperations(actor, legacy.filter(row => candidateStatuses.has(row.status)
     || row.routeReturnId && row.itemStatus === "under_inspection" && row.itemPath === "C"));
   for (const row of planning) {
-    if (canClaimItDepartment(actor, row, row) && operationCapability(actor, "tickets.claimItTicket")) {
+    // Once a task exists, show its actual next action even if the organizer
+    // has returned the parent to the queue. A manager can plan immediately.
+    const itManager = actor.role === APP_ROLE.IT_MANAGER && Number(row.responsibleManagerId) === actor.id;
+    if (!row.taskId && !itManager && canClaimItDepartment(actor, row, row) && operationCapability(actor, "tickets.claimItTicket")) {
       result.push(operationItem({ key: `it-claim:${row.departmentId}`, kind: "ticket", reference: row.ticketNumber, title: row.title,
         action: "it_ticket_claim", href: `/tickets/${row.ticketId}?workDepartment=${row.departmentId}`, arrivedAt: row.routedAt }));
       continue;
     }
-    if (row.department === DEPT.IT && !row.claimedById) continue;
+    if (row.department === DEPT.IT && !row.claimedById && !row.taskId && !itManager) continue;
     if (row.department === DEPT.IT && row.taskId && Number(row.namedAssignees) > 0) {
       if (isItTeamRole(actor.role) && Number(row.actorNamedAssignee) && operationCapability(actor, "tickets.promoteDepartmentTask"))
         result.push(operationItem({ key: `department:${row.departmentId}:${row.taskId}`, kind: "team_task", reference: row.ticketNumber,
@@ -166,7 +169,7 @@ export async function readTicketOperations(db: OperationsDatabase, actor: Operat
     if (!operationCapability(actor, capability)) continue;
     result.push(operationItem({ key: `department:${row.departmentId}:${row.taskId || "plan"}`, kind: "team_task", reference: row.ticketNumber,
       title: row.taskTitle || row.title, action, href: `/tickets/${row.ticketId}?workDepartment=${row.departmentId}${row.taskId ? `&workTask=${row.taskId}` : ""}`,
-      arrivedAt: row.taskId ? action === "ticket_promote" ? row.namedAssignedAt : row.taskCreatedAt : row.department === DEPT.IT ? row.claimedAt : row.routedAt }));
+      arrivedAt: row.taskId ? action === "ticket_promote" ? row.namedAssignedAt : row.taskCreatedAt : row.department === DEPT.IT && row.claimedById ? row.claimedAt : row.routedAt }));
   }
   for (const row of teamRows) {
     const isResult = row.stage === "awaiting_review";

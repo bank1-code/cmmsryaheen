@@ -292,7 +292,18 @@ const { getField } = useResolvedTranslation(
     await Promise.all([refetch(), refetchDepartmentPlan()]);
   };
   const createDepartmentTaskMut = trpc.tickets.createDepartmentTask.useMutation({
-    onSuccess: async (_res, vars) => { toast.success(t.workflow.ticket.taskCreated); setDepartmentTaskDrafts(prev => ({ ...prev, [vars.ticketDepartmentId]: { title: "", description: "" } })); await refreshDepartmentPlan(); },
+    onSuccess: async (result, vars) => {
+      const isItTask = departmentPlan?.departments.some((d: any) =>
+        d.id === vars.ticketDepartmentId && d.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT);
+      toast.success(isItTask ? t.workflow.ticket.itTaskCreated : t.workflow.ticket.taskCreated);
+      setDepartmentTaskDrafts(prev => ({ ...prev, [vars.ticketDepartmentId]: { title: "", description: "" } }));
+      await refreshDepartmentPlan();
+      if (isItTask) requestAnimationFrame(() => {
+        const picker = document.getElementById(`it-task-assignee-${result.taskId}`);
+        picker?.scrollIntoView({ block: "center" });
+        picker?.focus({ preventScroll: true });
+      });
+    },
     onError: (e: any) => toast.error(localizeApiError(e.message)),
   });
   const assignDepartmentTaskMut = trpc.tickets.assignDepartmentTask.useMutation({
@@ -1005,7 +1016,7 @@ const { getField } = useResolvedTranslation(
 
                             {(canManageDept || (isItDepartmentPlan && isItTeamRole(role) && persistedAssigneeIds.includes(user?.id))) && !task.convertedTicketId && (
                               isItDepartmentPlan ? (
-                                <ItTaskActions ticketId={ticketId} taskId={task.id} assigneeIds={persistedAssigneeIds} canAssign={canManageDept} onChanged={() => { refetch(); refetchDepartmentPlan(); }} />
+                                <ItTaskActions ticketId={ticketId} taskId={task.id} assigneeIds={persistedAssigneeIds} canAssign={canManageDept} onChanged={refreshDepartmentPlan} />
                               ) : (
                                 <div className="space-y-2">
                                   <div className="flex items-center justify-between gap-2">

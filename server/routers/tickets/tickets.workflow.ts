@@ -568,25 +568,39 @@ export const ticketsWorkflowRouter = router({
     if (!department || department.ticketId !== input.ticketId) throw new TRPCError({ code: "BAD_REQUEST", message: "الجهة لا تنتمي لهذا البلاغ" });
     assertCanManageDepartmentPlan(ctx.user, department);
 
-    const isItDepartment = department.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT;
-    if (isItDepartment) {
-      const itExecutor = await db.getUserById(department.claimedById);
-      if (!itExecutor || !isItTeamRole(itExecutor.role) || itExecutor.isActive === 0) {
-        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "يجب أن يستلم البلاغ عضو نشط من فريق تقنية المعلومات أولًا" });
-      }
-    }
-
     const created = await db.withTransaction(async (tx: any) => {
       await db.lockTicketForSubTicketSequence(input.ticketId, tx);
       await db.lockTicketDepartmentForTaskSequence(department.id, tx);
       const freshParent = await db.getTicketById(input.ticketId, tx);
+      if (freshParent?.workflowModel !== "department_tasks") throw new TRPCError({ code: "CONFLICT", message: "تغير توجيه البلاغ" });
       assertDepartmentPlanEditable(freshParent);
       const freshDepartment = await db.getTicketDepartmentById(department.id, tx);
-      if (!freshDepartment || freshDepartment.department !== department.department) throw new TRPCError({ code: "CONFLICT", message: "تغير توجيه البلاغ" });
+      if (!freshDepartment || freshDepartment.ticketId !== freshParent.id || freshDepartment.department !== department.department) {
+        throw new TRPCError({ code: "CONFLICT", message: "تغير توجيه البلاغ" });
+      }
       assertCanManageDepartmentPlan(ctx.user, freshDepartment);
-      if (isItDepartment) {
-        if (!freshDepartment.claimedById) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "يجب استلام البلاغ قبل إنشاء مهامه" });
-        await assertActiveItUser(freshDepartment.claimedById);
+
+      // Organizing the parent (including closure) is independent of executing its tasks.
+      // Keep an existing handover. For an unclaimed IT plan use its routed manager,
+      // including when an administrator creates the first task on their behalf.
+      let organizerId: number | null = null;
+      if (freshDepartment.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT && !freshDepartment.claimedById) {
+        const manager = freshDepartment.responsibleManagerId
+          ? await db.getUserById(freshDepartment.responsibleManagerId, tx) : null;
+        if (manager?.role !== APP_ROLE.IT_MANAGER || manager.isActive !== 1) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "يجب وجود مدير تقنية معلومات نشط للفريق" });
+        }
+        organizerId = manager.id;
+        const assignedAt = new Date();
+        await db.updateTicketDepartment(department.id, { claimedById: organizerId, claimedAt: assignedAt.toISOString().slice(0, 19).replace("T", " "), status: "active" }, tx);
+        if (freshParent.maintenanceResponsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) {
+          if (freshParent.maintenanceResponsibleManagerId !== organizerId || (freshParent.assignedToId && freshParent.assignedToId !== organizerId)) {
+            throw new TRPCError({ code: "CONFLICT", message: "تغير توجيه البلاغ" });
+          }
+          const assignment = { assignedToId: organizerId, assignedAt };
+          await db.updateTicket(freshParent.id, assignment, tx);
+          await db.syncSingleTicketItem(freshParent.id, assignment, tx);
+        }
       }
       const taskNumber = await db.getNextDepartmentTaskNumber(department.id, tx);
       const createdTaskId = await db.createTicketTask({
@@ -595,16 +609,11 @@ export const ticketsWorkflowRouter = router({
         taskNumber,
         title: input.title?.trim() || null,
         description: input.description.trim(),
-        // تبدأ مهمة IT باسم مستلم البلاغ، ويمكن إعادة إسنادها إلى عضو آخر قبل التنفيذ.
-        status: isItDepartment ? "assigned" : "pending_assignment",
+        status: "pending_assignment",
         createdById: ctx.user.id,
       }, tx);
       if (!createdTaskId) throw new Error("Failed to create department task");
-      if (isItDepartment) {
-        await db.replaceTicketTaskAssignees(Number(createdTaskId), [freshDepartment.claimedById], ctx.user.id, tx);
-        await db.updateTicketDepartment(department.id, { status: "active" }, tx);
-      }
-      return { taskId: Number(createdTaskId), autoAssignedToId: isItDepartment ? Number(freshDepartment.claimedById) : null };
+      return { taskId: Number(createdTaskId), organizerId };
     });
     const { taskId } = created;
     await db.createAuditLog({
@@ -612,7 +621,7 @@ export const ticketsWorkflowRouter = router({
       action: "create_ticket_department_task",
       entityType: "ticket",
       entityId: input.ticketId,
-      newValues: { taskId, ticketDepartmentId: department.id, autoAssignedToItTeamMember: created.autoAssignedToId },
+      newValues: { taskId, ticketDepartmentId: department.id, autoAssignedToItTeamMember: null, itOrganizerId: created.organizerId },
     });
 
     const taskFields = [
@@ -628,7 +637,7 @@ export const ticketsWorkflowRouter = router({
       userId: ctx.user.id,
     }).catch((error) => console.error("[TICKET_TASK] Queue translation failed:", error));
 
-    return { success: true, taskId, autoAssignedToId: created.autoAssignedToId };
+    return { success: true, taskId, autoAssignedToId: null };
   }),
 
   assignDepartmentTask: protectedProcedure.input(z.object({ ticketId: z.number(), taskId: z.number(), technicianIds: z.array(z.number()).min(1, "اختر فنيًا واحدًا على الأقل") })).mutation(async ({ input, ctx }) => {

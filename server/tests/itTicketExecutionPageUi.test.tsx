@@ -48,6 +48,12 @@ vi.mock("@/lib/backStack", () => ({
 }));
 vi.mock("@/lib/trpc", () => {
   const data = (path: string) => {
+    if(path==="users.list")return [
+      {id:71, name:"Active IT", role:"it_member", isActive:1},
+      {id:72, name:"Inactive IT", role:"it_member", isActive:0},
+      {id:73, name:"Maintenance", role:"technician", isActive:1},
+      {id:74, name:"IT manager", role:"it_manager", isActive:1},
+    ];
     if(path==="tickets.getById")return f.ticket;
     if(path==="tickets.items")return f.ticketItems;
     if(path==="tickets.executionReferences")return {
@@ -111,6 +117,7 @@ vi.mock("../../client/src/pages/maintenance-teams/ExecutionPanel", () => ({
 }));
 vi.mock("sonner", () => ({toast:{success:vi.fn(),error:vi.fn()}}));
 
+import { ItTaskActions } from "../../client/src/pages/tickets/ItTeamPanel";
 import ItTicketExecutionPage from "../../client/src/pages/maintenance-teams/ItTicketExecutionPage";
 import { useOpenItExecution } from "../../client/src/pages/maintenance-teams/team-execution-navigation";
 
@@ -132,11 +139,44 @@ beforeEach(()=>{
     values:[],cursor:0,pendingEffects:[],queries:[],mutations:[],mutationCalls:[],buttons:[],inputs:[],guard:[],
     execution:[],navigation:[],cache:{},historyState:null,forceCannotLeave:false,mutationPending:false,materialAssignment:undefined,ticketItems:[]});
   f.back.mockReset();f.scrollTo.mockReset();f.refetch.mockReset();f.invalidate.mockReset();
-  vi.stubGlobal("window",{scrollY:333,scrollTo:f.scrollTo,history:{get state(){return f.historyState;},back:f.back},
+  vi.stubGlobal("window",{get location(){return {pathname:f.path,search:f.search,hash:""};},scrollY:333,scrollTo:f.scrollTo,history:{get state(){return f.historyState;},back:f.back},
     requestAnimationFrame:(callback:()=>void)=>{callback();return 1;},cancelAnimationFrame:()=>{}});
   vi.stubGlobal("requestAnimationFrame",(callback:()=>void)=>{callback();return 1;});
 });
 afterEach(()=>vi.unstubAllGlobals());
+
+describe("IT task assignment controls", () => {
+  function task(assigneeIds: number[], canAssign: boolean) {
+    f.cursor = 0;
+    f.buttons = [];
+    return renderToStaticMarkup(<ItTaskActions ticketId={740} taskId={18}
+      assigneeIds={assigneeIds} canAssign={canAssign} onChanged={vi.fn()} />);
+  }
+
+  it("shows the active IT directory after creation and saves only the selected executor", () => {
+    f.role = "it_manager";
+    f.userId = 74;
+    const html = task([], true);
+    expect(html).toContain('id="it-task-assignee-18"');
+    expect(html).toContain("Active IT");
+    expect(html).not.toContain("Inactive IT");
+    expect(html).not.toContain("Maintenance");
+    expect(button("بدء التنفيذ")).toBeUndefined();
+    expect(button(ar.workflow.ticket.saveAssignment)?.disabled).toBe(true);
+    f.values[0] = "71";
+    task([], true);
+    button(ar.workflow.ticket.saveAssignment).onClick();
+    expect(f.mutationCalls).toEqual([{ path: "tickets.assignDepartmentTask",
+      input: { ticketId: 740, taskId: 18, technicianIds: [71] } }]);
+  });
+  it("only shows start to the named IT executor, without distribution controls", () => {
+    expect(task([74], false)).not.toContain("بدء التنفيذ");
+    expect(task([71], false)).not.toContain("<select");
+    button("بدء التنفيذ").onClick();
+    expect(f.mutationCalls).toEqual([{ path: "tickets.promoteDepartmentTask",
+      input: { ticketId: 740, taskId: 18 } }]);
+  });
+});
 
 describe("IT execution detail uses existing guarded ticket APIs",()=>{
   it("reads the exact actual ticket ID and scoped references without broad directory requests",()=>{
@@ -155,7 +195,7 @@ describe("IT execution detail uses existing guarded ticket APIs",()=>{
     expect(f.queries.filter(query=>query.options.enabled!==false&&query.path!=="tickets.getById")).toHaveLength(0);
     expect(html).not.toContain("فحص جهاز التسجيل");expect(f.mutationCalls).toHaveLength(0);
   });
-  it.each(["warehouse","delegate","senior_management","observer"])("keeps forbidden role %s from all ticket reads/actions",role=>{
+  it.each(["warehouse","delegate","senior_management","observer","construction_procurement_manager"])("keeps forbidden role %s from all ticket reads/actions",role=>{
     f.role=role;const html=render();
     expect(read("tickets.getById")?.options.enabled).toBe(false);
     expect(html).not.toContain("فحص جهاز التسجيل");expect(f.mutationCalls).toHaveLength(0);
@@ -214,7 +254,7 @@ describe("IT detail shares the visual shell while preserving existing execution 
     button("سليم ولا يحتاج إصلاح")!.onClick();
     expect(f.mutationCalls).toEqual([{path:"tickets.recordItExecutionOutcome",input:{ticketId:741,outcome:"ok",note:"",materialsUsed:undefined}}]);
   });
-  it.each(["owner","admin","construction_procurement_manager","it_manager"])("adds no IT execution writes for read-only viewer %s",role=>{
+  it.each(["owner","admin","it_manager"])("adds no IT execution writes for read-only viewer %s",role=>{
     f.role=role;f.userId=7;const html=render();
     expect(html).toContain("فحص جهاز التسجيل");expect(html).not.toContain("سليم ولا يحتاج إصلاح");
     expect(html).not.toContain("تنفيذ بلاغ تقنية المعلومات");expect(f.mutationCalls).toHaveLength(0);
@@ -253,7 +293,7 @@ describe("IT detail navigation retains list state",()=>{
     expect(f.navigation.at(-1)?.url).toBe("/tickets/741");expect(f.mutationCalls).toHaveLength(0);
   });
   it("returns to the same filtered list when there is no history marker",()=>{
-    render();button("العودة إلى مهام الفريق")!.onClick();
+    render();button("العودة إلى المهام المسندة")!.onClick();
     const params=new URLSearchParams(f.navigation.at(-1)?.url.split("?")[1]);
     expect(params.has("itExecution")).toBe(false);expect(params.get("search")).toBe("كاميرا");
     expect(params.get("executorId")).toBe("71");expect(params.get("siteId")).toBe("3");
@@ -261,8 +301,8 @@ describe("IT detail navigation retains list state",()=>{
   });
   it("uses browser back for a list navigation marker and honors the shared unsaved-work guard",()=>{
     f.historyState={fromTeamTicketList:true};render();f.forceCannotLeave=true;
-    button("العودة إلى مهام الفريق")!.onClick();expect(f.back).not.toHaveBeenCalled();
-    f.forceCannotLeave=false;button("العودة إلى مهام الفريق")!.onClick();
+    button("العودة إلى المهام المسندة")!.onClick();expect(f.back).not.toHaveBeenCalled();
+    f.forceCannotLeave=false;button("العودة إلى المهام المسندة")!.onClick();
     expect(f.back).toHaveBeenCalledOnce();expect(f.navigation).toHaveLength(0);
   });
 });

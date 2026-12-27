@@ -54,21 +54,23 @@ test("first claim wins atomically and becomes the operational assignee", () => {
 test("IT tasks can be assigned to exactly one active team member without assignment notification", () => {
   const createTask = block(workflow, "createDepartmentTask:", "assignDepartmentTask:");
   assert.match(createTask, /freshDepartment\.claimedById/);
-  assert.match(createTask, /autoAssignedToItTeamMember/);
+  assert.match(createTask, /status: "pending_assignment"/);
+  assert.doesNotMatch(createTask, /replaceTicketTaskAssignees/);
+  assert.match(createTask, /autoAssignedToId: null/);
   const assignTask = block(workflow, "assignDepartmentTask:", "promoteDepartmentTask:");
   assert.match(assignTask, /input\.technicianIds\.length !== 1/);
   assert.match(assignTask, /assertActiveItUser/);
   assert.match(assignTask, /department\.department !== MAINTENANCE_RESPONSIBLE_DEPARTMENT\.IT/);
 });
 
-test("assigned manager or member executes the normal child A/B/C workflow and self-approves inspection", () => {
+test("only the assigned executor can start an IT task directly in progress", () => {
   const promote = block(workflow, "promoteDepartmentTask:", "تصحيح بلاغ صُنّف IT بالخطأ");
-  assert.match(promote, /isItTeamRole\(ctx\.user\.role\)/);
+  assert.match(promote, /freshAssignees\.some/);
   assert.match(promote, /workflowModel:\s*"sub_ticket"/);
-  assert.match(promote, /inspectionWorkflowStatus:\s*MAINTENANCE_INSPECTION_WORKFLOW_STATUS\.PENDING_SUBMISSION/);
-  assert.match(workflow, /shouldAutoApproveRecordedInspection/);
-  assert.match(detail, /isItTeamRole\(role\)/);
-  assert.match(teamPanel, /t\.workflow\.ticket\.startTaskCreateSubTicket/);
+  assert.match(promote, /executionStartsNow = freshDepartment\.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT\.IT/);
+  assert.match(promote, /executionStartsNow \? "in_progress" : "under_inspection"/);
+  assert.match(promote, /inspectionWorkflowStatus: executionStartsNow \? null : MAINTENANCE_INSPECTION_WORKFLOW_STATUS\.PENDING_SUBMISSION/);
+  assert.match(teamPanel, /assigneeIds\.includes\(user\?\.id/);
 });
 
 test("member raises a purchase need while only the responsible manager creates the formal order", () => {

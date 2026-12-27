@@ -42,14 +42,14 @@ function renderBanner(role: string, ticket: any = waitingTicket, translation: ty
 }
 
 describe("IT read-only banner follows the actual ticket department and claim state", () => {
-  it.each([ar, en, ur])("uses the waiting-for-IT-claim text in each supported language", translation => {
+  it.each([ar, en, ur])("explains direct planning before IT pickup in each supported language", translation => {
     const html = renderBanner(APP_ROLE.IT_MANAGER, waitingTicket, translation);
     expect(html).toContain(translation.workflow.ticket.waitingForItTeamClaim);
     expect(html).not.toContain(translation.workflow.ticket.readOnlyConstruction);
   });
   it.each([APP_ROLE.IT_MANAGER, APP_ROLE.IT_MEMBER, APP_ROLE.MAINTENANCE_MANAGER, APP_ROLE.GENERAL_MAINTENANCE_MANAGER, APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER, APP_ROLE.SUPERVISOR])(
     "shows the correct waiting message for a read-only %s", role => {
-      expect(renderBanner(role)).toContain("البلاغ بانتظار استلام أحد أعضاء فريق تقنية المعلومات.");
+      expect(renderBanner(role)).toContain(ar.workflow.ticket.waitingForItTeamClaim);
     },
   );
   it.each([ar, en, ur])("uses the responsible IT member text after claim without naming Construction", translation => {
