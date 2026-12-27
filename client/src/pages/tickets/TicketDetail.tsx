@@ -860,7 +860,9 @@ const { getField } = useResolvedTranslation(
               <Users className="w-4 h-4 text-purple-600" /> {t.workflow.ticket.departmentsAndTasks}
             </CardTitle>
             <p className="text-xs text-muted-foreground">
-              {t.workflow.ticket.departmentPlanIntro}
+              {isItDepartmentTicket && ticket.status === "department_planning"
+                ? t.workflow.ticket.itPlanIntro
+                : t.workflow.ticket.departmentPlanIntro}
             </p>
           </CardHeader>
           <CardContent className="space-y-4">

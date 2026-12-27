@@ -828,7 +828,7 @@ export default function TriageDashboard() {
                             ) : mgrs.length === 1 ? (
                               <p className="text-xs text-muted-foreground">{t.workflow.ticket.departmentManagerColon} {mgrs[0].name || mgrs[0].username}</p>
                             ) : key === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT ? (
-                              <p className="text-xs text-sky-700 dark:text-sky-300">{t.workflow.ticket.itAutoAssigned}</p>
+                              <p className="text-xs text-sky-700 dark:text-sky-300">{t.workflow.ticket.itRoutingHint}</p>
                             ) : null}
                             <p className="text-[11px] text-muted-foreground">{t.workflow.ticket.tasksAssignedLater}</p>
 
@@ -1002,7 +1002,7 @@ export default function TriageDashboard() {
                             ) : mgrs.length === 1 ? (
                               <p className="text-xs text-muted-foreground">{t.workflow.ticket.departmentManagerColon} {mgrs[0].name || mgrs[0].username}</p>
                             ) : key === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT ? (
-                              <p className="text-xs text-sky-700 dark:text-sky-300">{t.workflow.ticket.itAutoAssigned}</p>
+                              <p className="text-xs text-sky-700 dark:text-sky-300">{t.workflow.ticket.itRoutingHint}</p>
                             ) : null}
                             <p className="text-[11px] text-muted-foreground">{t.workflow.ticket.tasksAssignedLater}</p>
 
