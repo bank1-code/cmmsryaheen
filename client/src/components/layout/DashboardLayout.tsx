@@ -1,3 +1,4 @@
+import { itMemberWorkspaceTarget, usesTechnicianWorkspace } from "@shared/technician-policy";
 import { ticketAlertPath } from "@shared/ticket-notifications";
 import {TrainingEntry} from "@/components/GuidedDemo";
 import { isDelegateRole } from "@shared/roles";
@@ -48,7 +49,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { PasswordStrengthIndicator, isPasswordValid } from "@/components/auth/PasswordStrengthIndicator";
 import { KeyRound, Eye, EyeOff } from "lucide-react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { DashboardLayoutSkeleton } from '@/components/layout/DashboardLayoutSkeleton';
 import { trpc } from "@/lib/trpc";
 import { useCatalogMode } from "@/hooks/useCatalogMode";
@@ -103,7 +104,7 @@ const NAV_SECTIONS: NavSection[] = [
       { icon: ClipboardList, labelKey: "nav.operationalIssues", path: "/operational-issues",
         roles: ["maintenance_manager","general_maintenance_manager","it_manager","warehouse","owner","admin"] },
       { icon: ClipboardList, labelKey: "nav.maintenanceTeamTickets", path: "/maintenance-team-tickets",
-        roles: ["technician","it_manager","warehouse","maintenance_manager","general_maintenance_manager","owner","admin"] },
+        roles: ["technician","it_manager","it_member","warehouse","maintenance_manager","general_maintenance_manager","owner","admin"] },
       // صندوق البلاغات — يبقى محجوبًا عن مدير الإنشاءات والمشتريات
       { icon: Inbox,         labelKey: "nav.ticketsInbox", path: "/tickets/inbox",
         roles: ["operator","purchase_requester","technician","it_manager","it_member","maintenance_manager","general_maintenance_manager","supervisor","gate_security","senior_management","executive_director","owner","admin", "purchase_manager"] },
@@ -612,7 +613,9 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
 
   // Prevent direct-URL access to modules explicitly removed from the derived roles.
   const approvedDocumentsAccess = canReadApprovedPricingDocuments(user);
-  const canAccessCurrentPath = !authLoading && (modeLoading || catalogEnabled || !/^\/catalog(?:\/|$)/.test(location)) && (location.split(/[?#]/, 1)[0] === SYSTEM_USAGE_PATH
+  const search = useSearch();
+  const memberTarget = role === "it_member" ? itMemberWorkspaceTarget(`${location}?${search}`) : null;
+  const canAccessCurrentPath = !memberTarget && !authLoading && (modeLoading || catalogEnabled || !/^\/catalog(?:\/|$)/.test(location)) && (location.split(/[?#]/, 1)[0] === SYSTEM_USAGE_PATH
     ? systemUsageAccess
     : location.split(/[?#]/, 1)[0] === RETURNS_CENTER_PATH
     ? returnsCenterAccess
@@ -621,7 +624,11 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
       : canRoleAccessPath(role, location) || approvedPricingDocumentPageAllowed(user, location));
   useEffect(() => {
     if (authLoading || modeLoading || canAccessCurrentPath) return;
-    const fallback = role === "technician"
+    if (memberTarget) {
+      setLocation(memberTarget, { replace: true });
+      return;
+    }
+    const fallback = usesTechnicianWorkspace(role)
       ? "/maintenance-team-tickets"
       : role === "gate_security" ? "/gate-security"
       : isDelegateRole(role) ? "/purchase-orders"
@@ -630,7 +637,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
         : isBusinessGuardedRole(role) ? businessHomePath(role)
         : "/tickets";
     setLocation(fallback);
-  }, [authLoading, modeLoading, canAccessCurrentPath, location, role, setLocation]);
+  }, [authLoading, modeLoading, canAccessCurrentPath, memberTarget, location, role, setLocation]);
 
   // ── Build visible sections with translated labels ──
   const permittedSections = useMemo(() => {
@@ -640,6 +647,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
         ...s,
         label: getNestedValue(t, s.labelKey),
         items: s.items
+          .filter(item => role !== "it_member" || !itMemberWorkspaceTarget(item.path))
           .filter(item => catalogEnabled || item.path !== "/catalog")
           .filter(item => canSeeItem(item, role) && canRoleAccessPath(role, item.path) && (item.path !== RETURNS_CENTER_PATH || returnsCenterAccess) && (item.path !== SYSTEM_USAGE_PATH || systemUsageAccess)
             || approvedDocumentsAccess && item.path === "/documents")
@@ -1024,7 +1032,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
                 {visibleSections.flatMap(s => s.items).find(i => isItemActive(i.path))?.label ?? t.nav.menu}
               </span>
             </div>
-            <div className="relative cursor-pointer" onClick={() => setLocation(role === "technician" ? "/maintenance-team-tickets?notifications=1" : "/notifications")}>
+            <div className="relative cursor-pointer" onClick={() => setLocation(usesTechnicianWorkspace(role) ? "/maintenance-team-tickets?notifications=1" : "/notifications")}>
               <Bell className="h-5 w-5 text-muted-foreground" />
               {(unreadCount || 0) > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-destructive text-destructive-foreground text-[10px] rounded-full flex items-center justify-center font-bold animate-pulse">
@@ -1226,7 +1234,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: { children: React
                 <div className="flex gap-2 mt-2">
                   {notif.relatedTicketId && (
                     <button
-                      onClick={() => { setLocation(role === "technician" ? ticketAlertPath(role, notif.relatedTicketId!) : ticketTeamNotificationPath(notif.eventKey, notif.relatedTicketId) ?? `/tickets/${notif.relatedTicketId}`); dismissPopup(notif.id); }}
+                      onClick={() => { setLocation(usesTechnicianWorkspace(role) ? ticketAlertPath(role, notif.relatedTicketId!) : ticketTeamNotificationPath(notif.eventKey, notif.relatedTicketId) ?? `/tickets/${notif.relatedTicketId}`); dismissPopup(notif.id); }}
                       className={`text-xs font-medium hover:underline ${style.iconColor}`}
                     >
                       عرض البلاغ

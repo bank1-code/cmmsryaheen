@@ -260,7 +260,26 @@ describe("Batch translations retain every parent decision", () => {
     await expect(assertTicketReadable(actor("technician"), scope.tickets.get(3), undefined, scope.source)).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(memory.queries).toHaveLength(3);
   });
-  it.each(["it_manager", "it_member"])("retains %s secondary item/department assignment with bounded reads", async role => {
+  it("requires named IT assignments and isolates consecutive readers", async () => {
+    const member = actor("it_member");
+    const department = "maintenance_report_department_it";
+    for (const id of [1, 2, 3, 4]) memory.insert("tickets", { id, assignedToId: 9, reportedById: 9, maintenanceResponsibleDepartment: department });
+    memory.insert("ticket_items", { id: 1, ticketId: 1, assignedToId: 7 });
+    memory.insert("ticket_departments", { id: 1, ticketId: 2, department, responsibleManagerId: 8 });
+    memory.insert("ticket_tasks", { id: 50, ticketId: 3 });
+    memory.insert("ticket_task_assignees", { id: 1, taskId: 50, userId: 7 });
+    const check = async (who: typeof member) => {
+      const scope = await loadTicketReadScope(who, [1, 2, 3, 4], memory);
+      return (id: number) => assertTicketReadable(who, scope.tickets.get(id), undefined, scope.source);
+    };
+    const read = await check(member);
+    for (const id of [1, 3]) await expect(read(id)).resolves.toBeUndefined();
+    for (const id of [2, 4]) await expect(read(id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(memory.queries).toHaveLength(3);
+    const other = await check({ ...member, id: 8 });
+    await expect(other(3)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+  it.each(["it_manager"])("retains %s secondary item/department assignment with bounded reads", async role => {
     const department = "maintenance_report_department_it";
     for (const id of [1, 2, 3]) memory.insert("tickets", { id, assignedToId: 9, reportedById: 9 });
     memory.insert("ticket_items", { id: 1, ticketId: 1, responsibleDepartment: department });

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("../_core/db", () => ({}));
 import {
   APP_ROLE,
   MAINTENANCE_RESPONSIBLE_DEPARTMENT,
@@ -37,9 +38,11 @@ describe("IT manager phase 2 access contract", () => {
     expect(MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT).toBe("maintenance_report_department_it");
   });
 
-  it("shows the shared IT queue to the team while keeping unrelated tickets scoped", () => {
+  it("reserves the department queue for the manager while retaining personal access", () => {
     expect(isTicketVisible(itManager, itTicket)).toBe(true);
-    expect(isTicketVisible(itMember, { ...itTicket, id: 501, reportedById: 99, assignedToId: null })).toBe(true);
+    expect(isTicketVisible(itMember, { ...itTicket, id: 501, reportedById: 99, assignedToId: null })).toBe(false);
+    expect(isTicketVisible(itMember, { ...itTicket, assignedToId: itMember.id })).toBe(true);
+    expect(isTicketVisible(itMember, { ...itTicket, reportedById: itMember.id })).toBe(true);
     expect(isTicketVisible(itManager, { ...itTicket, id: 502, reportedById: 70, assignedToId: null, maintenanceResponsibleDepartment: MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL, maintenanceResponsibleManagerId: 11 })).toBe(true);
     expect(isTicketVisible(itMember, { ...itTicket, id: 503, reportedById: 99, assignedToId: null, maintenanceResponsibleDepartment: MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL, maintenanceResponsibleManagerId: 11 })).toBe(false);
   });
@@ -60,8 +63,11 @@ describe("IT manager phase 2 access contract", () => {
     })).toBe(false);
   });
 
-  it("makes IT tickets read-only for maintenance and construction managers", () => {
-    for (const manager of [maintenanceManager, generalManager, constructionManager]) {
+  it("keeps the retired construction role out and limits maintenance managers to reading IT tickets", () => {
+    expect(isTicketVisible(constructionManager, itTicket)).toBe(false);
+    expect(canManageTicketWorkflow(constructionManager, itTicket)).toBe(false);
+    expect(isTicketReadOnlyForUser(constructionManager, itTicket)).toBe(true);
+    for (const manager of [maintenanceManager, generalManager]) {
       expect(isTicketVisible(manager, itTicket)).toBe(true);
       expect(canManageTicketWorkflow(manager, itTicket)).toBe(false);
       expect(isTicketReadOnlyForUser(manager, itTicket)).toBe(true);
@@ -78,14 +84,15 @@ describe("IT manager phase 2 access contract", () => {
     expect(canRoleAccessPath(APP_ROLE.IT_MANAGER, "/notifications")).toBe(true);
     expect(canRoleAccessPath(APP_ROLE.IT_MANAGER, "/purchase-orders")).toBe(true);
     expect(canRoleAccessPath(APP_ROLE.IT_MANAGER, "/purchase-orders/new?ticketId=500")).toBe(true);
-    expect(canRoleAccessPath(APP_ROLE.IT_MANAGER, "/scheduled-maintenance/my-tasks")).toBe(true);
+    expect(canRoleAccessPath(APP_ROLE.IT_MANAGER, "/scheduled-maintenance/my-tasks")).toBe(false);
     expect(canRoleAccessPath(APP_ROLE.IT_MANAGER, "/scheduled-maintenance")).toBe(false);
     expect(canRoleAccessPath(APP_ROLE.IT_MANAGER, "/scheduled-maintenance/reports")).toBe(false);
     expect(canRoleAccessPath(APP_ROLE.IT_MANAGER, "/triage")).toBe(false);
     expect(canRoleAccessPath(APP_ROLE.IT_MEMBER, "/tickets")).toBe(true);
     expect(canRoleAccessPath(APP_ROLE.IT_MEMBER, "/notifications")).toBe(true);
     expect(canRoleAccessPath(APP_ROLE.IT_MEMBER, "/purchase-orders")).toBe(false);
-    expect(canRoleAccessPath(APP_ROLE.IT_MEMBER, "/scheduled-maintenance/my-tasks")).toBe(true);
+    expect(canRoleAccessPath(APP_ROLE.IT_MEMBER, "/scheduled-maintenance/my-tasks")).toBe(false);
+    expect(canRoleAccessPath(APP_ROLE.IT_MEMBER, "/maintenance-team-tickets")).toBe(true);
   });
 
   it("allows PM V2 execution for the IT team without PM V2 management", () => {

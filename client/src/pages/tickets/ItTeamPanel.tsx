@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import { ticketAlertPath } from "@shared/ticket-notifications";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -76,7 +77,7 @@ export function ItTaskActions({ ticketId, taskId, assigneeIds, canAssign, onChan
   const { t, language } = useTranslation();
   const [, navigate] = useLocation();
   const fail = (error: { message: string }) => toast.error(localizeApiError(error.message, language));
-  const { data: users } = trpc.users.list.useQuery();
+  const { data: users } = trpc.users.list.useQuery(undefined, { enabled: canAssign });
   const members = users?.filter((u: any) => isItTeamRole(u.role) && u.isActive !== 0) || [];
   const assign = trpc.tickets.assignDepartmentTask.useMutation({
     onSuccess: async () => {
@@ -86,8 +87,8 @@ export function ItTaskActions({ ticketId, taskId, assigneeIds, canAssign, onChan
     },
     onError: fail,
   });
-  const promote = trpc.tickets.promoteDepartmentTask.useMutation({ onSuccess: (result) => { onChanged(); navigate(`/tickets/${result.ticketId}`); }, onError: fail });
-  const assignee = members.find((u: any) => assigneeIds.includes(u.id));
+  const promote = trpc.tickets.promoteDepartmentTask.useMutation({ onSuccess: (result) => { onChanged(); navigate(ticketAlertPath(user?.role ?? "", result.ticketId)); }, onError: fail });
+  const assignee = assigneeIds.includes(user?.id || 0) ? user : members.find((u: any) => assigneeIds.includes(u.id));
   return <div className="space-y-2 rounded border p-3">
     <p className="text-sm">{t.workflow.ticket.itAssigneeLabel}: {assignee?.name || assignee?.email || t.workflow.ticket.notAssigned}</p>
     {canAssign && <div className="flex flex-wrap gap-2">
@@ -201,7 +202,7 @@ export function ItTeamPanel({ ticket, departments, onChanged }: { ticket: any; d
   const fail = (error: { message: string }) => toast.error(localizeApiError(error.message, language));
   const [reason, setReason] = useState("");
   const team = isItTeamRole(user?.role);
-  const { data: users } = trpc.users.list.useQuery(undefined, { enabled: team });
+  const { data: users } = trpc.users.list.useQuery(undefined, { enabled: team && user?.role === APP_ROLE.IT_MANAGER });
   const transfer = trpc.tickets.routeGeneralTicketToIt.useMutation({ onSuccess: onChanged, onError: fail });
   const routeableDepartment = !ticket.maintenanceResponsibleDepartment ||
     [DEPT.GENERAL, DEPT.CONSTRUCTION].includes(ticket.maintenanceResponsibleDepartment);
@@ -219,7 +220,7 @@ export function ItTeamPanel({ ticket, departments, onChanged }: { ticket: any; d
       <Button disabled={reason.trim().length < 3 || transfer.isPending} onClick={() => transfer.mutate({ ticketId: ticket.id, reason })}>{t.workflow.ticket.routeToItAction}</Button>
       <p className="text-xs text-muted-foreground">{t.workflow.ticket.routeToItHint}</p>
     </section>}
-    {team && departments.filter(d => d.department === DEPT.IT).map(d => {
+    {user?.role === APP_ROLE.IT_MANAGER && departments.filter(d => d.department === DEPT.IT).map(d => {
       const organizerId = d.claimedById ?? d.responsibleManagerId;
       const organizer = users?.find((u: any) => u.id === organizerId);
       return <section key={d.id} id={`work-it-department-${d.id}`} className="rounded-lg border p-4 space-y-3">

@@ -17,14 +17,14 @@ import { isTicketReadOnlyForUser } from "../routers/tickets/tickets.access";
 const source = readFileSync("client/src/pages/tickets/TicketDetail.tsx", "utf8");
 const ast = ts.createSourceFile("TicketDetail.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set([
-  "isManagedConstructionTicket", "isItDepartmentTicket", "isWaitingForItTeamClaim", "isLinkedTicketReadOnly",
+  "isManagedConstructionTicket", "isItDepartmentTicket", "hasNamedItTask", "isWaitingForItTeamClaim", "isLinkedTicketReadOnly",
   "isItReadOnlyForMaintenanceManagers", "isRoutedConstructionReadOnlyForGeneral", "isTicketReadOnly",
 ]);
 const declarations: string[] = [];
 let banner = "";
 function findBanner(node: ts.Node) {
   if (ts.isVariableDeclaration(node) && names.has(node.name.getText(ast))) declarations.push(`const ${node.getText(ast)};`);
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && node.left.getText(ast) === "isTicketReadOnly") banner = node.getText(ast);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && node.left.getText(ast) === "isTicketReadOnly && !hasNamedItTask") banner = node.getText(ast);
   ts.forEachChild(node, findBanner);
 }
 findBanner(ast);
@@ -33,15 +33,21 @@ const waitingTicket = {
   id: 1, status: "department_planning", workflowModel: "department_tasks", reportedById: 200,
   assignedToId: null, maintenanceResponsibleDepartment: DEPT.IT, maintenanceResponsibleManagerId: 101,
 };
-function renderBanner(role: string, ticket: any = waitingTicket, translation: typeof ar | typeof en | typeof ur = ar, userId = 101) {
+function renderBanner(role: string, ticket: any = waitingTicket, translation: typeof ar | typeof en | typeof ur = ar, userId = 101, assignedId?: number) {
   if (declarations.length !== names.size || !banner) throw new Error("Actual page banner not found");
   return renderToStaticMarkup(vm.runInNewContext(compiled, {
-    React, user: { id: userId, role }, ticket, ticketItems: [], departmentPlan: { departments: [] },
+    React, user: { id: userId, role }, ticket, ticketItems: [], departmentPlan: { departments: [], tasks: [{ id: 1, status: "assigned" }], assignees: [{ taskId: 1, userId: assignedId }] },
     APP_ROLE, MAINTENANCE_RESPONSIBLE_DEPARTMENT: DEPT, isItTeamRole, t: translation,
   }));
 }
 
 describe("IT read-only banner follows the actual ticket department and claim state", () => {
+  it("keeps the parent read-only without telling its named executor they cannot act", () => {
+    const parent = { ...waitingTicket, assignedToId: 101 };
+    expect(renderBanner(APP_ROLE.IT_MEMBER, parent, ar, 102, 102)).toBe("");
+    expect(renderBanner(APP_ROLE.IT_MEMBER, parent, ar, 102, 103)).toContain(ar.workflow.ticket.readOnlyIt);
+    expect(isTicketReadOnlyForUser({ id: 102, role: APP_ROLE.IT_MEMBER }, parent)).toBe(true);
+  });
   it.each([ar, en, ur])("explains direct planning before IT pickup in each supported language", translation => {
     const html = renderBanner(APP_ROLE.IT_MANAGER, waitingTicket, translation);
     expect(html).toContain(translation.workflow.ticket.waitingForItTeamClaim);

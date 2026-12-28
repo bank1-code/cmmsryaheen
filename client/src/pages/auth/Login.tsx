@@ -1,3 +1,4 @@
+import { itMemberWorkspaceTarget } from "@shared/technician-policy";
 import {TrainingEntry} from "@/components/GuidedDemo";
 import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
@@ -47,6 +48,7 @@ export default function Login() {
       );
       const destination = data.user.role === "technician"
         ? (/^\/maintenance-team-tickets\?(ticketId=[1-9]\d*|notifications=1)$/.test(target) ? target : "/maintenance-team-tickets")
+        : data.user.role === "it_member" ? itMemberWorkspaceTarget(target) ?? target
         : data.user.role === "gate_security" ? "/gate-security" : target;
 
       // Redirect after 2 seconds to show warning

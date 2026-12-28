@@ -18,7 +18,7 @@ export async function loadTicketReadScope(user: TicketAccessUser, ids: number[],
   const slow = rows.filter(ticket => !isTicketVisible(user, ticket));
   const slowIds = slow.map(ticket => Number(ticket.id));
   const taskRole = ["technician", "it_manager", "it_member"].includes(user.role);
-  const departmentRole = ["construction_procurement_manager", "it_manager", "it_member"].includes(user.role);
+  const departmentRole = ["construction_procurement_manager", "it_manager"].includes(user.role);
   const [items, departments, assignments, linked]: any[][] = await Promise.all([
     readScopeChunks(slowIds, selected => db.select({ ticketId: ticketItems.ticketId,
       assignedToId: ticketItems.assignedToId, assignedTechnicianId: ticketItems.assignedTechnicianId,

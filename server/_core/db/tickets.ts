@@ -57,7 +57,7 @@ export async function createTicket(data: any, tx?: any) {
   return result[0].insertId;
 }
 
-type TicketListFilters = { status?: string; priority?: string; siteId?: number; sectionId?: number; assetId?: number; assignedToId?: number; assignedTechnicianId?: number; reportedById?: number; search?: string; category?: string; categoryId?: number; maintenanceResponsibleDepartment?: string; maintenanceResponsibleManagerId?: number; constructionManagerScopeUserId?: number; itManagerScopeUserId?: number };
+type TicketListFilters = { status?: string; priority?: string; siteId?: number; sectionId?: number; assetId?: number; assignedToId?: number; assignedTechnicianId?: number; reportedById?: number; search?: string; category?: string; categoryId?: number; maintenanceResponsibleDepartment?: string; maintenanceResponsibleManagerId?: number; constructionManagerScopeUserId?: number; itManagerScopeUserId?: number; itMemberScopeUserId?: number };
 
 // شرط الفلترة المشترك بين getTickets وgetTicketsInboxCounts وgetTicketsPaginated
 function buildTicketsWhere(filters?: TicketListFilters) {
@@ -102,8 +102,8 @@ function buildTicketsWhere(filters?: TicketListFilters) {
 
   // مدير تقنية المعلومات: بلاغاته الشخصية + ما وُجه إليه كجهة IT بأي طبقة
   // + البلاغ الفرعي/المهمة المسندة إليه. لا يسقط الدور الجديد إلى رؤية كل البلاغات.
-  if (filters?.itManagerScopeUserId) {
-    const uid = filters.itManagerScopeUserId;
+  if (filters?.itManagerScopeUserId || filters?.itMemberScopeUserId) {
+    const uid = filters.itMemberScopeUserId ?? filters.itManagerScopeUserId!;
     const routedAtTicket = and(
       eq(tickets.maintenanceResponsibleDepartment, MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT as any),
     );
@@ -123,7 +123,10 @@ function buildTicketsWhere(filters?: TicketListFilters) {
         AND (tt.\`ticketId\` = ${tickets.id} OR ${tickets.sourceTaskId} = tt.\`id\`)
     )`;
     const ownTicket = eq(tickets.reportedById, uid);
-    conditions.push(or(routedAtTicket, assignedAtTicket, routedAtItem, assignedAtItem, routedAtDepartment, assignedAtTask, ownTicket));
+    // Members retain access to their own reports. The shared department queue belongs to the manager.
+    conditions.push(filters.itMemberScopeUserId
+      ? or(assignedAtTicket, assignedAtItem, assignedAtTask, ownTicket)
+      : or(routedAtTicket, assignedAtTicket, routedAtItem, assignedAtItem, routedAtDepartment, assignedAtTask, ownTicket));
   }
 
   // مدير الإنشاءات: ما وُجه إليه بأي طبقة + بلاغه الشخصي قبل الفرز فقط.

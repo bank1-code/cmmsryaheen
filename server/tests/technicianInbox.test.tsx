@@ -1,3 +1,5 @@
+import { itMemberWorkspaceTarget } from "../../shared/technician-policy";
+import { ticketAlertPath } from "../../shared/ticket-notifications";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,10 +24,11 @@ vi.mock("@/contexts/LanguageContext", () => ({
 }));
 vi.mock("@/pages/maintenance-teams/NamedTechnicianTickets", () => ({
   NamedTechnicianTickets: ({
-    initialTicketId,
+    initialTicketId, assignedUserId,
   }: {
+    assignedUserId?: number;
     initialTicketId?: number;
-  }) => <span>{initialTicketId ?? "none"}</span>,
+  }) => <span data-user={assignedUserId}>{initialTicketId ?? "none"}</span>,
 }));
 vi.mock("@/pages/maintenance-teams/ItTicketExecutionPage", () => ({
   default: () => null,
@@ -71,6 +74,18 @@ describe("technician inbox", () => {
     screen.search = "notifications=1";
     expect(render()).toContain("T-20");
     expect(render()).toContain("تحديد الكل كمقروء");
+  });
+  it("opens a named IT assignment in the same inbox and preserves work links", () => {
+    screen.role = "it_member";
+    screen.search = "notifications=1&ticketId=20";
+    expect(render()).toContain("T-20");
+    expect(render()).toContain('<span data-user="7">20</span>');
+    const target = "/maintenance-team-tickets?ticketId=20";
+    expect(ticketAlertPath("it_member", 20)).toBe(target);
+    expect(ticketAlertPath("it_manager", 20)).toBe("/tickets/20");
+    expect(itMemberWorkspaceTarget("/")).toBe("/maintenance-team-tickets");
+    expect(itMemberWorkspaceTarget("/tickets/20?workDepartment=3&workTask=6")).toBe(target + "&workTask=6&workDepartment=3");
+    expect(itMemberWorkspaceTarget("/tickets/new")).toBeNull();
   });
   it("passes the ticket ID to the existing protected dialog", () => {
     screen.search = "ticketId=20";

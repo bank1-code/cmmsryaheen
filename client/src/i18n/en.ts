@@ -1833,6 +1833,7 @@ const en: TranslationKeys = {
       pmv2TicketCreated: "Ticket created and linked to PM V2 automatically",
       locationSectionRequired: "Please select the region and branch",
       departmentPlanIntro: "Each department can have one or more tasks. Assign each task after creation and track it in a separate sub-ticket.",
+      itMemberPlanIntro: "Select Start execution on your assigned task. If you already started it, open its sub-ticket to continue.",
       itPlanIntro: "The IT manager creates tasks. Choose an executor and save the assignment for each task. Only the selected executor sees “Start execution”.",
       receivingDepartmentRequired: "Receiving department *",
       receivingManagerRequired: "Receiving manager *",

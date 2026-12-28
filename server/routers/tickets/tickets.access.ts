@@ -108,7 +108,11 @@ export function isTicketVisible(
   // الرؤية بدون تحديث الحراس الثلاثة معًا — راجع
   // docs/CONSTRUCTION_MANAGER_TICKET_READ_ACCESS.md.
 
-  if (isItTeamRole(user.role)) {
+  if (user.role === APP_ROLE.IT_MEMBER) {
+    return ticket.reportedById === user.id || ticket.assignedToId === user.id ||
+      !!items?.some(i => i.assignedToId === user.id);
+  }
+  if (user.role === APP_ROLE.IT_MANAGER) {
     if (ticket.maintenanceResponsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) return true;
     if (items?.some(i => i.responsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT)) return true;
     if (ticket.reportedById === user.id) return true;
@@ -177,11 +181,11 @@ export async function assertTicketReadable(
     const linked = await source.hasPurchaseOrderForTicket(ticket.id);
     if (linked) return;
   }
-  if (user.role === APP_ROLE.TECHNICIAN) {
+  if (user.role === APP_ROLE.TECHNICIAN || user.role === APP_ROLE.IT_MEMBER) {
     const assignedThroughTask = await source.isUserAssignedToTicketTasks(ticket.id, ticket.sourceTaskId, user.id);
     if (assignedThroughTask) return;
   }
-  if (isItTeamRole(user.role)) {
+  if (user.role === APP_ROLE.IT_MANAGER) {
     const routedThroughDepartmentPlan = await source.hasTicketDepartmentAssignment(
       ticket.id, MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT,
     );

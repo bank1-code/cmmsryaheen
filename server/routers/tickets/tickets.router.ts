@@ -1,5 +1,5 @@
 import { TICKET_CREATED } from "@shared/ticket-notifications";
-import { isItTeamRole, isTicketReporterRole } from "@shared/roles";
+import { isTicketReporterRole } from "@shared/roles";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, protectedProcedure, ticketProcedure } from "../_shared/procedures";
@@ -125,7 +125,8 @@ export const ticketsRouter = router({
     let filters: any = { ...(input || {}) };
     if (isTicketReporterRole(role)) filters.reportedById = ctx.user.id;
     else if (role === APP_ROLE.TECHNICIAN) filters.assignedToId = ctx.user.id;
-    else if (isItTeamRole(role)) filters.itManagerScopeUserId = ctx.user.id;
+    else if (role === APP_ROLE.IT_MEMBER) filters.itMemberScopeUserId = ctx.user.id;
+    else if (role === APP_ROLE.IT_MANAGER) filters.itManagerScopeUserId = ctx.user.id;
     // ⚠️ 2026-08-13: أُزيل فرع CONSTRUCTION_PROCUREMENT_MANAGER هنا عمدًا —
     // يرى الآن كل البلاغات بلا تضييق بقاعدة البيانات، مطابقًا لتوسيع الرؤية في
     // isTicketVisible. راجع docs/CONSTRUCTION_MANAGER_TICKET_READ_ACCESS.md.
@@ -172,7 +173,10 @@ export const ticketsRouter = router({
     } else if (role === APP_ROLE.TECHNICIAN) {
       filters.assignedToId = ctx.user.id;
       childVisibilityFilters.assignedToId = ctx.user.id;
-    } else if (isItTeamRole(role)) {
+    } else if (role === APP_ROLE.IT_MEMBER) {
+      filters.itMemberScopeUserId = ctx.user.id;
+      childVisibilityFilters.itMemberScopeUserId = ctx.user.id;
+    } else if (role === APP_ROLE.IT_MANAGER) {
       filters.itManagerScopeUserId = ctx.user.id;
       childVisibilityFilters.itManagerScopeUserId = ctx.user.id;
     }
@@ -211,7 +215,8 @@ export const ticketsRouter = router({
     let filters: any = { ...(input || {}) };
     if (isTicketReporterRole(role)) filters.reportedById = ctx.user.id;
     else if (role === APP_ROLE.TECHNICIAN) filters.assignedToId = ctx.user.id;
-    else if (isItTeamRole(role)) filters.itManagerScopeUserId = ctx.user.id;
+    else if (role === APP_ROLE.IT_MEMBER) filters.itMemberScopeUserId = ctx.user.id;
+    else if (role === APP_ROLE.IT_MANAGER) filters.itManagerScopeUserId = ctx.user.id;
     // ⚠️ 2026-08-13: أُزيل فرع CONSTRUCTION_PROCUREMENT_MANAGER هنا عمدًا —
     // نفس السبب أعلاه في list.
     return db.getTicketsInboxCounts(filters);

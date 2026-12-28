@@ -1,5 +1,25 @@
 /** Exact workspace capabilities. Unknown APIs stay denied for technicians. */
 export const TECHNICIAN_WORKSPACE_PATH = "/maintenance-team-tickets";
+/** Shared landing screen only. IT execution retains its own API permissions. */
+export const usesTechnicianWorkspace = (role?: string | null) =>
+  role === "technician" || role === "it_member";
+
+export function itMemberWorkspaceTarget(path: string) {
+  const [route, search] = path.split("?", 2);
+  if (["/", "/tickets", "/tickets/inbox"].includes(route)) return TECHNICIAN_WORKSPACE_PATH;
+  if (route === "/notifications") return TECHNICIAN_WORKSPACE_PATH + "?notifications=1";
+  const match = /^\/tickets\/([1-9]\d*)$/.exec(route);
+  if (!match || !Number.isSafeInteger(Number(match[1]))) return null;
+  const query = new URLSearchParams({ ticketId: match[1] });
+  const original = new URLSearchParams(search);
+  for (const key of ["workTask", "workDepartment", "workItem", "workNeed"]) {
+    const value = original.get(key);
+    if (value && /^[1-9]\d*$/.test(value)) query.set(key, value);
+  }
+  if (original.get("workAction") === "it_purchase_submit") query.set("workAction", "it_purchase_submit");
+  return TECHNICIAN_WORKSPACE_PATH + "?" + query.toString();
+}
+
 export const technicianPageAllowed = (path: string) => path.split(/[?#]/, 1)[0] === TECHNICIAN_WORKSPACE_PATH;
 export const TECHNICIAN_QUERY_PATHS = [
   "system.catalogMode",

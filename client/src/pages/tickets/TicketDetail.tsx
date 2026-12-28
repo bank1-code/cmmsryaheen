@@ -149,7 +149,7 @@ const { getField } = useResolvedTranslation(
     (history ?? []).map((entry: any) => Number(entry.id)).filter((id: number) => Number.isFinite(id)),
     ["notes"],
   );
-  const restrictedTechnician = user?.role === APP_ROLE.TECHNICIAN;
+  const restrictedTechnician = user?.role === APP_ROLE.TECHNICIAN || user?.role === APP_ROLE.IT_MEMBER;
   const scopedUserReferences = restrictedTechnician || isDelegateRole(user?.role);
   const references = trpc.tickets.executionReferences.useQuery({ ticketId }, { enabled: scopedUserReferences && !!ticketId });
   const { data: directoryUsers } = trpc.users.list.useQuery(undefined, { enabled: !!user && !scopedUserReferences });
@@ -235,6 +235,10 @@ const { getField } = useResolvedTranslation(
     );
   const isItDepartmentTicket = !!ticket &&
     ticket.maintenanceResponsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT;
+  // A manager holds the parent. A named executor can still act on their own task.
+  const hasNamedItTask = isItTeamRole(user?.role) && ticket?.workflowModel === "department_tasks" &&
+    !!departmentPlan?.assignees?.some((a: any) => a.userId === user?.id &&
+      departmentPlan.tasks.some((task: any) => task.id === a.taskId && task.status !== "cancelled"));
   const isWaitingForItTeamClaim = isItDepartmentTicket && ticket?.workflowModel === "department_tasks" &&
     ticket?.status === "department_planning" && !ticket?.assignedToId;
   const isLinkedTicketReadOnly = user?.role === APP_ROLE.CONSTRUCTION_PROCUREMENT_MANAGER &&
@@ -860,7 +864,9 @@ const { getField } = useResolvedTranslation(
               <Users className="w-4 h-4 text-purple-600" /> {t.workflow.ticket.departmentsAndTasks}
             </CardTitle>
             <p className="text-xs text-muted-foreground">
-              {isItDepartmentTicket && ticket.status === "department_planning"
+              {hasNamedItTask && role === APP_ROLE.IT_MEMBER
+                ? t.workflow.ticket.itMemberPlanIntro
+                : isItDepartmentTicket && ticket.status === "department_planning"
                 ? t.workflow.ticket.itPlanIntro
                 : t.workflow.ticket.departmentPlanIntro}
             </p>
@@ -1016,7 +1022,7 @@ const { getField } = useResolvedTranslation(
                               <Badge variant="outline">{task.status === "pending_assignment" ? t.workflow.ticket.pendingAssignment : task.status === "assigned" ? t.workflow.ticket.distributed : task.status === "promoted" ? t.workflow.ticket.subTicket : task.status}</Badge>
                             </div>
 
-                            {(canManageDept || (isItDepartmentPlan && isItTeamRole(role) && persistedAssigneeIds.includes(user?.id))) && !task.convertedTicketId && (
+                            {!planFrozen && task.status !== "cancelled" && (canManageDept || (isItDepartmentPlan && isItTeamRole(role) && persistedAssigneeIds.includes(user?.id))) && !task.convertedTicketId && (
                               isItDepartmentPlan ? (
                                 <ItTaskActions ticketId={ticketId} taskId={task.id} assigneeIds={persistedAssigneeIds} canAssign={canManageDept} onChanged={refreshDepartmentPlan} />
                               ) : (
@@ -1293,7 +1299,7 @@ const { getField } = useResolvedTranslation(
         </CardContent>
       </Card>
 
-      {isTicketReadOnly && (
+      {isTicketReadOnly && !hasNamedItTask && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300">
           {/* اختَر النص من جهة البلاغ وحالة استلامه، دون تغيير حارس القراءة فقط. */}
           {isItDepartmentTicket
@@ -2243,7 +2249,7 @@ const { getField } = useResolvedTranslation(
                 </div>
               )}
 
-              {!usesDirectItExecution && !canApprove && !canAssign && !canStartRepair && !canCompleteRepair && !canClose && !canCreatePO && !canTriage && !canInspect && !canClosePathA && !canApproveWork && !canClosePathBC && !canMarkReadyForClosure && !canApproveExit && !canApproveEntry && !canCompleteWithParts && !canConfirmCompletion && (
+              {!hasNamedItTask && !usesDirectItExecution && !canApprove && !canAssign && !canStartRepair && !canCompleteRepair && !canClose && !canCreatePO && !canTriage && !canInspect && !canClosePathA && !canApproveWork && !canClosePathBC && !canMarkReadyForClosure && !canApproveExit && !canApproveEntry && !canCompleteWithParts && !canConfirmCompletion && (
                 <div className="text-center py-4 text-sm text-muted-foreground flex items-center justify-center gap-2">
                   <AlertCircle className="w-4 h-4" />
                   {t.tickets.noTickets}

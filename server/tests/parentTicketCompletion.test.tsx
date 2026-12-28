@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   assignees: [] as any[],
   queryRows: [] as any[][],
   selections: [] as any[],
+  conditions: [] as any[],
 }));
 vi.mock("../_core/env", () => ({ ENV: {} }));
 vi.mock("../_core/db/client", () => ({ getDb: vi.fn(async () => ({
@@ -28,6 +29,7 @@ vi.mock("../_core/db/client", () => ({ getDb: vi.fn(async () => ({
     const rows = state.queryRows.shift() ?? [];
     const query: any = { then: (resolve: any, reject: any) => Promise.resolve(rows).then(resolve, reject) };
     for (const method of ["from", "leftJoin", "where", "orderBy", "limit", "offset"]) query[method] = () => query;
+    query.where = (condition: any) => { state.conditions.push(condition); return query; };
     return query;
   },
 })) }));
@@ -61,6 +63,8 @@ vi.mock("../_core/db", () => ({
   withTransaction: vi.fn(async (work: any) => work({})),
   updateTicket: vi.fn(async () => undefined),
   getTicketItems: vi.fn(async () => []),
+  isUserAssignedToTicketTasks: vi.fn(async (id: number, source: number | null, uid: number) =>
+    id === state.parent.id && state.assignees.some(a => a.userId === uid && state.tasks.some(t => t.id === a.taskId))),
   updateTicketItem: vi.fn(async () => undefined),
   updateTicketDepartment: vi.fn(async () => undefined),
   updateTicketTask: vi.fn(async () => undefined),
@@ -108,6 +112,7 @@ beforeEach(() => {
   state.assignees = [{ taskId: 10, userId: 101 }, { taskId: 11, userId: 102 }];
   state.queryRows = [];
   state.selections = [];
+  state.conditions = [];
 });
 
 describe("Classification and IT routing through actual procedures", () => {
@@ -187,6 +192,20 @@ describe("IT task planning through the protected ticket procedures", () => {
     state.tasks = [];
     state.assignees = [];
     state.children = [];
+  });
+  it("opens the manager-held parent only for assigned members and returns only their tasks", async () => {
+    state.parent.assignedToId = 101;
+    state.departments[0].claimedById = 101;
+    state.tasks = [{ id: 12, ticketId: 1, ticketDepartmentId: 1, status: "assigned" },
+      { id: 13, ticketId: 1, ticketDepartmentId: 1, status: "promoted", convertedTicketId: 5 }];
+    state.children = [{ id: 5, ticketNumber: "IT-5", status: "in_progress" }];
+    state.assignees = [{ taskId: 12, userId: 102 }, { taskId: 13, userId: 105 }];
+    const plan = () => caller("it_member", 102).departmentPlan({ ticketId: 1 });
+    expect(await plan()).toMatchObject({ tasks: [{ id: 12 }], assignees: [{ userId: 102 }], pendingSubTickets: [] });
+    expect((await caller("it_manager").departmentPlan({ ticketId: 1 })).tasks).toHaveLength(2);
+    state.assignees[0].userId = 105;
+    await expect(plan()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller("it_member", 102).promoteDepartmentTask(taskRef)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
   it("creates without pickup, assigns explicitly, starts only as the assignee and closes through the manager", async () => {
     const manager = caller("it_manager");
@@ -336,6 +355,17 @@ describe("Actual departmentPlan query and closure guard", () => {
 });
 
 describe("Actual paginated list projection, without database connections", () => {
+  it("scopes both count and page by the member before pagination without department-wide access", async () => {
+    state.queryRows = [[{ cnt: 0 }], []];
+    await getTicketsPaginated({ itMemberScopeUserId: 102, assignedToId: 102 }, 1, 20);
+    expect(state.conditions).toHaveLength(2);
+    for (const condition of state.conditions) {
+      const query = new MySqlDialect().sqlToQuery(condition);
+      expect(query.sql).toContain("ticket_task_assignees");
+      expect(query.sql).not.toContain("ticket_departments");
+      expect(query.params).toContain(102);
+    }
+  });
   it("returns the pending count with the existing page query and keeps child scope", async () => {
     state.queryRows = [[{ total: 1 }], [{ ticket: state.parent, pendingTaskCount: "1" }], [{ ticket: { ...state.children[0], parentTicketId: 1 } }]];
     const page = await getTicketsPaginated(undefined, 1, 10, { groupSubTickets: true, childVisibilityFilters: { assignedToId: 101 } });

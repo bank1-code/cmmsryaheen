@@ -1,4 +1,4 @@
-import { TECHNICIAN_WORKSPACE_PATH } from "./technician-policy";
+import { TECHNICIAN_WORKSPACE_PATH, usesTechnicianWorkspace } from "./technician-policy";
 
 export const TICKET_CREATED = "branch_ticket_created";
 export const REPAIR_CONFIRMED = "branch_repair_confirmed";
@@ -12,7 +12,7 @@ export const managementRoles = [
 export const isNotificationManager = (role: string) =>
   managementRoles.includes(role);
 export function ticketAlertPath(role: string, ticketId: number) {
-  return role === "technician"
+  return usesTechnicianWorkspace(role)
     ? TECHNICIAN_WORKSPACE_PATH + "?ticketId=" + ticketId
     : "/tickets/" + ticketId;
 }

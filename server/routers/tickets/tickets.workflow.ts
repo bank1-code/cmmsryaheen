@@ -532,7 +532,11 @@ export const ticketsWorkflowRouter = router({
     if (isItTeamRole(ctx.user.role)) {
       departments = departments.filter((d: any) => d.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT);
       const ids = new Set(departments.map((d: any) => d.id));
-      tasks = tasks.filter((t: any) => ids.has(t.ticketDepartmentId));
+      const mine = new Set(assignees
+        .filter((a: { userId: number }) => a.userId === ctx.user.id)
+        .map((a: { taskId: number }) => a.taskId));
+      tasks = tasks.filter((t: { id: number; ticketDepartmentId: number }) => ids.has(t.ticketDepartmentId) &&
+        (ctx.user.role === APP_ROLE.IT_MANAGER || mine.has(t.id)));
       const taskIds = new Set(tasks.map((t: any) => t.id));
       assignees = assignees.filter((a: any) => taskIds.has(a.taskId));
     } else if (ctx.user.role === APP_ROLE.TECHNICIAN) {
@@ -557,7 +561,9 @@ export const ticketsWorkflowRouter = router({
     // منقوصة (تحسب أبناء الفني وحده) ستكون مضللة لمن يقرر الإغلاق.
     const subTickets = await db.getSubTicketsByParent(input.ticketId);
     const subTicketsSummary = summarizeSubTicketFamily(subTickets as any, pendingTaskCount);
+    const visibleChildren = new Set(tasks.map((task: { convertedTicketId: number | null }) => task.convertedTicketId));
     const pendingSubTickets = (subTickets as any[])
+      .filter(child => ctx.user.role !== APP_ROLE.IT_MEMBER || visibleChildren.has(child.id))
       .filter((child: any) => !["closed", "requester_confirmed"].includes(child.status))
       .map((child: any) => ({ id: child.id, ticketNumber: child.ticketNumber, status: child.status }));
     return { departments, tasks, assignees, subTicketsSummary, pendingSubTickets };

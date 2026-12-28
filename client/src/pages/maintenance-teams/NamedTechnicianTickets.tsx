@@ -18,9 +18,11 @@ export function NamedTechnicianTickets({
   rows,
   bucket,
   onChanged,
+  assignedUserId,
   initialTicketId = null,
   onCloseLinked,
 }: {
+  assignedUserId?: number;
   initialTicketId?: number | null;
   onCloseLinked?: () => void;
   rows?: Array<{
@@ -37,7 +39,7 @@ export function NamedTechnicianTickets({
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number | null>(initialTicketId);
   const query = trpc.tickets.listPaginated.useQuery(
-    { page, pageSize: 20, groupSubTickets: false },
+    { page, pageSize: 20, groupSubTickets: false, ...(assignedUserId ? { assignedToId: assignedUserId } : {}) },
     { retry: false, enabled: rows == null }
   );
   const l = (a: string, e: string, u: string) =>
