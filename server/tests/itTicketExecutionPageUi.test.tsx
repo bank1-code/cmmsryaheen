@@ -119,7 +119,7 @@ vi.mock("../../client/src/pages/maintenance-teams/ExecutionPanel", () => ({
 vi.mock("sonner", () => ({toast:{success:vi.fn(),error:vi.fn()}}));
 
 import { ItMemberTasks } from "../../client/src/pages/maintenance-teams/ItMemberTasks";
-import { ItTaskActions } from "../../client/src/pages/tickets/ItTeamPanel";
+import { ItExecutionPanel, ItPurchaseNeedsPanel, ItTaskActions } from "../../client/src/pages/tickets/ItTeamPanel";
 import ItTicketExecutionPage from "../../client/src/pages/maintenance-teams/ItTicketExecutionPage";
 import { useOpenItExecution } from "../../client/src/pages/maintenance-teams/team-execution-navigation";
 
@@ -192,6 +192,30 @@ describe("IT task assignment controls", () => {
 });
 
 describe("IT execution detail uses existing guarded ticket APIs",()=>{
+  it("keeps the execution and purchase panels distinct across refreshes of the same task", () => {
+    // Static HTML alone cannot detect React reusing a sibling's key on update.
+    function panelKeys() {
+      expect(render().match(/تنفيذ بلاغ تقنية المعلومات/g)).toHaveLength(1);
+      const keys: React.Key[] = [];
+      function visit(children: React.ReactNode) {
+        React.Children.forEach(children, child => {
+          if (!React.isValidElement<{ children?: React.ReactNode }>(child)) return;
+          if (child.type === ItExecutionPanel || child.type === ItPurchaseNeedsPanel) {
+            if (child.key !== null) keys.push(child.key);
+          } else visit(child.props.children);
+        });
+      }
+      visit(f.guard[0].children);
+      expect(keys).toHaveLength(2);
+      expect(new Set(keys).size).toBe(2);
+      return keys;
+    }
+    const initial = panelKeys();
+    for (let i = 0; i < 2; i++) {
+      f.ticket = { ...f.ticket };
+      expect(panelKeys()).toEqual(initial);
+    }
+  });
   it("reads the exact actual ticket ID and scoped references without broad directory requests",()=>{
     const html=render();
     expect(read("tickets.getById")).toMatchObject({input:{id:741},options:{enabled:true}});

@@ -190,13 +190,18 @@ export default function ItTicketExecutionPage() {
                 )}
               {team && (
                 <ItExecutionPanel
-                  key={ticketId}
+                  key={`it-execution-${ticketId}`}
                   ticket={ticket}
                   onChanged={refresh}
                   onBusyChange={setBusy}
                 />
               )}
-              {team && <ItPurchaseNeedsPanel key={ticketId} ticket={ticket} />}
+              {team && (
+                <ItPurchaseNeedsPanel
+                  key={`it-purchase-needs-${ticketId}`}
+                  ticket={ticket}
+                />
+              )}
               <ExternalRouteReviewPanel
                 ticketId={ticketId}
                 onChanged={refresh}
