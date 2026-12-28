@@ -11,13 +11,13 @@ export async function loadTicketReadScope(user: TicketAccessUser, ids: number[],
   if (!db) throw new Error("تعذر تحميل نطاق البلاغات");
   const rows: any[] = await readScopeChunks(ids, selected => db.select({
     id: tickets.id, reportedById: tickets.reportedById, assignedToId: tickets.assignedToId,
-    assignedTechnicianId: tickets.assignedTechnicianId, sourceTaskId: tickets.sourceTaskId,
+    assignedTechnicianId: tickets.assignedTechnicianId, sourceTaskId: tickets.sourceTaskId, workflowModel: tickets.workflowModel,
     maintenanceResponsibleDepartment: tickets.maintenanceResponsibleDepartment,
     maintenanceResponsibleManagerId: tickets.maintenanceResponsibleManagerId,
   }).from(tickets).where(inArray(tickets.id, selected)));
-  const slow = rows.filter(ticket => !isTicketVisible(user, ticket));
+  const slow = user.role === "it_member" ? [] : rows.filter(ticket => !isTicketVisible(user, ticket));
   const slowIds = slow.map(ticket => Number(ticket.id));
-  const taskRole = ["technician", "it_manager", "it_member"].includes(user.role);
+  const taskRole = ["technician", "it_manager"].includes(user.role);
   const departmentRole = ["construction_procurement_manager", "it_manager"].includes(user.role);
   const [items, departments, assignments, linked]: any[][] = await Promise.all([
     readScopeChunks(slowIds, selected => db.select({ ticketId: ticketItems.ticketId,

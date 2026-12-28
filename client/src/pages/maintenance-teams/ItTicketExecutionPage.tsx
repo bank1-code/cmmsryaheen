@@ -113,6 +113,7 @@ export default function ItTicketExecutionPage() {
   const refresh = () => {
     void ticketQuery.refetch();
     void trpcUtils.ticketTeamAssignments.list.invalidate();
+    if (user?.role === "it_member") void trpcUtils.tickets.myItTasks.invalidate();
   };
   // Keep the existing IT manager's purchase-needs review separate from named execution.
   const team = isItTeamRole(user?.role) && itHeader;
@@ -201,11 +202,11 @@ export default function ItTicketExecutionPage() {
                 onChanged={refresh}
               />
             </TicketExecutionDetail>
-            <FullTicketButton
+            {user?.role !== "it_member" && <FullTicketButton
               ticketId={ticketId}
               busy={busy}
               language={language}
-            />
+            />}
           </>
         )}
       </ExecutionLeaveGuard>

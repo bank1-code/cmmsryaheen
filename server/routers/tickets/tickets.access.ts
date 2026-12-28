@@ -109,8 +109,9 @@ export function isTicketVisible(
   // docs/CONSTRUCTION_MANAGER_TICKET_READ_ACCESS.md.
 
   if (user.role === APP_ROLE.IT_MEMBER) {
-    return ticket.reportedById === user.id || ticket.assignedToId === user.id ||
-      !!items?.some(i => i.assignedToId === user.id);
+    return ticket.workflowModel === "sub_ticket" && !!ticket.sourceTaskId &&
+      ticket.maintenanceResponsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT &&
+      ticket.assignedToId === user.id;
   }
   if (user.role === APP_ROLE.IT_MANAGER) {
     if (ticket.maintenanceResponsibleDepartment === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT) return true;
@@ -168,6 +169,7 @@ export async function assertTicketReadable(
 ): Promise<void> {
   if (isRetiredConstructionRole(user.role)) throw new TRPCError({ code: "FORBIDDEN", message });
   if (isTicketVisible(user, ticket)) return;
+  if (user.role === APP_ROLE.IT_MEMBER) throw new TRPCError({ code: "FORBIDDEN", message });
 
   const items = await source.getTicketItems(ticket.id);
   if (isTicketVisible(user, ticket, items)) return;
@@ -181,7 +183,7 @@ export async function assertTicketReadable(
     const linked = await source.hasPurchaseOrderForTicket(ticket.id);
     if (linked) return;
   }
-  if (user.role === APP_ROLE.TECHNICIAN || user.role === APP_ROLE.IT_MEMBER) {
+  if (user.role === APP_ROLE.TECHNICIAN) {
     const assignedThroughTask = await source.isUserAssignedToTicketTasks(ticket.id, ticket.sourceTaskId, user.id);
     if (assignedThroughTask) return;
   }

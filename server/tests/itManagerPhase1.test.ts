@@ -38,11 +38,11 @@ describe("IT manager phase 2 access contract", () => {
     expect(MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT).toBe("maintenance_report_department_it");
   });
 
-  it("reserves the department queue for the manager while retaining personal access", () => {
+  it("reserves the department queue for the manager and restricts members to named children", () => {
     expect(isTicketVisible(itManager, itTicket)).toBe(true);
     expect(isTicketVisible(itMember, { ...itTicket, id: 501, reportedById: 99, assignedToId: null })).toBe(false);
-    expect(isTicketVisible(itMember, { ...itTicket, assignedToId: itMember.id })).toBe(true);
-    expect(isTicketVisible(itMember, { ...itTicket, reportedById: itMember.id })).toBe(true);
+    expect(isTicketVisible(itMember, { ...itTicket, workflowModel: "sub_ticket", sourceTaskId: 5, assignedToId: itMember.id })).toBe(true);
+    expect(isTicketVisible(itMember, { ...itTicket, reportedById: itMember.id })).toBe(false);
     expect(isTicketVisible(itManager, { ...itTicket, id: 502, reportedById: 70, assignedToId: null, maintenanceResponsibleDepartment: MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL, maintenanceResponsibleManagerId: 11 })).toBe(true);
     expect(isTicketVisible(itMember, { ...itTicket, id: 503, reportedById: 99, assignedToId: null, maintenanceResponsibleDepartment: MAINTENANCE_RESPONSIBLE_DEPARTMENT.GENERAL, maintenanceResponsibleManagerId: 11 })).toBe(false);
   });

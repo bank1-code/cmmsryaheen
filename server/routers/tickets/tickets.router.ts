@@ -1,3 +1,4 @@
+import { readItMemberTasks } from "./it-member-tasks";
 import { TICKET_CREATED } from "@shared/ticket-notifications";
 import { isTicketReporterRole } from "@shared/roles";
 import { TRPCError } from "@trpc/server";
@@ -102,6 +103,18 @@ async function localizeTicketDetail(ticket: any, language: SupportedLanguage) {
 }
 
 export const ticketsRouter = router({
+  myItTasks: protectedProcedure.input(z.object({
+    page: z.number().int().positive().max(1_000_000).default(1),
+    ticketId: z.number().int().positive().optional(),
+    taskId: z.number().int().positive().optional(),
+  })).query(async ({ ctx, input }) => {
+    const actor = ctx.authenticatedUser ?? ctx.user;
+    if (actor.role !== APP_ROLE.IT_MEMBER || actor.isActive !== 1)
+      throw new TRPCError({ code: "FORBIDDEN", message: "هذه المهام لعضو تقنية المعلومات المكلّف فقط" });
+    const connection = await db.getDb();
+    if (!connection) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    return readItMemberTasks(query => connection.execute(query), actor.id, input);
+  }),
   list: protectedProcedure.input(z.object({
     status: z.string().optional(),
     priority: z.string().optional(),

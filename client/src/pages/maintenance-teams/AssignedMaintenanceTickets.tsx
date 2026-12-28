@@ -1,3 +1,4 @@
+import { ItMemberTasks } from "./ItMemberTasks";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { TechnicianInbox } from "./TechnicianInbox";
 import { TECHNICIAN_WORKSPACE_PATH, usesTechnicianWorkspace } from "@shared/technician-policy";
@@ -10,6 +11,18 @@ export default function AssignedMaintenanceTickets() {
   const [, navigate] = useLocation();
   const params = new URLSearchParams(useSearch());
   if (params.has("itExecution")) return <ItTicketExecutionPage />;
+  if (user?.role === "it_member") {
+    const numberParam = (name: string) => {
+      const n = Number(params.get(name));
+      return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+    };
+    const ticketId = numberParam("ticketId");
+    const taskId = numberParam("workTask");
+    return <main className="p-4">
+      <TechnicianInbox open={params.get("notifications") === "1"} />
+      <ItMemberTasks key={`${user.id}-${ticketId}-${taskId}`} ticketId={ticketId} taskId={taskId} />
+    </main>;
+  }
   if (params.has("teamExecution")) return <TeamTicketExecutionPage />;
   const id = Number(params.get("ticketId"));
   const technician = usesTechnicianWorkspace(user?.role);
@@ -21,7 +34,6 @@ export default function AssignedMaintenanceTickets() {
       )}
       <NamedTechnicianTickets
         key={`${user?.id}-${selected ?? "list"}`}
-        assignedUserId={user?.role === "it_member" ? user.id : undefined}
         initialTicketId={selected}
         onCloseLinked={() =>
           navigate(TECHNICIAN_WORKSPACE_PATH, { replace: true })

@@ -22,13 +22,15 @@ vi.mock("@/contexts/LanguageContext", () => ({
     t: { nav: { notifications: "الإشعارات" }, common: { loading: "تحميل" } },
   }),
 }));
+vi.mock("@/pages/maintenance-teams/ItMemberTasks", () => ({
+  ItMemberTasks: ({ ticketId, taskId }: { ticketId?: number; taskId?: number }) => <i>{ticketId + "/" + taskId}</i>,
+}));
 vi.mock("@/pages/maintenance-teams/NamedTechnicianTickets", () => ({
   NamedTechnicianTickets: ({
-    initialTicketId, assignedUserId,
+    initialTicketId,
   }: {
-    assignedUserId?: number;
     initialTicketId?: number;
-  }) => <span data-user={assignedUserId}>{initialTicketId ?? "none"}</span>,
+  }) => <span>{initialTicketId ?? "none"}</span>,
 }));
 vi.mock("@/pages/maintenance-teams/ItTicketExecutionPage", () => ({
   default: () => null,
@@ -77,9 +79,10 @@ describe("technician inbox", () => {
   });
   it("opens a named IT assignment in the same inbox and preserves work links", () => {
     screen.role = "it_member";
-    screen.search = "notifications=1&ticketId=20";
+    screen.search = "notifications=1&ticketId=20&workTask=6";
     expect(render()).toContain("T-20");
-    expect(render()).toContain('<span data-user="7">20</span>');
+    expect(render()).toContain("<i>20/6</i>");
+    expect(render()).not.toContain("<span>20</span>");
     const target = "/maintenance-team-tickets?ticketId=20";
     expect(ticketAlertPath("it_member", 20)).toBe(target);
     expect(ticketAlertPath("it_manager", 20)).toBe("/tickets/20");

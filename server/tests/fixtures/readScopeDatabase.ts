@@ -11,11 +11,11 @@ export function readScopeDatabase() {
     CREATE TABLE purchase_order_items (id INTEGER,purchaseOrderId INTEGER,batchId INTEGER,delegateId INTEGER,itemName TEXT,status TEXT,quantity TEXT,estimatedUnitCost TEXT);
     CREATE TABLE purchase_package_submissions (id INTEGER,purchasePackageId INTEGER,subNumber INTEGER,status TEXT,accountingApprovedById INTEGER,accountingApprovedAt TEXT,managementApprovedById INTEGER,managementApprovedAt TEXT);
     CREATE TABLE po_pricing_batches (id INTEGER,purchaseOrderId INTEGER,purchasePackageSubmissionId INTEGER,submittedById INTEGER,batchNumber INTEGER,status TEXT,accountingApprovedById INTEGER,accountingApprovedAt TEXT,managementApprovedById INTEGER,managementApprovedAt TEXT);
-    CREATE TABLE tickets (id INTEGER,reportedById INTEGER,assignedToId INTEGER,assignedTechnicianId INTEGER,sourceTaskId INTEGER,maintenanceResponsibleDepartment TEXT,maintenanceResponsibleManagerId INTEGER);
+    CREATE TABLE tickets (id INTEGER,workflowModel TEXT,parentTicketId INTEGER,status TEXT,ticketNumber TEXT,reportedById INTEGER,assignedToId INTEGER,assignedTechnicianId INTEGER,sourceTaskId INTEGER,maintenanceResponsibleDepartment TEXT,maintenanceResponsibleManagerId INTEGER);
     CREATE TABLE ticket_items (id INTEGER,ticketId INTEGER,responsibleDepartment TEXT,responsibleManagerId INTEGER,assignedToId INTEGER,assignedTechnicianId INTEGER);
     CREATE TABLE ticket_departments (id INTEGER,ticketId INTEGER,department TEXT,responsibleManagerId INTEGER);
-    CREATE TABLE ticket_tasks (id INTEGER,ticketId INTEGER);
-    CREATE TABLE ticket_task_assignees (id INTEGER,taskId INTEGER,userId INTEGER);
+    CREATE TABLE ticket_tasks (id INTEGER,ticketId INTEGER,ticketDepartmentId INTEGER,convertedTicketId INTEGER,title TEXT,description TEXT,status TEXT);
+    CREATE TABLE ticket_task_assignees (id INTEGER,taskId INTEGER,userId INTEGER,assignedAt TEXT);
   `);
   const dialect = new MySqlDialect();
   const queries: Array<{ sql: string; params: any[] }> = [];
@@ -24,7 +24,7 @@ export function readScopeDatabase() {
     return memory.prepare(query.sql).all(...query.params as any[]) as any[];
   };
   return {
-    memory, queries,
+    memory, queries, execute,
     select(selection?: Record<string, any>) {
       let table: any, predicate: any, join: any, joinPredicate: any, ordering: any[] = [];
       const run = () => execute(sql`SELECT ${selection

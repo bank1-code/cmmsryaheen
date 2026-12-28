@@ -34,6 +34,7 @@ vi.mock("../_core/db/client", () => ({ getDb: vi.fn(async () => ({
   },
 })) }));
 vi.mock("../_core/db", () => ({
+  getDb: vi.fn(async () => ({ execute: async () => [[{ taskId: 12, title: "Network" }]] })),
   getTicketById: vi.fn(async () => state.parent),
   getUsersByRole: vi.fn(async (role: string) => role === "it_manager" ? [{id:101, role, isActive:1}] : []),
   getCenterCategoryById: vi.fn(async () => ({ id: 9, systemKey: "it", isActive: 1 })),
@@ -193,7 +194,7 @@ describe("IT task planning through the protected ticket procedures", () => {
     state.assignees = [];
     state.children = [];
   });
-  it("opens the manager-held parent only for assigned members and returns only their tasks", async () => {
+  it("blocks parent reads even with a named task, and blocks execution after reassignment", async () => {
     state.parent.assignedToId = 101;
     state.departments[0].claimedById = 101;
     state.tasks = [{ id: 12, ticketId: 1, ticketDepartmentId: 1, status: "assigned" },
@@ -201,7 +202,16 @@ describe("IT task planning through the protected ticket procedures", () => {
     state.children = [{ id: 5, ticketNumber: "IT-5", status: "in_progress" }];
     state.assignees = [{ taskId: 12, userId: 102 }, { taskId: 13, userId: 105 }];
     const plan = () => caller("it_member", 102).departmentPlan({ ticketId: 1 });
-    expect(await plan()).toMatchObject({ tasks: [{ id: 12 }], assignees: [{ userId: 102 }], pendingSubTickets: [] });
+    await expect(plan()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(creationApi.createCaller(context("it_member")).tickets.getById({ id: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const memberCtx = context("it_member");
+    memberCtx.user.id = 102;
+    await expect(creationApi.createCaller(memberCtx).tickets.myItTasks({ page: 1 })).resolves.toMatchObject({ items: [{ taskId: 12 }] });
+    memberCtx.user.isActive = 0;
+    await expect(creationApi.createCaller(memberCtx).tickets.myItTasks({ page: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    for (const role of ["it_manager", "admin", "technician"]) {
+      await expect(creationApi.createCaller(context(role)).tickets.myItTasks({ page: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
     expect((await caller("it_manager").departmentPlan({ ticketId: 1 })).tasks).toHaveLength(2);
     state.assignees[0].userId = 105;
     await expect(plan()).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -357,11 +367,12 @@ describe("Actual departmentPlan query and closure guard", () => {
 describe("Actual paginated list projection, without database connections", () => {
   it("scopes both count and page by the member before pagination without department-wide access", async () => {
     state.queryRows = [[{ cnt: 0 }], []];
-    await getTicketsPaginated({ itMemberScopeUserId: 102, assignedToId: 102 }, 1, 20);
+    await getTicketsPaginated({ itMemberScopeUserId: 102 }, 1, 20);
     expect(state.conditions).toHaveLength(2);
     for (const condition of state.conditions) {
       const query = new MySqlDialect().sqlToQuery(condition);
-      expect(query.sql).toContain("ticket_task_assignees");
+      expect(query.sql).not.toContain("ticket_task_assignees");
+      expect(query.params).toContain("sub_ticket");
       expect(query.sql).not.toContain("ticket_departments");
       expect(query.params).toContain(102);
     }

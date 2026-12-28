@@ -699,7 +699,6 @@ export const ticketsWorkflowRouter = router({
     assertDepartmentPlanEditable(parent);
     const task = await db.getTicketTaskById(input.taskId);
     if (!task || task.ticketId !== input.ticketId) throw new TRPCError({ code: "BAD_REQUEST", message: "المهمة لا تنتمي لهذا البلاغ" });
-    if (task.convertedTicketId) { const existing = await db.getTicketById(task.convertedTicketId); return { success: true, ticketId: task.convertedTicketId, ticketNumber: existing?.ticketNumber }; }
     const department = await db.getTicketDepartmentById(task.ticketDepartmentId);
     if (!department || department.ticketId !== input.ticketId) throw new TRPCError({ code: "BAD_REQUEST", message: "جهة المهمة غير صالحة" });
     const taskAssignees = await db.getTaskAssignees(task.id);
@@ -708,6 +707,13 @@ export const ticketsWorkflowRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "بدء التنفيذ متاح فقط لمنفذ تقنية المعلومات المسند إليه" });
       }
     } else assertCanManageDepartmentPlan(ctx.user, department);
+    if (task.convertedTicketId) {
+      const existing = await db.getTicketById(task.convertedTicketId);
+      if (!existing || existing.parentTicketId !== parent.id || existing.sourceTaskId !== task.id)
+        throw new TRPCError({ code: "CONFLICT", message: "تغير ربط المهمة" });
+      if (ctx.user.role === APP_ROLE.IT_MEMBER) await assertTicketReadable(ctx.user, existing);
+      return { success: true, ticketId: existing.id, ticketNumber: existing.ticketNumber };
+    }
     const result = await db.withTransaction(async (tx: any) => {
       await db.lockTicketForSubTicketSequence(parent.id, tx);
       await db.lockTicketDepartmentForTaskSequence(department.id, tx);
@@ -750,7 +756,13 @@ export const ticketsWorkflowRouter = router({
       await db.updateTicketTask(freshTask.id, { status: "promoted", convertedTicketId: childId }, tx);
       return { childId, ticketNumber, initialStatus, alreadyExisting: false, assigneeIds: freshAssignees.map((a: any) => a.userId) };
     });
-    if (result.alreadyExisting) { const existing = await db.getTicketById(result.childId); return { success: true, ticketId: result.childId, ticketNumber: existing?.ticketNumber }; }
+    if (result.alreadyExisting) {
+      const existing = await db.getTicketById(result.childId);
+      if (!existing || existing.parentTicketId !== parent.id || existing.sourceTaskId !== task.id)
+        throw new TRPCError({ code: "CONFLICT", message: "تغير ربط المهمة" });
+      if (ctx.user.role === APP_ROLE.IT_MEMBER) await assertTicketReadable(ctx.user, existing);
+      return { success: true, ticketId: existing.id, ticketNumber: existing.ticketNumber };
+    }
     await db.addTicketStatusHistory({ ticketId: result.childId, fromStatus: undefined, toStatus: result.initialStatus || "under_inspection", changedById: ctx.user.id, notes: department.department === MAINTENANCE_RESPONSIBLE_DEPARTMENT.IT ? `بدأ تنفيذ مهمة تقنية المعلومات ${task.taskNumber} التابعة للبلاغ ${parent.ticketNumber}` : `تم إنشاء البلاغ الفرعي من المهمة ${task.taskNumber} التابعة للبلاغ ${parent.ticketNumber}` });
     await db.createAuditLog({ userId: ctx.user.id, action: "promote_ticket_task_to_subticket", entityType: "ticket", entityId: parent.id, newValues: { taskId: task.id, subTicketId: result.childId, subTicketNumber: result.ticketNumber } });
     for (const id of result.assigneeIds) await db.createNotification({ userId: id, title: "تم تحويل مهمتك إلى بلاغ فرعي", message: `المهمة أصبحت البلاغ ${result.ticketNumber} وتبدأ الآن دورة العمل المستقلة.`, type: "info", relatedTicketId: result.childId });

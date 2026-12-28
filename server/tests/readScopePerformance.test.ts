@@ -8,6 +8,7 @@ import { inArray } from "drizzle-orm";
 import { tickets, ticketItems, purchaseOrders } from "../../drizzle/schema";
 import { readScopeDatabase } from "./fixtures/readScopeDatabase";
 import { groupReadRows, readScopeChunks } from "../_core/authz/read-batch";
+import { readItMemberTasks } from "../routers/tickets/it-member-tasks";
 import { loadTicketReadScope } from "../_core/db/ticket-read-scope";
 import { assertTicketReadable } from "../routers/tickets/tickets.access";
 import { loadDocumentListPort } from "../_core/db/document-list";
@@ -268,16 +269,48 @@ describe("Batch translations retain every parent decision", () => {
     memory.insert("ticket_departments", { id: 1, ticketId: 2, department, responsibleManagerId: 8 });
     memory.insert("ticket_tasks", { id: 50, ticketId: 3 });
     memory.insert("ticket_task_assignees", { id: 1, taskId: 50, userId: 7 });
+    memory.memory.exec("UPDATE tickets SET workflowModel='sub_ticket', assignedToId=7,sourceTaskId=50 WHERE id=4");
     const check = async (who: typeof member) => {
       const scope = await loadTicketReadScope(who, [1, 2, 3, 4], memory);
       return (id: number) => assertTicketReadable(who, scope.tickets.get(id), undefined, scope.source);
     };
     const read = await check(member);
-    for (const id of [1, 3]) await expect(read(id)).resolves.toBeUndefined();
-    for (const id of [2, 4]) await expect(read(id)).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(memory.queries).toHaveLength(3);
+    await expect(read(4)).resolves.toBeUndefined();
+    for (const id of [1, 2, 3]) await expect(read(id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(memory.queries).toHaveLength(1);
     const other = await check({ ...member, id: 8 });
-    await expect(other(3)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(other(4)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+  it("returns only assigned task cards, then their own child, without reading the parent body", async () => {
+    const department = "maintenance_report_department_it";
+    memory.insert("tickets", { id: 1, workflowModel: "department_tasks", status: "department_planning", ticketNumber: "PRIVATE-PARENT" });
+    memory.insert("ticket_departments", { id: 1, ticketId: 1, department });
+    for (let id = 1; id <= 24; id++) {
+      memory.insert("ticket_tasks", { id, ticketId: 1, ticketDepartmentId: 1, status: "assigned", title: "Task " + id, description: "Repair" });
+      memory.insert("ticket_task_assignees", { id, taskId: id, userId: id === 24 ? 8 : 7 });
+    }
+    const list = (uid: number, page = 1, ticketId?: number, taskId?: number) =>
+      readItMemberTasks(async statement => [memory.execute(statement)], uid, { page, ticketId, taskId });
+    const first = await list(7);
+    expect(first.items).toHaveLength(20);
+    expect(first.more).toBe(true);
+    expect(memory.queries).toHaveLength(1);
+    expect((await list(7, 2)).items).toHaveLength(3);
+    expect((await list(7, 1, 1, 24)).items).toEqual([]);
+    const own = await list(8, 1, 1);
+    expect(own.items).toMatchObject([{ taskId: 24, title: "Task 24", childId: null }]);
+    expect(JSON.stringify(own)).not.toContain("PRIVATE-PARENT");
+    memory.insert("tickets", { id: 5, workflowModel: "sub_ticket", status: "in_progress", ticketNumber: "IT-05",
+      sourceTaskId: 24, parentTicketId: 1, assignedToId: 8, maintenanceResponsibleDepartment: department });
+    memory.memory.exec("UPDATE ticket_tasks SET status='promoted',convertedTicketId=5 WHERE id=24");
+    expect((await list(8, 1, 5)).items).toMatchObject([{ taskId: 24, childId: 5, childNumber: "IT-05" }]);
+    expect((await list(7, 1, 5)).items).toEqual([]);
+    memory.memory.exec("UPDATE tickets SET assignedToId=9 WHERE id=5");
+    expect((await list(8)).items).toEqual([]);
+    memory.memory.exec("UPDATE ticket_task_assignees SET userId=9 WHERE taskId=24");
+    expect((await list(9)).items).toHaveLength(1);
+    memory.memory.exec("UPDATE ticket_tasks SET status='cancelled' WHERE id=24");
+    expect((await list(9)).items).toHaveLength(0);
   });
   it.each(["it_manager"])("retains %s secondary item/department assignment with bounded reads", async role => {
     const department = "maintenance_report_department_it";

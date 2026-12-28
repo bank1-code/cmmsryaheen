@@ -27,6 +27,7 @@ function ticketScope(actor: OperationsActor) {
   if (actor.role === "construction_procurement_manager") return sql`((t.status='pending_triage' AND t.reportedById=${actor.id}) OR t.maintenanceResponsibleManagerId=${actor.id} OR i.responsibleManagerId=${actor.id})`;
   if (actor.role === "general_maintenance_manager" || actor.role === "maintenance_manager") return sql`(t.status='pending_triage' OR ((t.maintenanceResponsibleManagerId IS NULL OR t.maintenanceResponsibleManagerId=${actor.id}) AND (i.responsibleManagerId IS NULL OR i.responsibleManagerId=${actor.id})))`;
   if (["supervisor", "purchase_manager"].includes(actor.role)) return sql`(t.supervisorId=${actor.id} OR t.maintenanceResponsibleManagerId=${actor.id})`;
+  if (actor.role === APP_ROLE.IT_MEMBER) return sql`t.workflowModel='sub_ticket' AND t.assignedToId=${actor.id} AND t.maintenanceResponsibleDepartment=${DEPT.IT}`;
   if (isItTeamRole(actor.role)) return sql`(t.assignedToId=${actor.id} OR t.reportedById=${actor.id})`;
   return sql`t.reportedById=${actor.id} AND t.status='closed'`;
 }
@@ -146,13 +147,14 @@ export async function readTicketOperations(db: OperationsDatabase, actor: Operat
   const result = classifyLegacyTicketOperations(actor, legacy.filter(row => candidateStatuses.has(row.status)
     || row.routeReturnId && row.itemStatus === "under_inspection" && row.itemPath === "C"));
   for (const row of planning) {
+    if (actor.role === APP_ROLE.IT_MEMBER && (row.department !== DEPT.IT || !row.taskId || !Number(row.actorNamedAssignee))) continue;
     // Existing unclaimed plans go straight to their routed IT manager.
     if (row.department === DEPT.IT && !row.claimedById && !row.taskId &&
         !(actor.role === APP_ROLE.IT_MANAGER && Number(row.responsibleManagerId) === actor.id)) continue;
     if (row.department === DEPT.IT && row.taskId && Number(row.namedAssignees) > 0) {
       if (isItTeamRole(actor.role) && Number(row.actorNamedAssignee) && operationCapability(actor, "tickets.promoteDepartmentTask"))
-        result.push(operationItem({ key: `department:${row.departmentId}:${row.taskId}`, kind: "team_task", reference: row.ticketNumber,
-          title: row.taskTitle || row.title, action: "ticket_promote", href: `/tickets/${row.ticketId}?workDepartment=${row.departmentId}&workTask=${row.taskId}`, arrivedAt: row.namedAssignedAt }));
+        result.push(operationItem({ key: `department:${row.departmentId}:${row.taskId}`, kind: "team_task", reference: actor.role === APP_ROLE.IT_MEMBER ? `#${row.taskId}` : row.ticketNumber,
+          title: row.taskTitle || (actor.role === APP_ROLE.IT_MEMBER ? `#${row.taskId}` : row.title), action: "ticket_promote", href: `/tickets/${row.ticketId}?workDepartment=${row.departmentId}&workTask=${row.taskId}`, arrivedAt: row.namedAssignedAt }));
       continue;
     }
     if (!canManageOperationDepartment(actor, row) || !personallyResponsible(actor, row.responsibleManagerId) && !(isItTeamRole(actor.role) && Number(row.claimedById) === actor.id)) continue;

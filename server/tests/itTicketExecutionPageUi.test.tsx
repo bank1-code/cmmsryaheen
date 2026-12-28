@@ -54,6 +54,7 @@ vi.mock("@/lib/trpc", () => {
       {id:73, name:"Maintenance", role:"technician", isActive:1},
       {id:74, name:"IT manager", role:"it_manager", isActive:1},
     ];
+    if(path==="tickets.myItTasks")return {items:[{taskId:18,ticketId:740,title:"فحص الشبكة",description:"فحص السلك",childId:null}],more:false};
     if(path==="tickets.getById")return f.ticket;
     if(path==="tickets.items")return f.ticketItems;
     if(path==="tickets.executionReferences")return {
@@ -117,6 +118,7 @@ vi.mock("../../client/src/pages/maintenance-teams/ExecutionPanel", () => ({
 }));
 vi.mock("sonner", () => ({toast:{success:vi.fn(),error:vi.fn()}}));
 
+import { ItMemberTasks } from "../../client/src/pages/maintenance-teams/ItMemberTasks";
 import { ItTaskActions } from "../../client/src/pages/tickets/ItTeamPanel";
 import ItTicketExecutionPage from "../../client/src/pages/maintenance-teams/ItTicketExecutionPage";
 import { useOpenItExecution } from "../../client/src/pages/maintenance-teams/team-execution-navigation";
@@ -169,6 +171,17 @@ describe("IT task assignment controls", () => {
     expect(f.mutationCalls).toEqual([{ path: "tickets.assignDepartmentTask",
       input: { ticketId: 740, taskId: 18, technicianIds: [71] } }]);
   });
+  it("starts a standalone card without loading or navigating to the parent", () => {
+    const html = renderToStaticMarkup(<ItMemberTasks ticketId={740} taskId={18} />);
+    expect(html).toContain("فحص الشبكة");
+    expect(html).toContain("فحص السلك");
+    expect(html).not.toContain("740");
+    expect(f.queries.map(q => q.path)).toEqual(["tickets.myItTasks"]);
+    button("بدء التنفيذ").onClick();
+    expect(f.mutationCalls).toEqual([{ path: "tickets.promoteDepartmentTask", input: { ticketId: 740, taskId: 18 } }]);
+    f.mutations.find(m => m.path === "tickets.promoteDepartmentTask").options.onSuccess({ ticketId: 741 });
+    expect(f.navigation.at(-1)?.url).toBe("/maintenance-team-tickets?itExecution=741");
+  });
   it("only shows start to the named IT executor, without distribution controls", () => {
     expect(task([74], false)).not.toContain("بدء التنفيذ");
     expect(task([71], false)).not.toContain("<select");
@@ -186,8 +199,8 @@ describe("IT execution detail uses existing guarded ticket APIs",()=>{
     expect(read("attachments.list")).toMatchObject({input:{entityType:"ticket",entityId:741},options:{enabled:true}});
     expect(f.queries.some(query=>["users.list","sites.list","sections.list","ticketTeamAssignments.queue"].includes(query.path))).toBe(false);
     expect(html).toContain("MT-2026-00795-01");expect(html).toContain("فحص جهاز التسجيل");
-    button("فتح البلاغ الكامل")!.onClick();
-    expect(f.navigation.at(-1)?.url).toBe("/tickets/741");expect(f.execution).toHaveLength(0);
+    expect(button("فتح البلاغ الكامل")).toBeUndefined();
+    expect(f.navigation).toHaveLength(0);expect(f.execution).toHaveLength(0);
   });
   it.each(["0","-1","1.5","NaN","9007199254740992"])("disables guarded reads for malformed direct ID %s",id=>{
     f.search="?itExecution="+id;const html=render();
@@ -288,6 +301,7 @@ describe("IT detail navigation retains list state",()=>{
     expect(params.has("teamExecution")).toBe(false);
   });
   it("keeps the full-ticket escape route behind the same unsaved-work guard",()=>{
+    f.role = "it_manager";
     render();f.forceCannotLeave=true;button("فتح البلاغ الكامل")!.onClick();expect(f.navigation).toHaveLength(0);
     f.forceCannotLeave=false;button("فتح البلاغ الكامل")!.onClick();
     expect(f.navigation.at(-1)?.url).toBe("/tickets/741");expect(f.mutationCalls).toHaveLength(0);

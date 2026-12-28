@@ -110,7 +110,7 @@ describe("Personal operation work uses current action and actor scope", () => {
   it("shows IT planning to the routed manager without offering a shared pickup", async () => {
     const plan = { departmentId: 1, ticketId: 2, ticketNumber: "MT-2", department: DEPT.IT, claimedById: 7, responsibleManagerId: 7,
       status: "department_planning", workflowModel: "department_tasks", routedAt: 1000, claimedAt: 8000 };
-    expect(await readTicketOperations(database({ "department-planning": [plan] }), actor("it_member"))).toMatchObject([{ action: "ticket_plan", arrivedAt: 8000 }]);
+    expect(await readTicketOperations(database({ "department-planning": [plan] }), actor("it_member"))).toEqual([]);
     expect(await readTicketOperations(database({ "department-planning": [{ ...plan, claimedById: null }] }), actor())).toEqual([]);
     expect(await readTicketOperations(database({ "department-planning": [{ ...plan, claimedById: null }] }), actor("it_manager"))).toMatchObject([{ action: "ticket_plan", arrivedAt: 1000 }]);
     expect(await readTicketOperations(database({ "department-planning": [{ ...plan, claimedById: null }] }), actor("it_member"))).toEqual([]);
